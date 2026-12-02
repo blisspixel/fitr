@@ -4,8 +4,8 @@ This document tracks the evidence required for the 1.0 release. Automated
 protocol tests are necessary, but they do not replace a native binary running
 against real serving runtimes on clean operating-system installs.
 
-Last updated: 2026-12-02. The 0.11.13 receipt below covers its exact tagged
-revision and downloaded assets. Historical sections retain their original
+Last updated: 2026-12-02. The 0.11.15 and 0.11.13 receipts below cover their exact tagged
+revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
 
@@ -38,6 +38,39 @@ updates and a new release before Microsoft submission. That order does not
 resolve the old detection or establish antivirus clearance for new bytes.
 Historical CI and native receipts remain
 historical evidence, with this later Windows finding explicitly attached.
+
+### 0.11.15 release receipt
+
+The published [0.11.15 release](https://github.com/blisspixel/fitr/releases/tag/v0.11.15) points to `cb75d1d07aa6a57768be348034c3f8d0701b7ece`.
+[Main CI 46973735207](https://github.com/blisspixel/fitr/actions/runs/46973735207)
+passed all 18 jobs at 81.09% aggregate coverage (31160/38427).
+[Native acceptance 46973737570](https://github.com/blisspixel/fitr/actions/runs/46973737570)
+passed Linux amd64 and macOS arm64 with llama.cpp b12774. Both native
+receipts report four saved results and `fitr 0.11.15`.
+
+The build job in
+[release workflow 46988971397](https://github.com/blisspixel/fitr/actions/runs/46988971397)
+passed at 81.09% coverage (31162/38427). It repeated the race, lint,
+vulnerability and fuzz checks, six static target builds and the deterministic
+Linux rebuild. Govulncheck reported no vulnerabilities. All three release installer jobs passed. The ten downloaded
+draft assets passed the expected asset set and nine manifest checks.
+The manifest SHA-256 is
+`2a1ffaabc99402b429c11d5c74e12c76066079eaf4aed278557cfe17cef10f9f`.
+
+The Windows amd64 executable is 17,013,248 bytes with SHA-256
+`9ce09e558563f86c3878ac9b95ada3d2144020676f2da7cbff817005d86c5fe1`.
+The exact tagged source independently built to the same bytes in WSL
+with Linux Go 1.27.4, CGO disabled, trimpath and stripped symbols.
+Those bytes passed the two-model CPU loop on Windows with llama.cpp b12774,
+four threads, one slot and 8192 context. Four results were saved. Board and
+Compare refused unbound artifacts. The official MCP SDK 2.3.0 passed all
+eight cases with that executable. These tests cover native readback and
+SDK interop. Role, long-context and named-harness acceptance remain open.
+
+The published Windows installer verified and installed the same bytes with real-time protection enabled. The installed executable printed `fitr 0.11.15`.
+
+The separate Microsoft Defender investigation remains open in
+[#151](https://github.com/blisspixel/fitr/issues/151).
 
 ### 0.11.13 release receipt
 
