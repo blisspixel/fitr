@@ -276,9 +276,11 @@ resize events, cell output, and restoration. The application does not use
 tcell's widget layer. State transitions and layout render into a small
 renderer-neutral canvas first, then a thin adapter copies cells to tcell.
 
-This keeps fitr's interaction model deterministic and portable. It also avoids
-a current Windows resize limitation in
-[Bubble Tea v2](https://github.com/charmbracelet/bubbletea/blob/v2.0.8/screen.go).
+This keeps fitr's interaction model deterministic and portable. The framework
+selection reviewed [Bubble Tea v2.0.8](https://github.com/charmbracelet/bubbletea/blob/v2.0.8/screen.go),
+whose window-size contract documented a Windows resize limitation. That is
+historical selection evidence, not a compatibility assessment of newer Bubble
+Tea releases.
 tcell v3.6.0 supports the repository's Go 1.27.4 floor and its current release
 includes Windows input and screen lifecycle fixes.
 
