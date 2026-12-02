@@ -2,6 +2,7 @@
 
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -12,8 +13,9 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
+import venv
 from unittest.mock import patch
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, build_opener
 
 
@@ -72,6 +74,21 @@ class InstallerFixtureTests(unittest.TestCase):
         self.assertIsNotNone(server.process.returncode)
         self.assertIn("404", self.log.read_text(encoding="utf-8"))
 
+    def test_readiness_closes_http_error_response(self):
+        ready_file = self.root / "ready.json"
+        ready_file.write_text(json.dumps({"port": 43210, "pid": 7}), encoding="utf-8")
+        body = io.BytesIO(b"missing manifest")
+        error = HTTPError("http://127.0.0.1:43210/SHA256SUMS", 404, "not found", {}, body)
+        process = SimpleNamespace(pid=7, poll=lambda: None)
+        try:
+            with patch.object(fixture, "build_opener") as opener:
+                opener.return_value.open.side_effect = error
+                with self.assertRaisesRegex(fixture.FixtureError, "last check: HTTP Error 404"):
+                    fixture.wait_ready(process, ready_file, 0.1)
+            self.assertTrue(body.closed, "HTTP error responses must close before the next readiness attempt")
+        finally:
+            error.close()
+
     def test_dead_child_names_actual_exit_and_reaps_it(self):
         spawn = subprocess.Popen
 
@@ -101,6 +118,19 @@ class InstallerFixtureTests(unittest.TestCase):
         self.assertTrue(url.startswith("http://127.0.0.1:"))
         with self.assertRaises((OSError, URLError)):
             build_opener(ProxyHandler({})).open(url + "/SHA256SUMS", timeout=0.2)
+        self.assertIn("GET /SHA256SUMS", result.stderr)
+
+    @unittest.skipUnless(os.name == "nt", "Windows venv executables are redirectors")
+    def test_venv_redirector_keeps_listener_bound_to_child(self):
+        environment = self.root / "venv"
+        venv.EnvBuilder(with_pip=False).create(environment)
+        interpreter = environment / "Scripts" / "python.exe"
+        result = subprocess.run(
+            [str(interpreter), "-I", "-B", str(SCRIPT), "--directory", str(self.artifacts),
+             "--log", str(self.log), "--", sys.executable, "-I", "-c", "import sys; sys.exit(7)"],
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, 7, result.stderr)
         self.assertIn("GET /SHA256SUMS", result.stderr)
 
     def test_windows_powershell_child_resets_module_path_without_mutating_parent(self):
