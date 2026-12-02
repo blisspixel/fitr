@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, build_opener
 
 
@@ -66,6 +66,9 @@ def wait_ready(process, ready_file, timeout):
                     response.read(1)
                 if process.poll() is None:
                     return url
+            except HTTPError as exc:
+                last_error = str(exc)
+                exc.close()
             except (OSError, URLError) as exc:
                 last_error = str(exc)
         time.sleep(min(0.05, max(0, deadline - time.monotonic())))
@@ -90,8 +93,17 @@ class ArtifactServer:
             self.output = self.log.open("wb")
             self.temporary = tempfile.TemporaryDirectory(prefix="fitr-installer-server-")
             ready_file = Path(self.temporary.name) / "ready.json"
+            interpreter = sys.executable
+            if os.name == "nt" and sys.prefix != sys.base_prefix:
+                # CPython 3.15 venv docs (checked 2026-12-02): Windows uses
+                # a redirector, whose PID is not the server's. This child
+                # needs only stdlib; launch the base interpreter so exact
+                # PID validation and cleanup still bind the owned listener.
+                interpreter = str(Path(sys.base_prefix) / "python.exe")
+                if not Path(interpreter).is_file():
+                    raise FixtureError("base Python interpreter is unavailable for the owned listener")
             self.process = subprocess.Popen(
-                [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--serve",
+                [interpreter, "-I", "-S", "-B", str(Path(__file__).resolve()), "--serve",
                  "--directory", str(self.directory), "--ready-file", str(ready_file)],
                 stdout=self.output, stderr=subprocess.STDOUT,
             )

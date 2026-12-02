@@ -32,6 +32,15 @@ missing. An unmeasured model stays a candidate, not a recommendation.
 Each role has its own requirements and preferences. A coding agent, daily
 driver and classifier need different fittings. Quality requirements come
 first; speed and resource preferences help choose among models that meet them.
+0.11.14 updates the terminal library, Go system packages,
+test-only MCP SDK and CI tooling. MCP role tools have readable titles and
+explain that `role` is a name returned by `fitr_roles_list`. The
+[work waves](ROADMAP.md#work-waves-reviewed-december-2-2026) group the remaining
+work by evidence dependencies. A Windows Defender detection on the published
+0.11.13 executable remains [under investigation](docs/release-acceptance.md#windows-antivirus-investigation-december-2-2026);
+an independent build reproduced its exact bytes, which does not establish
+antivirus clearance.
+
 See [personal fitting](docs/personal-fitting.md) for `fitr tailor`, usable
 context, compaction, and harness scorecards. 0.11.13 shows recovered
 tool results beside an accepted workload outcome. New plans seal
@@ -43,7 +52,7 @@ looped: the KV projection is withheld with reason `looped-architecture`,
 a missing key is not filled in, and the file count is not the serving
 configuration. A serving loop count or cache mode is sealed only when
 one was observed. llama.cpp b12359 does not report a loop count.
-Native acceptance uses that build, the binary release of v1.0.0 commit
+Its native acceptance used that build, the binary release of v1.0.0 commit
 b1b770d. An ordered model-set plan still refuses co-residency, and that
 report stays unresolved.
 `fitr suggest` names the library
@@ -126,7 +135,7 @@ Read [usage](docs/usage.md) for all commands and flags, or
 [decision specifications](docs/decisions.md) for the strict schema and
 requirement semantics.
 
-<img src="docs/assets/inventory.svg?v=0.11.13" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.14" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Start with something you heard about
 

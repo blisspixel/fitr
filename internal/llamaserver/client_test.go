@@ -358,8 +358,8 @@ func TestTagsKeepsBooleanCapsBesideReasoningEffortLevels(t *testing.T) {
 		t.Fatalf("tags = %+v", tags)
 	}
 	hasTools := false
-	for _, cap := range tags[0].Capabilities {
-		if cap == "tools" {
+	for _, capability := range tags[0].Capabilities {
+		if capability == "tools" {
 			hasTools = true
 		}
 	}
@@ -378,8 +378,8 @@ func TestNonBooleanToolCapDoesNotScanTheTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, cap := range mi.Capabilities {
-		if cap == "tools" {
+	for _, capability := range mi.Capabilities {
+		if capability == "tools" {
 			t.Fatalf("a non-boolean supports_tools became a tool capability: %v", mi.Capabilities)
 		}
 	}

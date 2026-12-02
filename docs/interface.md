@@ -108,7 +108,7 @@ keyboard-driven, work on macOS, Linux, and Windows terminals, and degrade at
 narrow widths. Color is redundant with text and shape. Animation is optional
 and disabled when it obscures measurements or causes avoidable CPU use.
 
-[tcell v3](https://github.com/gdamore/tcell/tree/v3.4.2) is the terminal
+[tcell v3](https://github.com/gdamore/tcell/tree/v3.6.0) is the terminal
 adapter. It provides cell rendering, input, resize events, and restoration on
 the repository's Go 1.27.4 floor, including native Windows resize handling. A
 renderer-neutral canvas and pure state reducer sit above it; fitr does not use
@@ -116,9 +116,9 @@ tcell's widget layer. This keeps the interaction contract testable without a
 terminal and reusable by later native clients.
 
 [Bubble Tea v2](https://github.com/charmbracelet/bubbletea/tree/v2.0.8) was
-the high-level alternative. Its released screen implementation still lacks
-Windows resize notifications, which conflicts with fitr's platform parity
-requirement. The framework decision and complete interaction contract are in
+the high-level alternative reviewed at v2.0.8. That release's documented
+Windows resize limitation informed the choice; this is not a claim about
+newer releases. The framework decision and complete interaction contract are in
 [tui.md](tui.md).
 
 ## One core, several native surfaces

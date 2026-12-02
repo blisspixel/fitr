@@ -114,7 +114,7 @@ packaging does not prove wire compatibility or sandbox a subprocess. See the
 
 The package supplies `FITR_RESULTS: "${PLUGIN_DATA}/results"` in `env` because
 section 9.1 does not permit depending on an unspecified ambient environment.
-The current official SDK `mcp==2.2.0` acceptance applies that configuration and
+The current official SDK `mcp==2.3.0` acceptance applies that configuration and
 validates the package plus actual wire envelopes against frozen upstream
 schemas. It records schema, package and binary hashes. All schema resolution
 is local; the additional validator is test-only and is not linked into fitr.

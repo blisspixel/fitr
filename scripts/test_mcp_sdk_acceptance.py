@@ -335,14 +335,14 @@ class IsolationTests(unittest.TestCase):
             with self.subTest(event=event), self.assertRaises(smoke.AcceptanceError):
                 smoke.deny_network(event, ())
         smoke.deny_network("open", ())
-        self.assertEqual(smoke.installed_dependencies()["mcp"], "2.2.0")
+        self.assertEqual(smoke.installed_dependencies()["mcp"], "2.3.0")
         with patch.object(smoke.importlib.metadata, "version", return_value="different"), self.assertRaises(smoke.AcceptanceError):
             smoke.installed_dependencies()
 
     def test_changed_inputs_cannot_publish_passed_receipt(self):
         version = (smoke.ROOT / "internal/buildinfo/version.txt").read_text().strip()
         with patch.object(smoke, "input_identities", side_effect=[{"binary": "before"}, {"binary": "after"}]), \
-             patch.object(smoke, "installed_dependencies", return_value={"mcp": "2.2.0"}), \
+             patch.object(smoke, "installed_dependencies", return_value={"mcp": "2.3.0"}), \
              patch.object(smoke, "run_local", return_value="fitr " + version), \
              patch.object(smoke.sys, "addaudithook"), patch.object(smoke, "run_case", new=AsyncMock(return_value={})), \
              self.assertRaisesRegex(smoke.AcceptanceError, "inputs changed"):

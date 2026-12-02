@@ -784,8 +784,8 @@ func TestMemoryIsHonestlyUnknown(t *testing.T) {
 	// into a false PASS. Tools may be claimed optimistically because the
 	// plumbing diagnostic verifies before any tools verdict is issued.
 	mi, _ := c.Show(context.Background(), "m")
-	for _, cap := range mi.Capabilities {
-		if cap == "vision" {
+	for _, capability := range mi.Capabilities {
+		if capability == "vision" {
 			t.Fatal("vision must not be claimed without a way to verify it")
 		}
 	}
