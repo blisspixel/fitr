@@ -271,7 +271,7 @@ selects ASCII graph glyphs. See the [terminal design language](design-language.m
 for the shared CLI and TUI conventions.
 
 The full-screen adapter uses
-[tcell v3](https://github.com/gdamore/tcell/tree/v3.4.2) for terminal input,
+[tcell v3](https://github.com/gdamore/tcell/tree/v3.6.0) for terminal input,
 resize events, cell output, and restoration. The application does not use
 tcell's widget layer. State transitions and layout render into a small
 renderer-neutral canvas first, then a thin adapter copies cells to tcell.
@@ -279,7 +279,7 @@ renderer-neutral canvas first, then a thin adapter copies cells to tcell.
 This keeps fitr's interaction model deterministic and portable. It also avoids
 a current Windows resize limitation in
 [Bubble Tea v2](https://github.com/charmbracelet/bubbletea/blob/v2.0.8/screen.go).
-tcell v3.4.2 supports the repository's Go 1.27.4 floor and its current release
+tcell v3.6.0 supports the repository's Go 1.27.4 floor and its current release
 includes Windows input and screen lifecycle fixes.
 
 Only the event-loop goroutine touches the terminal. Evaluation, persistence,
