@@ -32,7 +32,7 @@ missing. An unmeasured model stays a candidate, not a recommendation.
 Each role has its own requirements and preferences. A coding agent, daily
 driver and classifier need different fittings. Quality requirements come
 first; speed and resource preferences help choose among models that meet them.
-0.11.14 updates the terminal library, Go system packages,
+0.11.15 updates the terminal library, Go system packages,
 test-only MCP SDK and CI tooling. MCP role tools have readable titles and
 explain that `role` is a name returned by `fitr_roles_list`. The
 [work waves](ROADMAP.md#work-waves-reviewed-december-2-2026) group the remaining
@@ -135,7 +135,7 @@ Read [usage](docs/usage.md) for all commands and flags, or
 [decision specifications](docs/decisions.md) for the strict schema and
 requirement semantics.
 
-<img src="docs/assets/inventory.svg?v=0.11.14" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.15" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Start with something you heard about
 

@@ -55,7 +55,9 @@ jobs:
       - name: CI gate result cases
         if: runner.os == 'Linux'
         shell: bash
-        run: bash scripts/check-ci-needs_test.sh
+        run: |
+          bash scripts/check-ci-needs_test.sh
+          sh scripts/check-release-run_test.sh
       - name: Ubuntu runner image pin
         if: runner.os == 'Linux'
         shell: bash
