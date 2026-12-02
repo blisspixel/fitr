@@ -13,6 +13,13 @@ verified model-plus-harness work are separate acceptance boundaries.
 | Agent Plugins | 1.0.0 | Portable skill plus root MCP configuration |
 | A2A | 1.0.0 specification, `1.0` wire version | Researched future evaluation adapter; no endpoint or adapter implemented |
 
+The three MCP tools expose display titles. The `role` parameter takes a local
+role name returned by `fitr_roles_list`, not a path or a role kind. This metadata
+uses the existing [MCP 2026-07-28 tool contract](https://modelcontextprotocol.io/specification/2026-07-28/server/tools),
+checked December 2, 2026. Tool names, validation and read-only authority stay
+the same. SDK acceptance checks this metadata on the actual candidate binary;
+it does not establish a named host's rendering.
+
 The Omarchy bar widget is a local shell projection, not an MCP or A2A adapter.
 See [the Omarchy bar](omarchy.md).
 
@@ -133,13 +140,15 @@ connect even when it recognizes the plugin package.
 ## Official SDK acceptance
 
 [`scripts/mcp_sdk_acceptance.py`](../scripts/mcp_sdk_acceptance.py) runs a built
-fitr executable through the official Python SDK **`mcp==2.2.0`**. Its
+fitr executable through the official Python SDK **`mcp==2.3.0`**. Its
 [test-only lock](../scripts/mcp-sdk-requirements.txt) pins every dependency and
 accepted wheel hash for CPython 3.15. These packages do not become Go runtime or
 plugin dependencies. This lock targets Linux x64, macOS arm64 and Windows x64,
-matching the CI matrix. It does not support Intel macOS because the pinned
-[cryptography release](https://pypi.org/pypi/cryptography/50.0.1/json) has no
-matching wheel. A local Windows run with the published fitr 0.10.10 binary
+matching the CI matrix. Other platforms require their own acceptance, even
+when a wheel is present in the lock. The December 2, 2026 refresh uses
+published non-yanked wheel hashes for every resolved dependency, including
+[cryptography 51.0.0](https://pypi.org/pypi/cryptography/51.0.0/json),
+pydantic 2.14.4 and pydantic-core 2.50.5. A local Windows run with the published fitr 0.10.10 binary
 passed both explicit `2026-07-28` and ordinary default client modes against
 empty and synthetic current-schema evidence stores. The
 [0.10.10 release receipt](release-acceptance.md#01010-release-receipt)
@@ -187,8 +196,8 @@ discovery. The smoke instead calls `send_discover`, validates the real reply
 and adopts it. The default client also performs its own initial discovery;
 the transcript must contain both actual probes and no legacy `initialize`.
 These details follow the pinned
-[client implementation](https://github.com/modelcontextprotocol/python-sdk/blob/v2.2.0/src/mcp/client/client.py)
-and [session implementation](https://github.com/modelcontextprotocol/python-sdk/blob/v2.2.0/src/mcp/client/session.py).
+[client implementation](https://github.com/modelcontextprotocol/python-sdk/blob/v2.3.0/src/mcp/client/client.py)
+and [session implementation](https://github.com/modelcontextprotocol/python-sdk/blob/v2.3.0/src/mcp/client/session.py).
 
 Each case validates the catalog, closed schemas, all three tools, exact response
 IDs and complete results, an invalid role and an unknown tool. The synthetic
@@ -219,18 +228,16 @@ follow the host OS, including inherited Windows ACLs.
 Every SDK phase has a 20-second deadline and its cleanup must finish within
 five seconds. This establishes bounded SDK cleanup, not observed graceful
 child exit: the official
-[stdio transport](https://github.com/modelcontextprotocol/python-sdk/blob/v2.2.0/src/mcp/client/stdio.py)
+[stdio transport](https://github.com/modelcontextprotocol/python-sdk/blob/v2.3.0/src/mcp/client/stdio.py)
 can terminate an unresponsive child after its own two-second wait. The
 separate [native raw-wire smoke](../scripts/mcp-acceptance.py) checks the child's
 exit status. SDK acceptance does not test cancellation races or every protocol
 feature; existing Go protocol fixtures cover those narrower server contracts.
 
-Run from the repository using Go 1.27.4. Official SDK acceptance uses CPython
-3.15.0. cffi, pydantic-core, rpds-py, and pywin32 are locked to their cp315
-wheels. cryptography stays on the 50.0.1 abi3 wheels, which the regular
-CPython 3.15 build selects. pydantic 2.14.1 requires pydantic-core 2.50.1;
-mcp and mcp-types stay at 2.2.0. A free-threaded 3.15 build is outside this
-lock, because cryptography 50.0.1 publishes no cp315t wheel. The September 13
+Run from the repository using Go 1.27.4. CI SDK acceptance uses CPython
+3.15.2 and requires the regular CPython 3.15 interpreter. The hash-pinned
+lock permits only wheels and records mcp and mcp-types 2.3.0. A free-threaded
+build has not been accepted by this matrix. The September 13
 receipt above used CPython 3.14.7 and records that candidate, not this pin.
 On Linux x64/macOS arm64:
 
@@ -249,7 +256,7 @@ with the same arguments. Keep `-I`; the test requires an isolated venv
 interpreter.
 Use a new receipt path on each run. Dependency installation needs PyPI; the
 acceptance cases use local stdio only. Update the lock deliberately from
-official [PyPI release metadata](https://pypi.org/pypi/mcp/2.2.0/json), retain
+official [PyPI release metadata](https://pypi.org/pypi/mcp/2.3.0/json), retain
 exact versions and matching wheel hashes, and rerun installation with
 `--require-hashes`, `pip check` and all platform acceptance jobs.
 

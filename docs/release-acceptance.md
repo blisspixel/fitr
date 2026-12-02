@@ -4,10 +4,40 @@ This document tracks the evidence required for the 1.0 release. Automated
 protocol tests are necessary, but they do not replace a native binary running
 against real serving runtimes on clean operating-system installs.
 
-Last updated: 2026-11-16. The 0.11.13 receipt below covers its exact tagged
+Last updated: 2026-12-02. The 0.11.13 receipt below covers its exact tagged
 revision and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
+
+### Windows antivirus investigation, December 2, 2026
+
+[#151](https://github.com/blisspixel/fitr/issues/151) tracks a Defender
+`Trojan:Win32/Bearfoos.A!ml` detection during a Windows update from 0.11.10 to
+0.11.13. Event 1117 reported quarantine; Defender reported `IsActive=false`
+and `DidThreatExecute=false`. The operator subsequently allowed the file.
+Real-time protection remained enabled. This is not vendor clearance.
+
+The installed file's SHA-256 is
+`d312dbbffb41f1efdb9e64f39bbe0a63b1abe96fcd49b6d1f40fe08bc73f8e9b`,
+matching the public release asset and the original receipt below. Reading
+build information without launching the executable reported Go 1.27.4,
+revision `6e6de7795af321b1c5c228875e3c8afec3b18355`, `vcs.modified=false`,
+and the recorded module checksums. The executable has no Authenticode
+signature. An independent clean checkout of that exact tag, built on Windows
+amd64 with Go 1.27.4, `CGO_ENABLED=0`, `-trimpath` and `-ldflags="-s -w"`,
+produced the same SHA-256. `go mod verify` passed. This establishes matching
+bytes from the tagged source and verified local module cache, not a malware
+classification or independent toolchain attestation.
+
+The original detection used engine 1.1.26100.4 and intelligence 1.463.565.0.
+An intelligence update reached 1.463.568.0. A custom command-line scan of the
+rebuilt file returned `0x80508023`, so it supplied no clean scan result.
+The detection remains unresolved; do not describe it as a confirmed false
+positive or use an exclusion as acceptance. The operator requested dependency
+updates and a new release before Microsoft submission. That order does not
+resolve the old detection or establish antivirus clearance for new bytes.
+Historical CI and native receipts remain
+historical evidence, with this later Windows finding explicitly attached.
 
 ### 0.11.13 release receipt
 

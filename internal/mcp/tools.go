@@ -63,15 +63,19 @@ func (s *server) toolError(id json.RawMessage, message string) response {
 }
 
 func catalog() []map[string]any {
+	// MCP 2026-07-28 Tool.title is display metadata, not a tool identifier
+	// or authority grant. Checked against the upstream tools spec 2026-12-02.
 	annotations := map[string]bool{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
+	role := map[string]any{"type": "string", "pattern": roleNamePattern.String(), "maxLength": 64,
+		"description": "A local role name returned by fitr_roles_list, not a filesystem path or a role kind."}
 	return []map[string]any{
-		{"name": "fitr_role_review", "description": "Recheck a local role's canonical battery screening evidence. Returns redacted states and preference bounds; never authorizes model adoption.",
-			"inputSchema":  objectSchema(map[string]any{"role": map[string]any{"type": "string", "pattern": roleNamePattern.String(), "maxLength": 64}}, "role"),
+		{"name": "fitr_role_review", "title": "Review role", "description": "Recheck a local role's canonical battery screening evidence. Returns redacted states and preference bounds; never authorizes model adoption.",
+			"inputSchema":  objectSchema(map[string]any{"role": role}, "role"),
 			"outputSchema": reviewSchema(), "annotations": annotations},
-		{"name": "fitr_role_status", "description": "Recheck an existing local role selection against its lifecycle and canonical or closed managed evidence. Returns only redacted qualification, digests and expiry; never authorizes execution or adoption.",
-			"inputSchema":  objectSchema(map[string]any{"role": map[string]any{"type": "string", "pattern": roleNamePattern.String(), "maxLength": 64}}, "role"),
+		{"name": "fitr_role_status", "title": "Role status", "description": "Recheck an existing local role selection against its lifecycle and canonical or closed managed evidence. Returns only redacted qualification, digests and expiry; never authorizes execution or adoption.",
+			"inputSchema":  objectSchema(map[string]any{"role": role}, "role"),
 			"outputSchema": statusSchema(), "annotations": annotations},
-		{"name": "fitr_roles_list", "description": "List local role names, revision digests and attachment counts. No model names, descriptions, source paths or raw evidence are shared.",
+		{"name": "fitr_roles_list", "title": "List roles", "description": "List local role names, revision digests and attachment counts. No model names, descriptions, source paths or raw evidence are shared.",
 			"inputSchema": objectSchema(map[string]any{}), "outputSchema": listSchema(), "annotations": annotations},
 	}
 }

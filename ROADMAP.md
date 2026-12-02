@@ -203,6 +203,42 @@ boundary. Normal use, offline tests, CI, and releases never depend on it.
       and keep [named-harness qualification](https://github.com/blisspixel/fitr/issues/3)
       separate from the document scorecard.
 
+### Work waves reviewed December 2, 2026
+
+This groups the open tracker at main `19eaa42`; it does not mark proposed
+capabilities as shipped. Each wave lands in small verified changes and returns
+to one clean main. Existing acceptance rows above retain their exit criteria.
+
+| Wave | Work grouped together | Exit evidence |
+|---|---|---|
+| 0: restore release readiness | Investigate the Windows Defender release-asset detection [#151](https://github.com/blisspixel/fitr/issues/151), finish MCP titles and role-argument guidance [#141](https://github.com/blisspixel/fitr/issues/141), reconcile playtest [#142](https://github.com/blisspixel/fitr/issues/142), and archive uncertain leftovers before removal. [#134](https://github.com/blisspixel/fitr/issues/134) retains only the cold/warm CI comparison; budgets and failure diagnostics already landed. | Exact-source lint, tests, aggregate coverage at least 80%, full CI, official SDK against the candidate and actual plugin configuration. A checksum match identifies a published asset; it does not resolve an antivirus detection. The operator requested updates and release before Microsoft submission; keep the unresolved finding explicit. |
+| 1: explain the confirmed fitting | Finish [#53](https://github.com/blisspixel/fitr/issues/53) using the validated confirmation winner and exact role floors. Reuse the change-impact report in [#2](https://github.com/blisspixel/fitr/issues/2). | Connected two-artifact regressions, unsuccessful and changed confirmation refusals, sibling-pack and numeric-floor checks, then native owned-fitting readback before journey acceptance. Losing candidates remain comparison detail. |
+| 2: bind the running configuration | Combine listener argv [#148](https://github.com/blisspixel/fitr/issues/148) with the MoE/load-mode contract [#114](https://github.com/blisspixel/fitr/issues/114), then build expectations from [#149](https://github.com/blisspixel/fitr/issues/149). | Bounded listener-bound reads, version-pinned upstream option aliases, conflict/absence handling, digest-bound draft/template identity, start-boundary and historical-key fixtures. Missing counters cannot become speculative acceptance. |
+| 3: establish the memory account | Implement shared-pool availability [#144](https://github.com/blisspixel/fitr/issues/144), process observations [#143](https://github.com/blisspixel/fitr/issues/143), runtime-buffer parsing and unsizable architectures [#145](https://github.com/blisspixel/fitr/issues/145), then paging evidence [#146](https://github.com/blisspixel/fitr/issues/146). | Procfs/sysfs and recorded-log fixtures, overflow and malformed-input fuzzing, exact-context and contamination refusals, and a native AMD APU receipt. Keep adapter-wide counters, process bytes, buffer declarations, post-load residency and phase peaks separate. |
+| 4: measure depth and behavior under load | Share content identity and token accounting between depth performance [#147](https://github.com/blisspixel/fitr/issues/147), usable-context qualification [#52](https://github.com/blisspixel/fitr/issues/52), and prefixed tool families [#150](https://github.com/blisspixel/fitr/issues/150). Add exact-string and injection families with independent grader self-tests. | Sealed overhead/reserve and token targets, private content digests, enforced-context refusal, cache-state evidence, explicit projected-time skips, and separate short/prefixed cells. Speed at depth does not certify task quality at depth. |
+| 5: confirm without order bias | Counterbalanced paired experiments and confirmation ordering [#149](https://github.com/blisspixel/fitr/issues/149), after configuration and depth identity are available. | Fixture second-run slowdown disappears under the sealed schedule; a real paired effect remains; underpowered, order-sensitive and overlapping results stay unresolved. Historical schedules replay unchanged. Two resident endpoints need explicit contamination handling. |
+| 6: earn native workflow acceptance | Complete the Jinja refusal check, pinned Pi process and repeated state-preservation checks [#3](https://github.com/blisspixel/fitr/issues/3), overnight sizing [#38](https://github.com/blisspixel/fitr/issues/38), and qualified Omarchy selection/click [#27](https://github.com/blisspixel/fitr/issues/27). Then resume model-set, soak and coverage in rows 9--12. | Separate native receipts in release acceptance for each actual platform, runtime and named process. Fixtures cannot close hardware or named-host acceptance. Streamable HTTP and A2A remain separately scoped work under #3. |
+
+Before implementing wave 3, reconcile the proposed formulas with the evidence
+contract. Subtracting a baseline taken after a model was loaded cannot recover
+its full resident allocation. Adding independent peaks can overstate a
+simultaneous footprint; host and GPU accounting may overlap. Adapter-wide GTT
+cannot be assigned to one PID from a quiet-looking sample alone. File size
+above a pool proves a capacity gap, not actual paging; zero page-fault or I/O
+deltas do not prove residency. Retain unknown states until the observation
+supports a stronger claim. The [kernel procfs contract](https://docs.kernel.org/filesystems/proc.html)
+and [AMDGPU counter definitions](https://docs.kernel.org/gpu/amdgpu/driver-misc.html)
+were reviewed December 2; per-process identity and counter scope still require
+fixtures and native validation. Pin the exact implementation revision when
+borrowing names, rather than treating current master as an accepted runtime.
+
+[#88](https://github.com/blisspixel/fitr/issues/88) remains behind a durable
+pull-ownership record; none of these waves authorizes model deletion. Discovery
+automation in #2 stays bounded by its existing research, download, measure and
+adopt permissions. Each release contains only completed slices. Publish after
+passing main CI and native acceptance for the exact version commit, verified
+assets, and the release receipt; do not wait for every wave or call this 1.0.
+
 ## What the second machine changed
 
 Running 0.9.6 on a second Windows box surfaced three defects, one of which

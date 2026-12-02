@@ -13,10 +13,10 @@ concurrency:
 env:
   GOTOOLCHAIN: local
   # Hosted Ubuntu jobs pin ubuntu-26.04. See scripts/check-runner-image.sh.
-  # b12359 is the binary release of llama.cpp v1.0.0, commit b1b770d
-  # (also tagged v1.0.0-b12359-b1b770d). The v1.0.0 release tag does not
-  # publish these archives. The binary inside is still named llama-server.
-  LLAMA_BUILD: b12359
+  # v1.1.0's nightly-tag.txt names b12774. The archives live under that
+  # build tag, commit 171527522610996f5f0acf12334e185156ca8f44.
+  # Asset hashes checked against upstream release metadata 2026-12-02.
+  LLAMA_BUILD: b12774
   MODEL_REVISION: 9e6855bc4be717fca1ef21360a1db4b29d5c559a
   MODEL_A_SHA256: ed5fa30c487b282ec156c29062f1222e5c20875a944ac98289dbd242e947f747
   MODEL_B_SHA256: 4ffe3cb59ea03238cea3f4a4b03fe516bcd827b6bd02c868a64cf31b2f94dab9
@@ -28,12 +28,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.4"
       - run: make dist
       - run: make dist-checksums
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-acceptance-candidate
           path: dist/
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: native-acceptance-candidate
           path: dist
@@ -88,15 +88,15 @@ jobs:
           case "$os_name/$arch_name" in
             Linux/x86_64)
               asset="llama-$LLAMA_BUILD-bin-ubuntu-x64.tar.gz"
-              asset_sha="0bc1f091e8916102b6d8f2cf944233a620e90a0f856c72d0ce41150c65c2e72e"
+              asset_sha="ab5837cca2317cfb7ecb5f85b550934e7355cd9df74cdde6e106581457034dbb"
               ;;
             Darwin/arm64)
               asset="llama-$LLAMA_BUILD-bin-macos-arm64.tar.gz"
-              asset_sha="82b00abc740160e1b9980e6cc79c117345fa34af058c80e6c0a69aa8ddccde75"
+              asset_sha="70311c4751ed3221e63f47769327dd088d7400f76dcfb81c66ec843db165814d"
               ;;
             Darwin/x86_64)
               asset="llama-$LLAMA_BUILD-bin-macos-x64.tar.gz"
-              asset_sha="25320d529077ef5a3d16e7b5da26438f221d88c8c0930a32b0c79457f5eede56"
+              asset_sha="0368e3dbdae70065a928c130aa235efc84090bb7817c3267998f00df4e6ed862"
               ;;
             *)
               echo "unsupported native acceptance host: $os_name/$arch_name" >&2
@@ -134,7 +134,7 @@ jobs:
 
       - name: upload native evidence
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-acceptance-${{ runner.os }}-${{ runner.arch }}
           path: |

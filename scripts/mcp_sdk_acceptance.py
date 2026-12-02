@@ -372,6 +372,12 @@ async def exercise_client(client, version, expected):
     catalog = await client.list_tools()
     require([tool.name for tool in catalog.tools] == TOOL_NAMES, "unexpected tool catalog")
     for tool in catalog.tools:
+        require(tool.title == {"fitr_role_review": "Review role", "fitr_role_status": "Role status",
+                               "fitr_roles_list": "List roles"}[tool.name], "tool display title changed")
+        if tool.name != "fitr_roles_list":
+            description = tool.input_schema["properties"]["role"].get("description", "")
+            require("fitr_roles_list" in description and "name" in description and "path" in description,
+                    "role parameter must explain local role names rather than paths")
         require(tool.input_schema.get("additionalProperties") is False, "tool input schema is open")
         require(tool.output_schema.get("additionalProperties") is False, "tool output schema is open")
         require(tool.annotations.read_only_hint is True and tool.annotations.destructive_hint is False,
@@ -540,7 +546,7 @@ def installed_dependencies():
         actual = importlib.metadata.version(name)
         require(actual == wanted, f"installed dependency differs from lock: {name}")
         result[name] = actual
-    require(result.get("mcp") == "2.2.0", "official MCP SDK pin missing")
+    require(result.get("mcp") == "2.3.0", "official MCP SDK pin missing")
     return result
 
 
