@@ -39,32 +39,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          passing_runs="$(
-            gh api --method GET "repos/${GH_REPO}/actions/workflows/ci.yml/runs" \
-              -f branch=main \
-              -f event=push \
-              -f status=success \
-              -f head_sha="${GITHUB_SHA}" \
-              -f per_page=100 \
-              --jq '.total_count'
-          )"
-          test "$passing_runs" -ge 1
+          gh api --paginate --method GET "repos/${GH_REPO}/actions/workflows/ci.yml/runs" \
+            -f branch=main -f event=push -f head_sha="${GITHUB_SHA}" -f per_page=100 |
+            sh scripts/check-release-run.sh "${GITHUB_SHA}" push
       - name: require passing native acceptance
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          passing_runs="$(
-            gh api --method GET "repos/${GH_REPO}/actions/workflows/native-acceptance.yml/runs" \
-              -f branch=main \
-              -f event=workflow_dispatch \
-              -f status=success \
-              -f head_sha="${GITHUB_SHA}" \
-              -f per_page=100 \
-              --jq '.total_count'
-          )"
-          test "$passing_runs" -ge 1
+          gh api --paginate --method GET "repos/${GH_REPO}/actions/workflows/native-acceptance.yml/runs" \
+            -f branch=main -f event=workflow_dispatch -f head_sha="${GITHUB_SHA}" -f per_page=100 |
+            sh scripts/check-release-run.sh "${GITHUB_SHA}" workflow_dispatch
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test ./... -count=1

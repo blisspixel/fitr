@@ -232,6 +232,41 @@ were reviewed December 2; per-process identity and counter scope still require
 fixtures and native validation. Pin the exact implementation revision when
 borrowing names, rather than treating current master as an accepted runtime.
 
+The next changes can land independently:
+
+1. Give each Python CI check a stable name for its supported minor version
+   while continuing to install an exact patch. After all five renamed jobs
+   pass on the same PR, replace the five corresponding protected check names
+   together and verify the full required set before merging. For #134,
+   measure hosted queue delay separately from execution and compare cache
+   restore and execution only where logs identify comparable hits and misses.
+2. For #53, start with a sealed fitting-store regression that reads the
+   same two-artifact confirmation through text and JSON. The known failure
+   is that a winner eligible for the declared structured-output and decode
+   requirements can still get an unresolved recommendation from broader
+   scorecard classes. Reuse the recomputed winner evaluation for its exact
+   role digest, and keep the sealed capacity observation and scope checks.
+   Then test a missing or insufficient document sibling and a changed
+   configuration. A native readback is a separate acceptance step.
+3. For #148, first bind one bounded argv read to a stable Linux listener
+   identity and parse an allowlist from the pinned upstream build. Preserve
+   historical receipts, omit unknown arguments and local paths, and test
+   aliases, repeated flags, env conflicts and listener replacement. Bind
+   draft and template digests in a later change once the identity is proven.
+   Add #114 knobs only where the pinned build and a real observation justify
+   their effect on comparison.
+4. For #143 and #145, start with source-backed fixture parsers and expose
+   counter scope and units. Establish clean baseline, load and inference
+   boundaries in a native receipt before combining observations. For #144
+   require an AMD APU sample before reporting availability, and for #146
+   require attributed paging evidence with a measured speed change before
+   naming a cliff.
+5. For #147, #52 and #150, first agree on one reusable token-accounted
+   content condition. Add depth timing and exact-string grader tests as
+   independently reviewable changes. Keep verifier outcomes paired by
+   condition and seed, and defer native long-prefix tool runs until context
+   accounting and reserve refusal work for that exact stack.
+
 [#88](https://github.com/blisspixel/fitr/issues/88) remains behind a durable
 pull-ownership record; none of these waves authorizes model deletion. Discovery
 automation in #2 stays bounded by its existing research, download, measure and
