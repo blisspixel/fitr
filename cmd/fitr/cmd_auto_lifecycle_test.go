@@ -276,9 +276,45 @@ func TestDelegatedConfirmationProjectsOnlyTheConfirmedWinner(t *testing.T) {
 	if winner == "" || winner == loser {
 		t.Fatalf("fixture artifacts are not distinct: %s %s", winner, loser)
 	}
-	sources, notes := fittingObservationSources(fitting.Session{AutoSessionID: f.run.plan.ID})
+	sources, notes := fittingObservationSources(fitting.Session{
+		Plan: fitting.Plan{Role: f.run.plan.Spec}, AutoSessionID: f.run.plan.ID,
+	})
 	if len(sources) != 1 || !sources[0].Confirmed || sources[0].ArtifactDigest != winner {
 		t.Fatalf("sources = %+v notes = %v", sources, notes)
+	}
+}
+
+func TestDelegatedConfirmationRefusesADifferentSealedRole(t *testing.T) {
+	f := newAutoLifecycleFixture(t, nil, "manual", [2]float64{80, 20})
+	f.compare(t)
+	f.confirm(t, [2]float64{80, 20})
+	if f.bundle(t).Report.State != "confirmed" {
+		t.Fatal("fixture did not confirm the preselected candidate")
+	}
+	tasks, err := eval.LoadSpec()
+	autoLifecycleMust(t, err)
+	floor := 0.55
+	plan, err := fitting.Draft(fitting.Request{
+		RoleName: f.run.plan.Spec.Name, Scope: "qualify",
+		Outcomes: []string{"structured_output"}, MinimumRate: &floor,
+		Candidates: []string{"first", "second"}, ContextTokens: eval.NumCtx,
+		CapacityKind: fitting.CapacityReserve, CapacityBytes: 4 << 30, ResidentLimitBytes: 22 << 30,
+		Endpoint: "owned-process", EndpointSource: "owned-runtime", Locality: "owned-process",
+		OwnedRuntime: true, Repeats: 3, BuildVersion: version, Now: time.Now(),
+	}, tasks)
+	autoLifecycleMust(t, err)
+	store := fitting.Store{Results: resultsDir()}
+	autoLifecycleMust(t, store.Create(fitting.Session{
+		Schema: fitting.SessionSchema, Plan: plan, Phase: fitting.PhaseDelegated, AutoSessionID: f.run.plan.ID,
+	}))
+	saved, err := store.Load(plan.ID)
+	autoLifecycleMust(t, err)
+	sources, notes := fittingObservationSources(saved)
+	if len(sources) != 0 {
+		t.Fatalf("projected %d sources from another role revision", len(sources))
+	}
+	if !strings.Contains(strings.Join(notes, "\n"), "different role revision") {
+		t.Fatalf("missing role-revision refusal: %v", notes)
 	}
 }
 
@@ -290,7 +326,9 @@ func TestDelegatedConfirmationDoesNotCertifyAnIncumbentRetention(t *testing.T) {
 	if next.state(t).Outcome != "incumbent_retained" {
 		t.Fatalf("outcome = %s", next.state(t).Outcome)
 	}
-	sources, notes := fittingObservationSources(fitting.Session{AutoSessionID: next.run.plan.ID})
+	sources, notes := fittingObservationSources(fitting.Session{
+		Plan: fitting.Plan{Role: next.run.plan.Spec}, AutoSessionID: next.run.plan.ID,
+	})
 	if len(sources) != 0 {
 		t.Fatalf("incumbent retention certified sources: %+v notes %v", sources, notes)
 	}

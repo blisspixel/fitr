@@ -54,7 +54,10 @@ stays unresolved until fresh confirmation resolves it. A fresh confirmation
 certifies only the preselected candidate whose recomputed report is
 confirmed. The other candidates are not projected into that scope. A
 confirmation that retains the incumbent, fails, or does not confirm that
-identity certifies nothing. Document bytes stay on the document record and
+identity certifies nothing. Status reads delegated evidence only when the
+auto journal's role revision matches the fitting plan's sealed role.
+Matching role names alone cannot bind different requirements.
+Document bytes stay on the document record and
 are not read as window tokens.
 A weights-plus-KV projection is not tested long-context quality. Unknown
 runtime overhead, an unverified cache type, a skipped executable test, and a
