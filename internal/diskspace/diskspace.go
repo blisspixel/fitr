@@ -42,24 +42,29 @@ func Headroom(totalBytes uint64) uint64 {
 	return headroomCap
 }
 
-// Fits reports whether want bytes can be written to path while leaving the
-// volume's headroom intact, plus the free figure used to decide.
-//
-// When free space cannot be read it returns true: fitr declines to block an
-// action on a measurement it could not take. The caller is told the figure was
-// unavailable so it can say so rather than implying the check passed.
-func Fits(path string, want uint64) (ok bool, free uint64, known bool) {
-	free, known = FreeBytes(path)
+// Budget records the free bytes and reserve used by the same admission check.
+// When Known is false, both byte counts are unmeasured.
+type Budget struct {
+	Free, Reserve uint64
+	Known         bool
+}
+
+// ReadBudget reads the target volume and calculates its required reserve.
+func ReadBudget(path string) Budget {
+	free, known := FreeBytes(path)
 	if !known {
-		return true, 0, false
+		return Budget{}
 	}
 	total, totalKnown := totalBytes(path)
 	room := uint64(headroomCap)
 	if totalKnown {
 		room = Headroom(total)
 	}
-	if free < room {
-		return false, free, true
-	}
-	return free-room >= want, free, true
+	return Budget{Free: free, Reserve: room, Known: true}
+}
+
+// Fits allows an unmeasured volume without treating it as a measured pass.
+// Subtract only after checking the reserve so the arithmetic cannot wrap.
+func (budget Budget) Fits(want uint64) bool {
+	return !budget.Known || (budget.Free >= budget.Reserve && budget.Free-budget.Reserve >= want)
 }

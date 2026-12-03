@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/blisspixel/fitr/internal/boundedio"
+	"github.com/blisspixel/fitr/internal/diskspace"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -101,6 +102,7 @@ func TestInspectionRejectsInvalidRequestsAndInventory(t *testing.T) {
 }
 
 func TestPullStreamsProgressAndSurfacesErrors(t *testing.T) {
+	t.Setenv("OLLAMA_MODELS", t.TempDir())
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/pull" {
 			t.Errorf("path = %s, want /api/pull", r.URL.Path)
@@ -114,7 +116,7 @@ func TestPullStreamsProgressAndSurfacesErrors(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := &Client{BaseURL: srv.URL, HTTP: srv.Client()}
+	c := pullFixtureClient(srv)
 	var last string
 	var lastPct int
 	if err := c.Pull(context.Background(), "hf.co/org/model:Q4_K_M", func(status string, pct int) {
@@ -131,9 +133,18 @@ func TestPullStreamsProgressAndSurfacesErrors(t *testing.T) {
 		fmt.Fprintln(w, `{"error":"file does not exist"}`)
 	}))
 	defer errSrv.Close()
-	c = &Client{BaseURL: errSrv.URL, HTTP: errSrv.Client()}
+	c = pullFixtureClient(errSrv)
 	if err := c.Pull(context.Background(), "hf.co/missing/model", nil); err == nil {
 		t.Fatal("a pull error from the server must surface")
+	}
+}
+
+func pullFixtureClient(server *httptest.Server) *Client {
+	return &Client{
+		BaseURL: server.URL, HTTP: server.Client(),
+		pullBudget: func(string) diskspace.Budget {
+			return diskspace.Budget{Known: true, Free: 4 << 30, Reserve: 2 << 30}
+		},
 	}
 }
 
@@ -322,6 +333,7 @@ func TestChatRequiresSingleBoundedTerminalResponse(t *testing.T) {
 }
 
 func TestPullRejectsMalformedAndIncompleteStreams(t *testing.T) {
+	t.Setenv("OLLAMA_MODELS", t.TempDir())
 	for _, tc := range []struct {
 		name, body, want string
 	}{
@@ -334,7 +346,7 @@ func TestPullRejectsMalformedAndIncompleteStreams(t *testing.T) {
 				w.Write([]byte(tc.body))
 			}))
 			defer srv.Close()
-			c := &Client{BaseURL: srv.URL, HTTP: srv.Client()}
+			c := pullFixtureClient(srv)
 			if err := c.Pull(context.Background(), "m", nil); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
@@ -347,25 +359,39 @@ func TestPullRejectsMalformedAndIncompleteStreams(t *testing.T) {
 // reference pulls without even asking for --pull. A measurement tool that
 // bricks the machine it was measuring has not made an honest trade.
 func TestPullRefusesWhatWillNotFit(t *testing.T) {
-	c := &Client{}
-	// Larger than any real volume: must be refused, and the diagnostic must
-	// name both figures and a way out.
-	err := c.checkPullRoom(1 << 60)
+	dir := t.TempDir()
+	t.Setenv("OLLAMA_MODELS", dir)
+	budget := diskspace.Budget{Known: true, Free: 4 << 20, Reserve: 5 << 20}
+	c := &Client{pullBudget: func(path string) diskspace.Budget {
+		if path != dir {
+			t.Fatalf("probed %q, want model volume %q", path, dir)
+		}
+		return budget
+	}}
+	// The requested layer alone fits. It cannot consume the reserve.
+	err := c.checkPullRoom(1 << 20)
 	if err == nil {
-		t.Fatal("a pull larger than the disk was allowed to start")
+		t.Fatal("a pull below the volume reserve was allowed")
 	}
-	for _, want := range []string{"GB free", "OLLAMA_MODELS"} {
+	for _, want := range []string{
+		"1048576 bytes for this layer", "4194304 bytes free", "5242880 bytes in reserve", "OLLAMA_MODELS",
+	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("diagnostic is missing %q: %v", want, err)
 		}
 	}
-	// An ordinary download must not be blocked.
+	// The exact boundary is allowed.
+	budget.Free = 6 << 20
 	if err := c.checkPullRoom(1 << 20); err != nil {
 		t.Errorf("a 1 MB pull was refused: %v", err)
 	}
 	// A size the server never reported is not a reason to refuse.
 	if err := c.checkPullRoom(0); err != nil {
 		t.Errorf("an unreported size must not block the pull: %v", err)
+	}
+	budget = diskspace.Budget{}
+	if err := c.checkPullRoom(1 << 20); err != nil {
+		t.Errorf("an unreadable volume must not be treated as out of space: %v", err)
 	}
 }
 
