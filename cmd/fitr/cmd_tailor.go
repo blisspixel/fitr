@@ -791,6 +791,10 @@ func delegatedObservationSources(session fitting.Session) ([]fitting.Observation
 	if err != nil {
 		return nil, []string{"delegated auto session could not be read"}
 	}
+	revision, err := session.Plan.Role.Digest()
+	if err != nil || revision != journal.Plan.RoleRevision {
+		return nil, []string{"delegated auto session has a different role revision; nothing was certified"}
+	}
 	state, err := journal.Replay()
 	if err != nil {
 		return nil, []string{"delegated auto session could not be replayed"}
