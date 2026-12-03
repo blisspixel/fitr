@@ -56,6 +56,7 @@ type Client struct {
 	// ContextPolicy is fixed before use and applies to every inference attempt,
 	// including load probes and Chat retries. Empty preserves legacy requests.
 	ContextPolicy ContextRequestPolicy
+	pullBudget    func(string) diskspace.Budget
 }
 
 func New() *Client {
@@ -1214,14 +1215,18 @@ func (c *Client) checkPullRoom(want int64) error {
 		}
 		probe = parent
 	}
-	ok, free, known := diskspace.Fits(probe, uint64(want))
-	if !known || ok {
+	readBudget := c.pullBudget
+	if readBudget == nil {
+		readBudget = diskspace.ReadBudget
+	}
+	budget := readBudget(probe)
+	if budget.Fits(uint64(want)) {
 		return nil
 	}
 	return fmt.Errorf(
-		"pull needs at least %.1f GB but %s has %.1f GB free; "+
+		"pull reports %d bytes for this layer; %s has %d bytes free and must leave %d bytes in reserve; "+
 			"free space or set OLLAMA_MODELS to a larger volume",
-		float64(want)/(1<<30), probe, float64(free)/(1<<30))
+		want, probe, budget.Free, budget.Reserve)
 }
 
 // Version observes only the configured server. The CLI selects its own endpoint

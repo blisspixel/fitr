@@ -32,7 +32,8 @@ missing. An unmeasured model stays a candidate, not a recommendation.
 Each role has its own requirements and preferences. A coding agent, daily
 driver and classifier need different fittings. Quality requirements come
 first; speed and resource preferences help choose among models that meet them.
-0.11.15 updates the terminal library, Go system packages,
+[0.11.15](https://github.com/blisspixel/fitr/releases/tag/v0.11.15) updates
+the terminal library, Go system packages,
 test-only MCP SDK and CI tooling. MCP role tools have readable titles and
 explain that `role` is a name returned by `fitr_roles_list`. The
 [work waves](ROADMAP.md#work-waves-reviewed-december-2-2026) group the remaining
@@ -52,8 +53,10 @@ looped: the KV projection is withheld with reason `looped-architecture`,
 a missing key is not filled in, and the file count is not the serving
 configuration. A serving loop count or cache mode is sealed only when
 one was observed. llama.cpp b12359 does not report a loop count.
-Its native acceptance used that build, the binary release of v1.0.0 commit
-b1b770d. An ordered model-set plan still refuses co-residency, and that
+The 0.11.13 native run used b12359. The
+[0.11.15 acceptance receipt](docs/release-acceptance.md#01115-release-receipt)
+records b12774 on Linux, macOS, and Windows. An ordered model-set plan
+still refuses co-residency, and that
 report stays unresolved.
 `fitr suggest` names the library
 tags checked on 2026-11-12: qwen3.5 at 2b, 9b and 27b, qwen3:8b,
@@ -66,7 +69,7 @@ observation, spill and eviction proof, and exact-context OTHER stay open.
 The Jinja half of the oversized-prompt check, the Pi process, and the
 native local-model check remain open.
 
-On main after 0.11.13, `fitr discover requalify` prints the derived
+In 0.11.15, `fitr discover requalify` prints the derived
 report from an operator-supplied identity document. It names the
 claims that still apply, the claims that need fresh confirmation,
 and that next action. It does not read the host, does not submit

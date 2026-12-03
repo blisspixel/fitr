@@ -161,15 +161,15 @@ source resolution and cleanup remain separately invoked operations.
 
 ### Disk
 
-`--pull` refuses a download that would not leave the model volume its headroom:
-min(10% of the volume, 10 GB), which is BuildKit's reserve policy and the
-closest well-tested analogue for artifacts this size.
+`--pull` checks that the reported layer leaves headroom on the model volume.
+The reserve is the smaller of 10% of the volume and 10 GiB.
 
-The check fires on the first frame that reports a size, so an oversized pull is
-abandoned before it writes rather than after it fills the disk. Ollama reports
-size per layer, so the figure is a floor on the requirement rather than the
-requirement: it catches the case that matters and never invents a total it was
-not given. The volume is `$OLLAMA_MODELS` if set, else `~/.ollama/models`.
+The check fires on the first frame that reports a size. If the layer cannot fit
+within the free bytes after reserve, fitr stops reading the pull stream and
+reports the layer size, free space, and reserve in bytes. Ollama reports size
+per layer. This check cannot establish the whole download's size or how many
+bytes the server has already written. The volume is `$OLLAMA_MODELS` if set,
+else `~/.ollama/models`.
 
 If free space cannot be read the pull proceeds. fitr does not invent numbers and
 will not act on one it failed to read.

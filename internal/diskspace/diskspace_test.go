@@ -19,11 +19,11 @@ func TestFreeBytesReadsARealVolume(t *testing.T) {
 // An unreadable figure must not read as "zero free", which would abort every
 // download on a platform whose syscall we misread.
 func TestUnreadablePathDoesNotBlock(t *testing.T) {
-	ok, _, known := Fits(string([]byte{0}), 1<<30)
-	if known {
+	budget := ReadBudget(string([]byte{0}))
+	if budget.Known {
 		t.Skip("this platform resolved a deliberately invalid path")
 	}
-	if !ok {
+	if !budget.Fits(1 << 30) {
 		t.Fatal("an unmeasurable volume must not block the action; fitr does not " +
 			"invent a number and must not act on one it failed to read")
 	}
@@ -49,17 +49,17 @@ func TestHeadroomTakesTheSmallerOfPercentAndCap(t *testing.T) {
 
 func TestFitsRefusesWhenTheDownloadWouldEatTheHeadroom(t *testing.T) {
 	dir := t.TempDir()
-	free, ok := FreeBytes(dir)
-	if !ok {
+	budget := ReadBudget(dir)
+	if !budget.Known {
 		t.Skip("free space unreadable")
 	}
 	// Something larger than the whole volume can never fit.
-	if fits, _, known := Fits(dir, free+(1<<40)); known && fits {
+	if budget.Fits(budget.Free + (1 << 40)) {
 		t.Error("a download larger than free space was reported as fitting")
 	}
 	// A single byte should fit on any volume with real headroom.
-	if fits, _, known := Fits(dir, 1); known && !fits && free > 2*uint64(headroomCap) {
-		t.Errorf("one byte did not fit with %.1f GB free", float64(free)/(1<<30))
+	if !budget.Fits(1) && budget.Free > 2*uint64(headroomCap) {
+		t.Errorf("one byte did not fit with %.1f GB free", float64(budget.Free)/(1<<30))
 	}
 }
 
