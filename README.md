@@ -81,7 +81,7 @@ commands on your inference machine and read JSON using `--display json` where
 supported. See [using fitr with an agent](docs/agent-interop.md#use-fitr-from-a-shell)
 for the skill, cloud handoff, and optional read-only MCP tools.
 
-<img src="docs/assets/inventory.svg?v=0.11.17" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.18" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Start with something you heard about
 
