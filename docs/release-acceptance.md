@@ -46,6 +46,25 @@ was rejected at runner setup because its workflow contained an abbreviated
 action pin. It produced no release assets. PR CI now checks full action pins
 in the tag-only workflow before a release tag is created.
 
+### 0.11.19 release receipt
+
+[Release 0.11.19](https://github.com/blisspixel/fitr/releases/tag/v0.11.19)
+points to `702959b9516c38f41c639f9741ba79108d9da1a4`.
+[Main CI](https://github.com/blisspixel/fitr/actions/runs/47273767747) passed
+18 checks with 81.09% aggregate coverage.
+[Native acceptance](https://github.com/blisspixel/fitr/actions/runs/47273773049)
+passed Linux amd64 and macOS arm64. All three
+[tagged installer checks](https://github.com/blisspixel/fitr/actions/runs/47274429902)
+passed, and all ten downloaded assets matched the manifest.
+
+The Windows amd64 release matched an independent tagged rebuild at SHA-256
+`8eb27c032998283a273493c43666f894f281c874f40d47f8e5c91fdc27e22455`.
+On an RTX 4090, llama-server b12774 reported an 8,192-token Vulkan allocation
+for two 4,096-token slots. The CLI resolved the allocation, declined the
+mismatched context, left an unloaded model unloaded, and withheld allocation
+counters for a direct non-router server. Defender's custom scan reported no
+threats after installation with real-time protection enabled.
+
 ### 0.11.18 release receipt
 
 [Release 0.11.18](https://github.com/blisspixel/fitr/releases/tag/v0.11.18)

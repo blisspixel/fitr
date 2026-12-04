@@ -134,6 +134,8 @@ host pool. JSON uses `fitr.llama-runtime-memory.v1` and preserves an explicit
 zero. An unavailable report exits 4 and explains which observation is missing.
 For example, a direct single-model server may omit the report. The router's
 `min` and `max` are estimates and cannot fill a missing effective report.
+The router's field names are case-sensitive. Unknown spellings leave the
+corresponding observation missing.
 
 The reported context is the allocation across slots. On Windows, llama.cpp
 b12774 reported 8,192 tokens in its effective allocation while `/props`

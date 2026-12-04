@@ -245,7 +245,15 @@ func (session Session) ResumeAction() (string, error) {
 		return "", errors.New("a blocked fitting does not resume into inference")
 	case PhasePreviewed:
 		return "", errors.New("approve the preview with tailor start before measuring")
-	case PhaseApproved, PhaseMeasuring:
+	case PhaseApproved:
+		if session.Plan.OwnedRuntime {
+			return "start-owned", nil
+		}
+		return "measure", nil
+	case PhaseMeasuring:
+		if session.Plan.OwnedRuntime {
+			return "", errors.New("owned fitting cannot resume without a delegated auto session")
+		}
 		return "measure", nil
 	case PhaseMeasured:
 		return "status", nil
@@ -316,6 +324,8 @@ func (session Session) nextAction() string {
 		return "fitr tailor status " + session.Plan.ID
 	}
 	switch action {
+	case "start-owned":
+		return session.OwnedStartCommand()
 	case "measure":
 		return "fitr tailor resume " + session.Plan.ID
 	case "auto":
@@ -325,8 +335,14 @@ func (session Session) nextAction() string {
 	}
 }
 
+func (session Session) OwnedStartCommand() string {
+	return "fitr tailor start " + session.Plan.ID + " --approve-plan --runtime runtime.json"
+}
+
 func remainingDecision(action string) string {
 	switch action {
+	case "start-owned":
+		return "retry the approved plan with its owned runtime file"
 	case "measure":
 		return "measure the remaining candidates under this plan"
 	case "status":

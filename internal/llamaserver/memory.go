@@ -3,6 +3,7 @@ package llamaserver
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/url"
@@ -37,6 +38,13 @@ type routerMemoryListing struct {
 		Status json.RawMessage `json:"status"`
 		Memory json.RawMessage `json:"memory"`
 	} `json:"data"`
+}
+
+func (listing *routerMemoryListing) UnmarshalJSON(data []byte) error {
+	// The router's wire names are exact. json v1 can treat a missing
+	// field, such as "compute", as present under "COMPUTE".
+	type wireListing routerMemoryListing
+	return jsonv2.Unmarshal(data, (*wireListing)(listing))
 }
 
 // ObserveRuntimeMemory uses the llama.cpp b12774 GET /models contract.
@@ -84,7 +92,7 @@ func (listing routerMemoryListing) observe(id string, expectedContext int) Runti
 	var status struct {
 		Value string `json:"value"`
 	}
-	if json.Unmarshal(entry.Status, &status) != nil || status.Value != "loaded" {
+	if jsonv2.Unmarshal(entry.Status, &status) != nil || status.Value != "loaded" {
 		report.Reason = "model is not reported loaded; load it in the router, then retry"
 		return report
 	}
@@ -105,7 +113,7 @@ func readEffectiveMemory(report RuntimeMemory, raw json.RawMessage) RuntimeMemor
 		} `json:"effective"`
 	}
 	report.Reason = "missing or malformed effective allocation; the router's min and max estimates cannot substitute"
-	if json.Unmarshal(raw, &memory) != nil || memory.Effective == nil {
+	if jsonv2.Unmarshal(raw, &memory) != nil || memory.Effective == nil {
 		return report
 	}
 	effective := memory.Effective

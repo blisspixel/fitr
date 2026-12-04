@@ -92,11 +92,11 @@ func Inspect(ctx context.Context, executable, modelStore string) (Spec, error) {
 	defer cancel()
 	executable, err := physicalPath(executable, false)
 	if err != nil {
-		return Spec{}, err
+		return Spec{}, fmt.Errorf("runtime executable: %w", err)
 	}
 	modelStore, err = physicalPath(modelStore, true)
 	if err != nil {
-		return Spec{}, err
+		return Spec{}, fmt.Errorf("model store: %w", err)
 	}
 	if err := validateModelStore(modelStore); err != nil {
 		return Spec{}, err

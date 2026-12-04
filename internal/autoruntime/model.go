@@ -170,6 +170,14 @@ func validateShowField(key string, value any) error {
 		if !ok || text != "" {
 			return errors.New("owned model Show declares remote or malformed provenance")
 		}
+	case "template_source":
+		// Ollama 0.40.19 (8ae8acb) uses selectedTemplateSource to
+		// report the prompt renderer. Keep that choice in the digest.
+		switch value {
+		case "renderer_parser", "renderer", "parser", "harmony", "go_template", "gguf_chat_template", "none":
+		default:
+			return errors.New("model Show template_source must name a recognized prompt renderer")
+		}
 	case "license", "modified_at", "name", "digest", "modelfile", "template", "system", "renderer", "parser", "parameters", "requires":
 		text, ok := value.(string)
 		if !ok {

@@ -19,6 +19,9 @@ Session changes hold one lease for the whole command. The results root may
 have an operator-selected alias, while managed directories and session files
 must remain physical. Text and JSON status name the delegated auto session
 so its measured facts remain reachable.
+If the owned runtime stops before creating an auto session, status shows how
+to retry the approved plan with its runtime JSON. Once the auto session exists,
+use that session's status and resume path.
 
 The workload is sealed before the settings are treated as an answer. A preset
 such as conversation, repository planning, agentic coding, code review,
