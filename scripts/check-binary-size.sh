@@ -53,8 +53,13 @@ set -eu
 # one operator document, added 37,376 bytes on the 2026-11-17 dist
 # job of pull 139: 16,962,560 -> 16,999,936. No new Go dependency was
 # added. The cap returns to the 35,240-byte headroom.
+# The llama-server router allocation view adds 16,384 bytes over the
+# Windows amd64 0.11.18 asset: 17,020,928 -> 17,037,312 with Go 1.27.4.
+# PR 162's hosted dist job and an independent Windows build agreed.
+# Increase the envelope by that measured delta and retain 14,248 bytes
+# of headroom from 0.11.18. The view adds no Go dependency.
 # CI and releases use this single measured gate.
-max_bytes=17035176
+max_bytes=17051560
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
