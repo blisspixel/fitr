@@ -42,7 +42,7 @@ Run `fitr` to check what it can see and what to do next.
 See [backend setup and limits](docs/backends.md) and the
 [install guide](docs/usage.md#install).
 
-The [0.11.19 release receipt](docs/release-acceptance.md#01119-release-receipt)
+The [0.11.20 release receipt](docs/release-acceptance.md#01120-release-receipt)
 records the Linux, macOS and Windows checks. The Windows Defender detection
 on 0.11.13 remains [under investigation](docs/release-acceptance.md#windows-antivirus-investigation-december-2-2026).
 
@@ -67,6 +67,11 @@ effective context, a specific latency state, and exact-context resident
 memory. The answer is eligible, ineligible, or unresolved, with exit code 4
 reserved for required evidence that has not yet been established.
 
+For a long document or repository, record the context you intend to use and
+verify a task at that depth. The short run can verify that a window was
+allocated. A populated-context test checks how the model uses it. On Ollama,
+see [document context tests](docs/context-quality.md).
+
 Linux AMD APUs use positively identified, adapter-bound GTT mapping capacity
 when available. A BIOS VRAM carve-out is not the shared model budget. Automatic
 fit from shared capacity stays unproven until an explicit budget or exact-context
@@ -87,7 +92,7 @@ commands on your inference machine and read JSON using `--display json` where
 supported. See [using fitr with an agent](docs/agent-interop.md#use-fitr-from-a-shell)
 for the skill, cloud handoff, and optional read-only MCP tools.
 
-<img src="docs/assets/inventory.svg?v=0.11.20" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.21" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Start with something you heard about
 

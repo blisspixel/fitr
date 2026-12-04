@@ -61,6 +61,25 @@ func TestParseFitLogEmptyIsNotAGuess(t *testing.T) {
 	}
 }
 
+func TestParseFitLogRefusesOverflowOfLastProjection(t *testing.T) {
+	log := "projected to use 23 MiB of device memory\n" +
+		"projected to use 8796093022209 MiB of device memory\n"
+	if used, cannot, ok := ParseFitLog(log); used != 0 || cannot || ok {
+		t.Fatalf("overflowing projection must be unavailable: bytes=%d cannot=%v ok=%v", used, cannot, ok)
+	}
+}
+
+func TestFitLogCaptureRefusesOutputAboveLimit(t *testing.T) {
+	var capture fitLogBuffer
+	n, err := capture.Write(make([]byte, maxFitLogBytes))
+	if err != nil || n != maxFitLogBytes {
+		t.Fatalf("capture at its limit returned %d, %v", n, err)
+	}
+	if n, err := capture.Write([]byte("extra")); n != 0 || err == nil || capture.buffer.Len() != maxFitLogBytes {
+		t.Fatalf("capture beyond its limit returned %d, %v", n, err)
+	}
+}
+
 func TestAllocatorProjectionIsDescriptiveNotAVerdict(t *testing.T) {
 	r := Evaluate(Input{
 		Model: "m.gguf", HaveGB: 24, HaveSrc: "nvidia-smi",

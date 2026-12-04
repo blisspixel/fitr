@@ -79,6 +79,7 @@ methods live in [statistics](docs/statistics.md).
 | Shipped | 0.11.16 | Gives empty inventory an endpoint-specific next action and documents a shared-memory shortlist and shell-first agent workflow. Linux, macOS and Windows live checks passed. See the [release receipt](docs/release-acceptance.md#01116-release-receipt). |
 | Shipped | 0.11.18 | Withholds conventional KV estimates for latent and indexed attention and requires the saved confirmation when reporting a winning fitting. See the [release receipt](docs/release-acceptance.md#01118-release-receipt). |
 | Shipped | 0.11.19 | Shows the loaded llama-server router's model, context, and compute allocations by pool. Windows Vulkan acceptance distinguished the allocation across slots from the per-slot context. See the [release receipt](docs/release-acceptance.md#01119-release-receipt). |
+| Shipped | 0.11.20 | Preserves verified CUDA provenance through owned fitting and reads exact router memory fields. A real Windows two-model fitting completed without a qualified candidate. See the [release receipt](docs/release-acceptance.md#01120-release-receipt). |
 | Now | 0.11 | Rows 7 and 8 stay open for those live checks. The model-set simultaneous observation, spill and eviction receipt, and exact-context OTHER stay open. A derived requalification report on main names the claims a changed installation leaves stale. `fitr discover requalify` prints that report from an operator-supplied document and does not read the host. Source-claim extraction, an owned download, and binding a listening daemon remain open. See [discovery](docs/discovery.md). The configuration account names the reading on each present start-time knob. A listener-environment copy is not a restore source. fitr does not restore a value. |
 | Then | 1.0 | A clean-machine, evidence-backed local decision system with native acceptance |
 | Later | Trust C | Stronger confinement, release provenance, and calibrated profile provenance |
@@ -207,7 +208,7 @@ boundary. Normal use, offline tests, CI, and releases never depend on it.
       and keep [named-harness qualification](https://github.com/blisspixel/fitr/issues/3)
       separate from the document scorecard.
 
-### Work waves reviewed December 3, 2026
+### Work waves reviewed December 4, 2026
 
 Use a clean-machine journey to accept the hardware-facing work. Start with
 an accelerator the owner just installed, then get from inventory to a
@@ -279,12 +280,26 @@ allowlisted, typed settings and bind draft identity independently. Keep
 cache precision and speculative mode fixed when first validating the
 counterbalanced comparisons in [#149](https://github.com/blisspixel/fitr/issues/149).
 
+On December 4, [llama.cpp v1.1.1](https://github.com/ggml-org/llama.cpp/releases/tag/v1.1.1)
+listed new architecture support and fixes to shared sliding-window attention
+and quantized cache scheduling. Recheck the exact build and model after
+upgrading. Use the upstream [fit-params log](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/fit.cpp)
+to verify the aggregate GPU estimate before comparing per-pool figures.
+For depth testing, use [llama-bench's prefilled-depth axis](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/tools/llama-bench/README.md)
+as a control. Seal real content, cache state and output reserve separately.
+For serving load, [vLLM's serving benchmark](https://docs.vllm.ai/en/latest/cli/bench/serve/)
+offers a useful reference for latency percentiles, independently timed probe
+traffic and latency-qualified goodput. Keep that last count separate from
+fitr's independently verified work and report whether cache reuse was observed.
+
 The next changes can land independently:
 
 1. For #53, extend the existing sealed two-artifact regression with an
    insufficient or missing document sibling and a changed configuration.
    Walk a native fitting through fresh confirmation, then reopen it and check
    that the explanation and exact role floors agree with the saved evidence.
+   The 0.11.20 Windows fitting exercised real exploration and conservative
+   readback. A native positive confirmation still needs a qualifying workload.
 2. For #148, first bind one bounded argv read to a stable Linux listener
    identity and parse an allowlist from the pinned upstream build. Preserve
    historical receipts, omit unknown arguments and local paths, and test

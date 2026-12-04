@@ -46,6 +46,25 @@ was rejected at runner setup because its workflow contained an abbreviated
 action pin. It produced no release assets. PR CI now checks full action pins
 in the tag-only workflow before a release tag is created.
 
+### 0.11.20 release receipt
+
+[Release 0.11.20](https://github.com/blisspixel/fitr/releases/tag/v0.11.20)
+points to `2ffe00bb233575901fc61d1abd6ea4768def7165`.
+[Main CI](https://github.com/blisspixel/fitr/actions/runs/47278586866) passed
+18 checks with 81.13% aggregate coverage. The Windows suite passed at 80.27%.
+[Linux and macOS native acceptance](https://github.com/blisspixel/fitr/actions/runs/47278594240)
+and all three [tagged installer checks](https://github.com/blisspixel/fitr/actions/runs/47279261144)
+passed.
+
+All ten assets matched the manifest. The Windows amd64 asset matched a local
+tagged rebuild at SHA-256
+`831deb723fe6fbcf65f29b0f747713a0f6c61c397dc108dc583d2241a4b8c040`.
+The same bytes passed eight official SDK cases and a router response replay.
+An owned Ollama 0.40.19 fitting on a Windows RTX 4090 saved and reopened two
+8,192-token CUDA records. Neither candidate met the required structured-output
+floor with sufficient evidence. No confirmation or adoption ran.
+Defender reported no threats after installation with real-time protection enabled.
+
 ### 0.11.19 release receipt
 
 [Release 0.11.19](https://github.com/blisspixel/fitr/releases/tag/v0.11.19)

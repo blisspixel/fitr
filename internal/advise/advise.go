@@ -582,7 +582,7 @@ func evaluateFit(in Input, r Report) Report {
 	r.Tier = Skip
 	r.Why = fmt.Sprintf("llama-fit-params projected %s GB of device memory, but its effective context and placement were not captured",
 		trim1(r.NeedGB))
-	r.Hint = "use --load at the requested context to observe runtime allocation; omit --fit to see the labeled weights-plus-KV projection"
+	r.Hint = "inspect allocation with --load for an installed Ollama model or --runtime-memory for a loaded llama-server router model; omit --fit for the weights-plus-KV projection"
 	r.Gaps = append(r.Gaps,
 		"allocator projection is not bound to final context, offload, tensor placement, binary version, or host-memory use")
 	if in.FitCannot {
