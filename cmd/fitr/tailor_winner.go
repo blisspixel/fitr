@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"time"
 
 	"github.com/blisspixel/fitr/internal/automation"
@@ -31,6 +32,12 @@ func confirmedDelegationSources(plan automation.Plan, state automation.State, re
 	if err != nil {
 		return nil, []string{"fresh confirmation context evidence could not be resolved; nothing was certified"}
 	}
+	roles := role.Store{Dir: filepath.Join(records.Dir, ".roles")}
+	bundle, err := roles.LoadSavedConfirmationBundle(state.Confirmation.PlanSHA256)
+	if err != nil || !sameConfirmationRecords(bundle.PointRecords, points) ||
+		!sameConfirmationRecords(bundle.ContextRecords, contextPoints) || bundle.Report.State != "confirmed" {
+		return nil, []string{"fresh confirmation bundle is missing, changed, or unconfirmed; nothing was certified"}
+	}
 	report, err := role.AnalyzeConfirmationContext(*state.Confirmation, points, contextPoints, now)
 	if err != nil {
 		return nil, []string{"fresh confirmation could not be evaluated; nothing was certified"}
@@ -47,7 +54,28 @@ func confirmedDelegationSources(plan automation.Plan, state automation.State, re
 	if len(conflicts) > 0 {
 		return nil, []string{"winner evidence disagrees with itself; nothing was certified"}
 	}
-	return sources, nil
+	for _, candidate := range report.Candidates {
+		if candidate.ID == selected[0].Completion.EvidenceSHA256 && candidate.Evaluation != nil && candidate.State == "eligible" {
+			sources[0].ConfirmedRequirements = candidate.Evaluation.Requirements
+			return sources, nil
+		}
+	}
+	return nil, []string{"winner has no eligible evaluation of the sealed role requirements"}
+}
+
+// The journal and the immutable bundle must identify the same canonical
+// records in the same order, including the separate document pack.
+func sameConfirmationRecords(expected, actual []*record.Record) bool {
+	if len(expected) != len(actual) {
+		return false
+	}
+	for i, point := range expected {
+		if point == nil || point.Completion == nil || actual[i] == nil || actual[i].Completion == nil ||
+			point.StableRunID() != actual[i].StableRunID() || point.Completion.EvidenceSHA256 != actual[i].Completion.EvidenceSHA256 {
+			return false
+		}
+	}
+	return true
 }
 
 func confirmationContextPoints(plan automation.Plan, state automation.State, records record.Store) ([]*record.Record, error) {

@@ -51,8 +51,11 @@ while failing a required tool or coding workflow stays unqualified. The
 recommendation policy keeps passed, failed and unresolved classes separate.
 Exploration evidence does not certify a winner: the fitting's own collection
 stays unresolved until fresh confirmation resolves it. A fresh confirmation
-certifies only the preselected candidate whose recomputed report is
-confirmed. The other candidates are not projected into that scope. A
+certifies only the preselected candidate whose immutable bundle and managed
+records agree and whose recomputed report is confirmed. The recommendation's
+`confirmed_requirements` lists the evaluated floors from that report. These
+exact requirement results determine qualification while the broader evidence
+classes remain visible as observations. A
 confirmation that retains the incumbent, fails, or does not confirm that
 identity certifies nothing. Status reads delegated evidence only when the
 auto journal's role revision matches the fitting plan's sealed role.

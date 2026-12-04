@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/blisspixel/fitr/internal/analysis"
+	"github.com/blisspixel/fitr/internal/decision"
 	"github.com/blisspixel/fitr/internal/record"
 	"github.com/blisspixel/fitr/internal/score"
 )
@@ -43,9 +44,10 @@ type ObservationSource struct {
 	// Confirmed is true when the source comes from a resolved fresh
 	// confirmation rather than the fitting's own exploration. Only confirmed
 	// sources clear the recommendation's exploration hold.
-	Confirmed bool
-	Report    analysis.Report
-	Scorecard score.Scorecard
+	Confirmed             bool
+	ConfirmedRequirements []decision.RequirementResult
+	Report                analysis.Report
+	Scorecard             score.Scorecard
 }
 
 // ObservationSourceFromRecord derives one projection from a sealed record. It

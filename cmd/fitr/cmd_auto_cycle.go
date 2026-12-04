@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/blisspixel/fitr/internal/automation"
@@ -527,12 +525,11 @@ func adoptAuto(session *automation.Session) error {
 	if _, err := autoGroupPoints(journal.Plan, records, state.ConfirmationStore, "confirmation", state.CompletedConfirmation); err != nil {
 		return err
 	}
-	path := filepath.Join(roles.Dir, ".confirmations", strings.TrimPrefix(state.Confirmation.PlanSHA256, "sha256:")+".json")
-	bundle, err := role.LoadConfirmationBundle(path)
+	bundle, err := roles.LoadSavedConfirmationBundle(state.Confirmation.PlanSHA256)
 	if err != nil {
 		return err
 	}
-	if bundle.Plan.PlanSHA256 != state.Confirmation.PlanSHA256 || bundle.Report.State != "confirmed" {
+	if bundle.Report.State != "confirmed" {
 		return errors.New("auto confirmation bundle changed or did not confirm the preselected choice")
 	}
 	if _, err := roles.AdoptManagedConfirmationBefore(journal.Plan.Spec.Name, bundle.Plan.PlanSHA256, bundle, records, *state.ConfirmationStore, expected, now, state.Deadline(journal.Plan)); err != nil {
