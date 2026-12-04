@@ -18,6 +18,9 @@ env:
 jobs:
   build:
     runs-on: ubuntu-26.04
+    # v0.11.16 attempt 2 uploaded its build after 9m09s of runner time.
+    # Keep room for cold race builds, fuzzing, and the six target builds.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,9 +56,25 @@ jobs:
             sh scripts/check-release-run.sh "${GITHUB_SHA}" workflow_dispatch
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
-      - run: go test ./... -count=1
+      - name: unit tests
+        shell: bash
+        run: |
+          set -o pipefail
+          go test ./... -count=1 2>&1 | tee "$RUNNER_TEMP/release-unit.log"
       - run: sh scripts/check-coverage.sh 80
-      - run: go test -race ./... -count=1
+      - name: race detector
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -race ./... -count=1 2>&1 | tee "$RUNNER_TEMP/release-race.log"
+      - name: retain test logs when the build fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f3646cd9 # v7.0.2
+        with:
+          name: release-test-failure
+          path: ${{ runner.temp }}/release-*.log
+          retention-days: 14
+          if-no-files-found: ignore
       - name: reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - name: terminal renderer fuzz smoke
@@ -150,6 +169,7 @@ jobs:
       matrix:
         os: [ubuntu-26.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -195,6 +215,7 @@ jobs:
   publish:
     needs: installer
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
