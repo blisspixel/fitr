@@ -96,16 +96,12 @@ func TestShortNextDropsWhatTheRowAlreadyShows(t *testing.T) {
 }
 
 func TestReachableEmptyInventorySuggestsBeforeAPull(t *testing.T) {
-	unreachable := inventoryText(t, Inventory{Fitr: "0.6.0", Empty: "none reachable"})
 	reachable := inventoryText(t, Inventory{
-		Fitr: "0.6.0", Empty: "reachable, no models",
+		Fitr: "0.6.0", Empty: "reachable, no models", Next: "fitr suggest",
 		RuntimeKind: "ollama", RuntimeURL: "http://127.0.0.1:11434",
 	})
-	if strings.Contains(reachable, "pull") || emptyNextCommand(unreachable) != "fitr suggest" || emptyNextCommand(reachable) != "fitr suggest" {
-		t.Fatalf("unreachable %q\nreachable:\n%s", emptyNextCommand(unreachable), reachable)
-	}
-	if !strings.Contains(reachable, "weight projection") || !strings.Contains(reachable, "KV cache is not estimated") {
-		t.Fatalf("projection clause missing:\n%s", reachable)
+	if strings.Contains(reachable, "pull") || emptyNextCommand(reachable) != "fitr suggest" {
+		t.Fatalf("reachable:\n%s", reachable)
 	}
 	if strings.Contains(reachable, "GiB") || strings.Contains(reachable, "fitr advise") || strings.Contains(reachable, "fitr run") {
 		t.Fatalf("reachable empty offered a substitute:\n%s", reachable)
@@ -131,9 +127,9 @@ func emptyNextCommand(text string) string {
 
 func TestWriteInventoryEmptyRuntime(t *testing.T) {
 	var out strings.Builder
-	WriteInventory(&out, Inventory{Fitr: "0.6.0", Empty: "none reachable"}, "plain")
+	WriteInventory(&out, Inventory{Fitr: "0.6.0", Empty: "none reachable", Next: "ollama serve"}, "plain")
 	got := out.String()
-	if !strings.Contains(got, "none reachable") || !strings.Contains(got, "fitr advise <model>") {
+	if !strings.Contains(got, "none reachable") || !strings.Contains(got, "ollama serve") {
 		t.Fatalf("empty runtime:\n%s", got)
 	}
 	if strings.Contains(got, "MODEL") {

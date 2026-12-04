@@ -29,6 +29,7 @@ type Inventory struct {
 	Rows         []InventoryRow
 	Hidden       int
 	Empty        string // "none reachable" or "reachable, no models"
+	Next         string // next action when there are no model rows
 }
 
 type InventoryRow struct {
@@ -62,6 +63,7 @@ type inventoryJSON struct {
 	Uncalibrated bool               `json:"uncalibrated"`
 	Warnings     []string           `json:"warnings,omitempty"`
 	Empty        string             `json:"empty,omitempty"`
+	Next         string             `json:"next,omitempty"`
 	Hidden       int                `json:"hidden,omitempty"`
 	Rows         []inventoryJSONRow `json:"rows"`
 }
@@ -101,7 +103,7 @@ func WriteInventory(w io.Writer, inv Inventory, mode string) {
 	p, g := inventoryStyle(resolved == "rich")
 	width := Width()
 	writeInventoryHeader(w, inv, width, p, g)
-	if writeEmptyInventory(w, inv, p) {
+	if writeEmptyInventory(w, inv, width, p) {
 		return
 	}
 	writeInventoryTable(w, inv, width, p, g)
@@ -164,21 +166,20 @@ func writeInventoryHeader(w io.Writer, inv Inventory, width int, p palette, g gl
 	}
 }
 
-func writeEmptyInventory(w io.Writer, inv Inventory, p palette) bool {
+func writeEmptyInventory(w io.Writer, inv Inventory, width int, p palette) bool {
 	switch inv.Empty {
 	case "none reachable":
 		fmt.Fprintln(w)
-		fmt.Fprintln(w, p.wrap(p.Muted, "  next      fitr suggest names models for this machine before a download"))
-		fmt.Fprintln(w, p.wrap(p.Muted, "            then: fitr advise <model>   and   fitr run <model>"))
-		return true
 	case "reachable, no models":
 		fmt.Fprintln(w)
 		fmt.Fprintln(w, p.wrap(p.Muted, "  no models installed on this runtime"))
-		fmt.Fprintln(w, p.wrap(p.Muted, "  next      fitr suggest (weight projection; KV cache is not estimated)"))
-		return true
 	default:
 		return false
 	}
+	if inv.Next != "" {
+		Field(w, "  next", invHeaderLabel, inv.Next, width)
+	}
+	return true
 }
 
 func writeInventoryTable(w io.Writer, inv Inventory, width int, p palette, g glyphs) {
@@ -352,6 +353,7 @@ func writeInventoryJSON(w io.Writer, inv Inventory) {
 		Uncalibrated: inv.Uncalibrated,
 		Warnings:     inv.Warnings,
 		Empty:        inv.Empty,
+		Next:         inv.Next,
 		Hidden:       inv.Hidden,
 		Also:         inv.Also,
 		Rows:         []inventoryJSONRow{},

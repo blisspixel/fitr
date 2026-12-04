@@ -529,6 +529,32 @@ func TestCompareIsInconclusiveWhenEitherRunIsContaminated(t *testing.T) {
 	}
 }
 
+func TestInventoryWithoutRuntimeNamesOneStartAction(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"ollama", "ollama.exe"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+	text, code := captureTopStdout(t, func() int {
+		return renderInventoryStatus(t.Context(), nil, nil, "plain")
+	})
+	if code != exitOK || !regexp.MustCompile(`(?m)^\s*next\s+ollama serve\s*$`).MatchString(text) ||
+		strings.Contains(text, "fitr suggest") || strings.Contains(text, "bubblewrap") {
+		t.Fatalf("expected one runtime start action, exit %d:\n%s", code, text)
+	}
+	jsonText, code := captureTopStdout(t, func() int {
+		return renderInventoryStatus(t.Context(), nil, nil, "json")
+	})
+	var result struct {
+		Next string `json:"next"`
+	}
+	if err := json.Unmarshal([]byte(jsonText), &result); err != nil || code != exitOK || result.Next != "ollama serve" {
+		t.Fatalf("JSON next action, exit %d: %s (%v)", code, jsonText, err)
+	}
+}
+
 func TestBareFitrIsStatusNotUsage(t *testing.T) {
 	old := os.Stdout
 	r, w, _ := os.Pipe()

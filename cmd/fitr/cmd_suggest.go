@@ -12,11 +12,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/blisspixel/fitr/internal/device"
-	"github.com/blisspixel/fitr/internal/isolate"
 	"github.com/blisspixel/fitr/internal/llm"
 	"github.com/blisspixel/fitr/internal/render"
 	"github.com/blisspixel/fitr/internal/suggest"
@@ -342,36 +342,19 @@ func fetchManifestBytes(ctx context.Context, name string) (int64, error) {
 	return suggest.ManifestBytes(body)
 }
 
-func firstRunNotes(runtimeDown bool, gpu, backend, memorySource string) []string {
-	var notes []string
-	if runtimeDown {
-		if command := localStartCommand(); command != "" {
-			notes = append(notes, "start the installed runtime: "+command)
-		}
-		if pkg := localAcceleratorPackage(gpu); pkg != "" {
-			notes = append(notes, "this GPU's Ollama directory has only CPU builds; install "+pkg)
-		}
-	}
-	notes = append(notes, "fitr suggest names models for this machine before a download")
-	status := isolate.Probe()
-	if status.Available {
-		notes = append(notes, status.Reason)
-	} else if status.Reason != "" {
-		notes = append(notes, status.Reason)
-	}
-	if suggest.PreferMoE(gpu, backend, memorySource) {
-		notes = append(notes, "on a CPU or APU, catalog mixture-of-experts names come first only among weights that fit the budget")
-	}
-	return notes
-}
-
 func localStartCommand() string {
 	_, binaryErr := exec.LookPath("ollama")
+	if runtime.GOOS != "linux" {
+		return suggest.StartCommand(binaryErr == nil, suggest.Unit{}, suggest.Unit{})
+	}
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		return suggest.StartCommand(binaryErr == nil, suggest.Unit{}, suggest.Unit{})
+	}
 	home, _ := os.UserHomeDir()
 	user := suggest.Unit{User: true, Exists: home != "" && fileExists(filepath.Join(home, ".config", "systemd", "user", "ollama.service"))}
 	system := suggest.Unit{Exists: fileExists("/usr/lib/systemd/system/ollama.service") || fileExists("/etc/systemd/system/ollama.service")}
-	user.Active = unitActive(true)
-	system.Active = unitActive(false)
+	user.Active = user.Exists && unitActive(true)
+	system.Active = system.Exists && unitActive(false)
 	return suggest.StartCommand(binaryErr == nil, user, system)
 }
 

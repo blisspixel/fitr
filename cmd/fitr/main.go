@@ -979,8 +979,7 @@ func renderInventoryStatus(ctx context.Context, b llm.Backend, also []string, mo
 		Also:         also,
 	}
 	if b == nil {
-		inv.Empty = "none reachable"
-		inv.Warnings = append(inv.Warnings, firstRunNotes(true, fp.GPU, fp.GPUBackend, fp.VRAMSource)...)
+		setMissingRuntimeAction(&inv)
 		render.WriteInventory(os.Stdout, inv, mode)
 		return exitOK
 	}
@@ -1005,10 +1004,24 @@ func renderInventoryStatus(ctx context.Context, b llm.Backend, also []string, mo
 	inv.Hidden = table.Hidden
 	if len(inv.Rows) == 0 {
 		inv.Empty = "reachable, no models"
+		inv.Next = "Load a model in the selected runtime, then run fitr again"
+		if b.Name() == "ollama" {
+			inv.Next = "fitr suggest"
+		}
 	}
-	inv.Warnings = append(inv.Warnings, firstRunNotes(false, fp.GPU, fp.GPUBackend, fp.VRAMSource)...)
 	render.WriteInventory(os.Stdout, inv, mode)
 	return exitOK
+}
+
+func setMissingRuntimeAction(inv *render.Inventory) {
+	inv.Empty = "none reachable"
+	inv.Next = localStartCommand()
+	if inv.Next == "" {
+		inv.Next = "Start a supported runtime or check its endpoint, then run fitr again"
+	}
+	if pkg := localAcceleratorPackage(inv.GPU); pkg != "" {
+		inv.Warnings = append(inv.Warnings, "this GPU's Ollama directory has only CPU builds; install "+pkg)
+	}
 }
 
 func joinInstalled(ctx context.Context, b llm.Backend, fp device.Fingerprint) (advise.InventoryTable, []string, error) {
