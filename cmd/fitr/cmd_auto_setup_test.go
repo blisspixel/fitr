@@ -1,17 +1,39 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/ollama"
 )
+
+func TestAutoSetupInterruptedApprovalDoesNotRequireInput(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	reader, writer := io.Pipe()
+	defer writer.Close()
+	defer reader.Close()
+	done := make(chan bool, 1)
+	go func() { done <- approveAutoStarter(ctx, reader) }()
+	cancel()
+	select {
+	case approved := <-done:
+		if approved {
+			t.Fatal("interrupt approved the download")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("interrupt left setup waiting for input")
+	}
+}
 
 func TestAutoSetupReadOnlyStates(t *testing.T) {
 	for _, tc := range []struct {

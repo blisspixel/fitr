@@ -117,8 +117,10 @@ func completeAutoSetup(ctx context.Context, client *ollama.Client, view autoSetu
 	if !yes && interactive && view.State == "starter_available" {
 		writeAutoSetup(view, mode)
 		fmt.Fprintf(os.Stderr, "Download %s via local Ollama (%s)? [y/N] ", view.Starter, view.DownloadLabel)
-		answer, err := bufio.NewReaderSize(input, 64).ReadSlice('\n')
-		pull = err == nil && slices.Contains([]string{"y", "yes"}, strings.ToLower(strings.TrimSpace(string(answer))))
+		pull = approveAutoStarter(ctx, input)
+		if ctx.Err() != nil {
+			return exitInterrupt
+		}
 		if !pull {
 			return exitOK
 		}
@@ -134,6 +136,23 @@ func completeAutoSetup(ctx context.Context, client *ollama.Client, view autoSetu
 	}
 	writeAutoSetup(view, mode)
 	return exitOK
+}
+
+func approveAutoStarter(ctx context.Context, input io.Reader) bool {
+	// A terminal read can stay blocked after an interrupt. The command can
+	// return independently and process exit closes stdin.
+	approved := make(chan bool, 1)
+	go func() {
+		answer, err := bufio.NewReaderSize(input, 64).ReadSlice('\n')
+		normalized := strings.ToLower(strings.TrimSpace(string(answer)))
+		approved <- err == nil && (normalized == "y" || normalized == "yes")
+	}()
+	select {
+	case <-ctx.Done():
+		return false
+	case yes := <-approved:
+		return yes
+	}
 }
 
 func pullAutoStarter(ctx context.Context, client *ollama.Client, view *autoSetupView) int {
