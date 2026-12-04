@@ -187,8 +187,11 @@ func commandFlags(name string) *flag.FlagSet {
 }
 
 var flagExamples = map[string]string{
-	"run":  "fitr run <model> [--quick|--full|--checks-only]",
-	"fitr": "fitr [--display MODE]",
+	"advise": "fitr advise [model|file.gguf]",
+	"export": "fitr export <model>",
+	"fitr":   "fitr [--display MODE]",
+	"run":    "fitr run <model> [--quick|--full|--checks-only]",
+	"view":   "fitr view [model|result.json]",
 }
 
 func writeFlagHelp(w io.Writer, fs *flag.FlagSet) {

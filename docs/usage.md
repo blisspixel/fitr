@@ -586,10 +586,13 @@ says the sizes are unobserved for all names and each row says
 `size unobserved (offline)`. The resolver error is not repeated on the rows.
 A registry failure that is not a transport error stays `size unobserved`
 and does not claim the registry was unreachable.
-When the inventory is empty, reachable or not, the next command is
-`fitr suggest`. The reachable line calls that a weight projection and says
-KV cache is not estimated. It does not offer a pull, a model name, or
-`fitr advise` in place of the projection.
+With `--backend` or `FITR_BACKEND`, inventory checks the selected backend's
+configured endpoint and names its URL setting if it is unreachable. In
+automatic discovery, when no runtime is reachable, inventory shows the
+detected Ollama start command or asks you to start a runtime. An empty
+Ollama inventory points to `fitr suggest` for a weight-only shortlist.
+An empty inventory on another backend asks you to load a model in that
+runtime. Text and JSON carry the same next action.
 
 Model arguments are exact, apart from the explicit `name` and `name:latest`
 equivalence. Long names may be filtered and selected in `fitr top`, but

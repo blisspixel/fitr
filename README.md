@@ -5,92 +5,23 @@
 
 **Your tailor for local AI.**
 
-Start with a model. Find the configuration that fits your machine, your work,
-and your priorities. fitr measures the fit, tests the output, and keeps the
-evidence behind each choice.
+Find out what your local AI setup can actually run. fitr inventories the
+hardware and serving runtime, screens a model at the context you want, and
+tests the exact configuration you plan to use. It records the evidence behind
+the result so you can compare candidates on your own machine.
 
-```bash
-# macOS and Linux
-curl -fsSL https://raw.githubusercontent.com/blisspixel/fitr/main/install.sh | sh
-```
+- **New GPU or workstation?** Check the accelerator, memory and runtime
+  first. Then try an installed model at the context you need.
+- **Choosing between models?** Test both with the same context and generated
+  cases. Look for required behaviors before comparing speed.
+- **Still shopping?** Use the model and context to write a capacity
+  requirement. Speed, accelerator placement and task quality need a
+  measurement on the candidate machine.
 
-```powershell
-# Windows PowerShell
-irm https://raw.githubusercontent.com/blisspixel/fitr/main/install.ps1 | iex
-```
-
-Model names and public leaderboards do not answer the local questions. Will
-this artifact fit at the context you need? Is the runtime really using the
-accelerator? Are tool calls reaching the tool channel? Is the faster quant
-still correct? Does a candidate complete a bounded workflow when another
-system independently verifies the result?
-
-fitr measures those questions against the model bytes, runtime, context,
-placement, and device that produced the evidence. Missing evidence stays
-missing. An unmeasured model stays a candidate, not a recommendation.
-
-Each role has its own requirements and preferences. A coding agent, daily
-driver and classifier need different fittings. Quality requirements come
-first; speed and resource preferences help choose among models that meet them.
-[0.11.15](https://github.com/blisspixel/fitr/releases/tag/v0.11.15) updates
-the terminal library, Go system packages,
-test-only MCP SDK and CI tooling. MCP role tools have readable titles and
-explain that `role` is a name returned by `fitr_roles_list`. The
-[work waves](ROADMAP.md#work-waves-reviewed-december-2-2026) group the remaining
-work by evidence dependencies. A Windows Defender detection on the published
-0.11.13 executable remains [under investigation](docs/release-acceptance.md#windows-antivirus-investigation-december-2-2026);
-an independent build reproduced its exact bytes, which does not establish
-antivirus clearance.
-
-See [personal fitting](docs/personal-fitting.md) for `fitr tailor`, usable
-context, compaction, and harness scorecards. 0.11.13 shows recovered
-tool results beside an accepted workload outcome. New plans seal
-`fitr.workload.analysis.v3`. A failed, malformed, or denied tool status
-is distinct from verifier rejection, and a process count stays an
-observation. Historical plans keep analysis v2. A GGUF that declares a
-loop count, a recurrent KV cache mode, or a scalar loop layer count is
-looped: the KV projection is withheld with reason `looped-architecture`,
-a missing key is not filled in, and the file count is not the serving
-configuration. A serving loop count or cache mode is sealed only when
-one was observed. llama.cpp b12359 does not report a loop count.
-The 0.11.13 native run used b12359. The
-[0.11.15 acceptance receipt](docs/release-acceptance.md#01115-release-receipt)
-records b12774 on Linux, macOS, and Windows. An ordered model-set plan
-still refuses co-residency, and that
-report stays unresolved.
-`fitr suggest` names the library
-tags checked on 2026-11-12: qwen3.5 at 2b, 9b and 27b, qwen3:8b,
-gemma4:e4b, gemma4:26b, gpt-oss:20b and qwen3-coder:30b. A review date
-more than 45 days old prints that age and does not search. Weight fit
-stays the registry manifest against the same budget. The module and CI
-toolchain are Go 1.27.4 after GO-2026-6859 in net/http. The release
-workflow now uses 1.27.4. Rows 7 and 8, the simultaneous
-observation, spill and eviction proof, and exact-context OTHER stay open.
-The Jinja half of the oversized-prompt check, the Pi process, and the
-native local-model check remain open.
-
-In 0.11.15, `fitr discover requalify` prints the derived
-report from an operator-supplied identity document. It names the
-claims that still apply, the claims that need fresh confirmation,
-and that next action. It does not read the host, does not submit
-work, and is not a quality result. Source-claim extraction, an owned
-download, and binding a listening daemon remain open. See
-[discovery](docs/discovery.md). `fitr tune` and the advise configuration
-account name how each present start-time setting was read. A daemon log
-and a child fitr launched are not a copy of the listening process
-environment. fitr does not restore a value and does not restart the server.
-
-<img src="docs/assets/top.svg?v=0.11.3" alt="fitr top wide board with comparable configurations and selected evidence" width="1000">
-
-The wide Board keeps the comparable configurations, selected evidence, exact
-measurements, unresolved requirements, and one next action on one screen. The
-same facts remain available as compact terminal output, JSON, and HTML.
+See [choosing hardware](docs/choosing-hardware.md#start-with-your-machine)
+for discrete GPUs, DGX Spark, DGX Station and AMD Ryzen AI Halo.
 
 ## Install
-
-Ordinary measurements need a running supported backend with at least one model.
-Auto mode can own an installed Windows Ollama runtime. See
-[backend requirements and identity limits](docs/backends.md).
 
 macOS and Linux:
 
@@ -104,25 +35,32 @@ Windows PowerShell:
 irm https://raw.githubusercontent.com/blisspixel/fitr/main/install.ps1 | iex
 ```
 
-fitr is one static binary. It needs no Python environment and sends no
-telemetry. Installers and `fitr update` verify the selected release asset
-against its published SHA-256 checksum. Pinning a version, relocating the
-binary, updating, and building from source are covered in the
+fitr is a static binary with no Python requirement or telemetry. It measures
+through a serving runtime. Start Ollama, llama-server or a supported
+OpenAI-compatible endpoint and install or load a model there.
+Run `fitr` to check what it can see and what to do next.
+See [backend setup and limits](docs/backends.md) and the
 [install guide](docs/usage.md#install).
+
+The [0.11.15 release receipt](docs/release-acceptance.md#01115-release-receipt)
+records the Linux, macOS and Windows checks. The Windows Defender detection
+on 0.11.13 remains [under investigation](docs/release-acceptance.md#windows-antivirus-investigation-december-2-2026).
 
 ## Start with the local decision loop
 
+For this example, install `qwen3:8b` in a supported runtime first, or replace
+it with a model fitr lists. Start with a short run while the machine is idle.
+
 ```bash
-fitr                                # inventory, evidence state, one next action
-fitr qwen3:30b                      # fit advice for one model
-fitr run qwen3:30b --ctx 16384 --capacity-budget-gb 22
-                                      # behavior, performance, and safe-budget fit
-fitr apply qwen3:30b                # print, but do not execute, persistence steps
-fitr board                          # compare compatible measured evidence
-fitr decide qwen3:30b --spec local-coding.json
+fitr                                # inventory and the next action
+fitr advise qwen3:8b --ctx 8192       # estimate memory at the target context
+fitr run qwen3:8b --quick --ctx 8192  # collect an initial measurement
+fitr view qwen3:8b                   # read placement, timing and behavior
 ```
 
-Every inventory row ends with one useful next command. A decision spec then
+An initial measurement helps check setup and catch obvious failures. For a
+choice, run both candidates with the same context, repeats and `--seedset`,
+then use `fitr compare` or `fitr board`. A decision spec
 applies your workload requirements to sealed evidence without changing the
 original measurement. Requirements may cover behavior, capability support,
 effective context, a specific latency state, and exact-context resident
@@ -138,7 +76,12 @@ Read [usage](docs/usage.md) for all commands and flags, or
 [decision specifications](docs/decisions.md) for the strict schema and
 requirement semantics.
 
-<img src="docs/assets/inventory.svg?v=0.11.15" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+The CLI covers this workflow directly. A shell-capable agent can run the same
+commands on your inference machine and read JSON using `--display json` where
+supported. See [using fitr with an agent](docs/agent-interop.md#use-fitr-from-a-shell)
+for the skill, cloud handoff, and optional read-only MCP tools.
+
+<img src="docs/assets/inventory.svg?v=0.11.16" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Start with something you heard about
 
@@ -151,6 +94,11 @@ fitr discover add https://huggingface.co/Qwen/Qwen3.8-27B --role coding --model 
 fitr discover list
 fitr discover plan --role coding
 ```
+
+A browsing agent can
+[shortlist models and look up published evaluations](docs/discovery.md#research-before-downloading)
+before you download weights. Use the cited results to decide what to test,
+then measure the behaviors and settings that matter on your machine.
 
 The private inbox deduplicates ideas and drafts the next evidence steps. It
 keeps source claims unmeasured. For an explicit Hugging Face file selection,

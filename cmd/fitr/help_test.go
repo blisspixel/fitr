@@ -42,6 +42,24 @@ func TestBadRunFlagDoesNotDumpHelp(t *testing.T) {
 	}
 }
 
+func TestDecisionCommandHelpNamesPositionalInputs(t *testing.T) {
+	t.Setenv("FITR_WIDTH", "80")
+	for _, tc := range []struct{ command, usage string }{
+		{"advise", "fitr advise [model|file.gguf]"},
+		{"view", "fitr view [model|result.json]"},
+		{"export", "fitr export <model>"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			stdout, stderr, code := captureCommandOutput(t, func() int {
+				return cmdHelp(context.Background(), []string{tc.command})
+			})
+			if code != exitOK || stderr != "" || !strings.HasPrefix(stdout, "usage: "+tc.usage) {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+		})
+	}
+}
+
 func TestHelpPagesMatchTheWidthFixtures(t *testing.T) {
 	pages := []struct {
 		name string

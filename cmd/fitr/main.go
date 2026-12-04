@@ -910,12 +910,18 @@ func printDoctor(w io.Writer, r eval.DoctorResult, color bool) {
 }
 
 func printInventory(ctx context.Context, backendKind, mode string) int {
+	if backendKind == "" || backendKind == "auto" {
+		backendKind = strings.TrimSpace(os.Getenv("FITR_BACKEND"))
+	}
 	rawBackendKind := backendKind
 	var ok bool
 	backendKind, ok = canonicalBackendKind(backendKind)
 	if !ok {
 		errPrint("invalid backend", rawBackendKind, "use auto, ollama, llama-server, or openai")
 		return exitUsage
+	}
+	if backendKind != "" && backendKind != "auto" {
+		return printSelectedInventory(ctx, backendKind, mode)
 	}
 	found, err := llm.Discover(ctx)
 	if err != nil {
@@ -925,21 +931,7 @@ func printInventory(ctx context.Context, backendKind, mode string) int {
 	}
 	var b llm.Backend
 	also := []string{}
-	if backendKind != "" && backendKind != "auto" {
-		url := ""
-		for _, f := range found {
-			if f.Kind == backendKind {
-				url = f.URL
-				break
-			}
-		}
-		var err error
-		b, err = backendAt(backendKind, url)
-		if err != nil {
-			errPrint("could not configure backend", err.Error(), "check the backend name and endpoint environment variable")
-			return exitUsage
-		}
-	} else if len(found) > 0 {
+	if len(found) > 0 {
 		var err error
 		b, err = backendAt(found[0].Kind, found[0].URL)
 		if err != nil {
@@ -950,10 +942,24 @@ func printInventory(ctx context.Context, backendKind, mode string) int {
 			also = append(also, f.Kind+"  "+f.URL)
 		}
 	}
-	return renderInventoryStatus(ctx, b, also, mode)
+	return renderInventoryStatus(ctx, b, also, "", mode)
 }
 
-func renderInventoryStatus(ctx context.Context, b llm.Backend, also []string, mode string) int {
+func printSelectedInventory(ctx context.Context, kind, mode string) int {
+	b, err := backendAt(kind, "")
+	if err != nil {
+		errPrint("could not configure backend", err.Error(), "check the backend name and endpoint environment variable")
+		return exitUsage
+	}
+	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if !b.Reachable(probe) {
+		b = nil
+	}
+	return renderInventoryStatus(ctx, b, nil, kind, mode)
+}
+
+func renderInventoryStatus(ctx context.Context, b llm.Backend, also []string, selectedBackend, mode string) int {
 	fp := device.Detect(ctx, b)
 	prof, err := device.SelectProfile("", fp)
 	if err != nil {
@@ -979,8 +985,7 @@ func renderInventoryStatus(ctx context.Context, b llm.Backend, also []string, mo
 		Also:         also,
 	}
 	if b == nil {
-		inv.Empty = "none reachable"
-		inv.Warnings = append(inv.Warnings, firstRunNotes(true, fp.GPU, fp.GPUBackend, fp.VRAMSource)...)
+		setMissingRuntimeAction(&inv, selectedBackend)
 		render.WriteInventory(os.Stdout, inv, mode)
 		return exitOK
 	}
@@ -1005,10 +1010,35 @@ func renderInventoryStatus(ctx context.Context, b llm.Backend, also []string, mo
 	inv.Hidden = table.Hidden
 	if len(inv.Rows) == 0 {
 		inv.Empty = "reachable, no models"
+		inv.Next = "Load a model in the selected runtime, then run fitr again"
+		if b.Name() == "ollama" {
+			inv.Next = "fitr suggest"
+		}
 	}
-	inv.Warnings = append(inv.Warnings, firstRunNotes(false, fp.GPU, fp.GPUBackend, fp.VRAMSource)...)
 	render.WriteInventory(os.Stdout, inv, mode)
 	return exitOK
+}
+
+func setMissingRuntimeAction(inv *render.Inventory, selectedBackend string) {
+	inv.Empty = "none reachable"
+	switch selectedBackend {
+	case "llama-server":
+		inv.Next = "Start llama-server or check LLAMA_SERVER_URL, then run fitr again"
+		return
+	case "openai":
+		inv.Next = "Start the OpenAI-compatible runtime or check FITR_OPENAI_URL, then run fitr again"
+		return
+	case "ollama":
+		inv.Next = "Start Ollama or check OLLAMA_BASE_URL, then run fitr again"
+		return
+	}
+	inv.Next = localStartCommand()
+	if inv.Next == "" {
+		inv.Next = "Start a supported runtime or check its endpoint, then run fitr again"
+	}
+	if pkg := localAcceleratorPackage(inv.GPU); pkg != "" {
+		inv.Warnings = append(inv.Warnings, "this GPU's Ollama directory has only CPU builds; install "+pkg)
+	}
 }
 
 func joinInstalled(ctx context.Context, b llm.Backend, fp device.Fingerprint) (advise.InventoryTable, []string, error) {

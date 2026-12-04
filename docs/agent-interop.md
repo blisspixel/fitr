@@ -5,6 +5,41 @@ assessments retain their individual dates below. The MCP profile was introduced 
 Package discovery, wire-protocol behavior and independently
 verified model-plus-harness work are separate acceptance boundaries.
 
+## Use fitr from a shell
+
+Run fitr on the machine whose hardware and inference you want to measure.
+These same commands work in your terminal or an agent's authorized shell:
+
+```bash
+fitr --display json
+fitr advise qwen3:8b --ctx 8192
+fitr run qwen3:8b --quick --ctx 8192
+fitr view qwen3:8b --display json
+```
+
+Use the installed model name shown by inventory and keep the context the same
+when screening and measuring. Inventory and advice are the starting point.
+The run starts inference and writes a local result. The view reads it back.
+Use `fitr help <command>` for flags and review a shareable HTML report from
+`fitr export qwen3:8b` before sending it elsewhere. Detailed local JSON is for
+the local workflow, including `view --full` and stored records.
+
+The [fitr evidence skill](../plugins/fitr/skills/fitr-evidence/SKILL.md)
+can be loaded on its own in a host that accepts an Agent Skills directory.
+It teaches the shortlist, measurement, and confirmation workflow using CLI
+commands. Shell-capable hosts can use it without configuring MCP. A host that
+needs separately exposed read-only role summaries can load the MCP package
+below. MCP cannot start a run, and fitr's stdio server runs where its client
+launches the process. See the [Gemini CLI shell tool](https://geminicli.com/docs/tools/shell/)
+and [MCP stdio transport](https://ts.sdk.modelcontextprotocol.io/v2/serving/stdio).
+
+A hosted sandbox's shell measures that sandbox. To measure your machine, use
+an authorized execution environment on it or run the commands yourself. In
+the handoff workflow, the cloud agent researches exact artifacts and published
+evaluations, prepares local commands, and interprets the report you choose
+to share. See [hosted execution environments](https://code.claude.com/docs/en/claude-code-on-the-web)
+and [hosted and custom environments](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment).
+
 ## Implemented profile
 
 | Surface | Version | Current fitr implementation |
@@ -444,3 +479,8 @@ artifact identity, current free memory, peak allocation, simultaneous
 residency or role quality. Use them to select the next measurement. Current
 [role confirmation](role-confirmation.md) still requires its own verified
 allocation, fresh capacity preflight and sealed quality evidence.
+
+A host that can browse may use the portable evidence skill to
+[shortlist candidates and record cited public evaluation claims](discovery.md#research-before-downloading).
+The host performs that authorized lookup. The skill keeps external scores in
+discovery, and the read-only MCP tools continue to report local role evidence.
