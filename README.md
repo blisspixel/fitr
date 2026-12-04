@@ -42,7 +42,7 @@ Run `fitr` to check what it can see and what to do next.
 See [backend setup and limits](docs/backends.md) and the
 [install guide](docs/usage.md#install).
 
-The [0.11.15 release receipt](docs/release-acceptance.md#01115-release-receipt)
+The [0.11.16 release receipt](docs/release-acceptance.md#01116-release-receipt)
 records the Linux, macOS and Windows checks. The Windows Defender detection
 on 0.11.13 remains [under investigation](docs/release-acceptance.md#windows-antivirus-investigation-december-2-2026).
 
@@ -81,7 +81,7 @@ commands on your inference machine and read JSON using `--display json` where
 supported. See [using fitr with an agent](docs/agent-interop.md#use-fitr-from-a-shell)
 for the skill, cloud handoff, and optional read-only MCP tools.
 
-<img src="docs/assets/inventory.svg?v=0.11.16" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.17" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Start with something you heard about
 
