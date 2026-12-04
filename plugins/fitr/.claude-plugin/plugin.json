@@ -1,0 +1,6 @@
+{
+  "name": "fitr",
+  "version": "0.1.0",
+  "description": "Plan local model decisions and interpret measured fit, context, and workload evidence using the fitr CLI.",
+  "repository": "https://github.com/blisspixel/fitr"
+}

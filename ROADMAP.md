@@ -1202,6 +1202,28 @@ without reading the implementation.
 
 ## Active: candidate discovery and the personal role library
 
+### Guided setup and agent workflow
+
+1. **First run.** Inspect default local Ollama and installed models. Offer
+   one starter pull with approval and send existing users to a fitting.
+   Validate both reuse and a clean-machine setup on Windows, macOS and Linux.
+2. **Bring a decision to the shell.** Use the portable skill to turn a role
+   into research constraints, a cited shortlist and a bounded local check.
+   Verify this workflow in named hosts on a local machine and in a hosted
+   sandbox using an operator-reviewed handoff.
+3. **Bootstrap on a clean machine.** Review the official platform install
+   and version channels. Preview the installer source, privileges and
+   download before any approved execution. Establish platform receipts
+   before promising unattended installation or upgrades.
+4. **Use a small model as an adviser.** Constrain it to a structured draft
+   against the operator's role and budgets. Independently verify sources,
+   screen exact artifacts and ask before downloading or measuring. A local
+   adviser and a browsing harness can share that flow without sharing authority.
+5. **Offer explicit hosted research.** Show the exact endpoint, provider,
+   data fields, current retention and training terms, and a request budget
+   before sending anything. Keep provider outputs separate from local
+   measurement and live acceptance.
+
 0.10.4 ships a private, deduplicated idea inbox with `discover add`, `list`,
 and `plan`. It records source claims and intended model, role and harness.
 It does not perform live search, install models or promote claims to evidence.

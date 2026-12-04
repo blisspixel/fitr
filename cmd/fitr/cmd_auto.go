@@ -40,9 +40,14 @@ type autoCommand struct {
 }
 
 func cmdAuto(ctx context.Context, args []string) int {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		writeAskedHelp(os.Stdout, `fitr auto: bounded local role experiments
+	if len(args) == 0 {
+		return cmdAutoSetup(ctx, args)
+	}
+	if args[0] == "--help" || args[0] == "-h" {
+		writeAskedHelp(os.Stdout, `fitr auto: local setup and bounded role experiments
 
+  fitr auto [--yes] [--display json]
+    Check local Ollama and reuse its models. Approve a starter pull if needed.
   fitr auto runtime <ollama.exe> --models <directory> --out runtime.json
   fitr auto start <role> --mode establish|improve --runtime runtime.json
     --candidate <installed-model> --candidate <installed-model>
@@ -57,6 +62,9 @@ supports Windows Ollama, existing local models and execution-disabled batteries.
 Adoption changes fitr's role selection. Interrupted confirmation ends that
 session's adoption path.`)
 		return exitOK
+	}
+	if len(args[0]) > 0 && args[0][0] == '-' {
+		return cmdAutoSetup(ctx, args)
 	}
 	if args[0] == "runtime" {
 		return cmdAutoRuntime(ctx, args[1:])
