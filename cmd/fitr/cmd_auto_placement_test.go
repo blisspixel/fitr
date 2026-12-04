@@ -81,6 +81,56 @@ func TestAutoPlacementUsesFreshReceiptsWithoutDoubleCountingResidentBytes(t *tes
 	}
 }
 
+type validatedLoadFixture struct {
+	*runIntegrationBackend
+	placement *autoPlacementFixtureBackend
+}
+
+func (b *validatedLoadFixture) PS(ctx context.Context) ([]ollama.RunningModel, error) {
+	return b.placement.PS(ctx)
+}
+
+func (b *validatedLoadFixture) Accel(ctx context.Context) string {
+	return b.placement.Accel(ctx)
+}
+
+func TestOwnedLoadRecordsTheObservedBackendSource(t *testing.T) {
+	guard, placement, attempt, ctx := autoPlacementFixture(t)
+	point := &runExecution{
+		ctx: ctx, backend: &validatedLoadFixture{runIntegrationBackend: &runIntegrationBackend{}, placement: placement},
+		model: attempt.Model, result: &Result{
+			NumCtx: attempt.NumCtx, Device: device.Fingerprint{AccelSource: device.AccelSourceUnobserved},
+			CapacityPlan: &capacity.Plan{Policy: capacity.Policy{
+				ResourceDomain: guard.domain, UsableBudgetBytes: &guard.ceiling,
+				CurrentAvailable: &capacity.MemoryObservation{Bytes: 10 << 30},
+			}},
+		},
+	}
+	receipt := device.ContextVerification{EffectiveTokens: &attempt.NumCtx, Probe: &device.ContextProbe{}}
+	beforeLoad, err := autoDeviceDigest(point.result.Device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	placement.models[0].SizeVRAM /= 2
+	if err := validateAutoLoaded(point, receipt); err == nil || point.result.Device.AcceleratorObserved() {
+		t.Fatal("partial load supplied a verified backend source", err)
+	}
+	placement.models[0].SizeVRAM = placement.models[0].Size
+	if err := validateAutoLoaded(point, receipt); err != nil || point.result.Device.AccelSource != device.AccelSourceRuntime ||
+		point.result.Device.GPUBackend != "cuda" {
+		t.Fatalf("clean owned allocation lost its provenance: %+v, %v", point.result.Device, err)
+	}
+	afterLoad, err := autoDeviceDigest(point.result.Device)
+	if err != nil || afterLoad != beforeLoad {
+		t.Fatalf("verified backend changed the pre-load device digest: %s, %s, %v", beforeLoad, afterLoad, err)
+	}
+	point.result.Device.GPUDriver = "changed"
+	changed, err := autoDeviceDigest(point.result.Device)
+	if err != nil || changed == beforeLoad {
+		t.Fatalf("driver change was hidden: %s, %v", changed, err)
+	}
+}
+
 func TestAutoPlacementRejectsChangedReloadAndRemainsStopped(t *testing.T) {
 	guard, backend, attempt, ctx := autoPlacementFixture(t)
 	if err := guard.Observe(ctx, attempt); err != nil {

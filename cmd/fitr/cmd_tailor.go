@@ -507,11 +507,10 @@ func tailorResume(ctx context.Context, args []string, deps tailorDeps) int {
 		return tailorStatus([]string{session.Plan.ID, "--display", display})
 	case "auto":
 		return resumeTailorAuto(ctx, session, display)
+	case "start-owned":
+		errPrint("the owned fitting has no auto session yet", "", session.OwnedStartCommand())
+		return exitUsage
 	case "measure":
-		if session.Plan.OwnedRuntime {
-			errPrint("the owned fitting has no auto session yet", "", "fitr tailor start "+session.Plan.ID+" --approve-plan --runtime <runtime.json>")
-			return exitUsage
-		}
 		updated, measureErr := measureFitting(ctx, session, display, deps)
 		if saveErr := (fitting.Store{Results: resultsDir()}).Save(updated); saveErr != nil && measureErr == nil {
 			measureErr = saveErr

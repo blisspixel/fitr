@@ -49,8 +49,12 @@ func TestRouterMemoryRefusesIncompleteAllocation(t *testing.T) {
 	raw := fixtureRuntimeMemory(t)
 	for _, tc := range []struct{ from, to string }{
 		{`"loaded"`, `"sleeping"`},
+		{`"value": "loaded"`, `"VALUE": "loaded"`},
 		{`"effective"`, `"missing"`},
+		{`"effective"`, `"EFFECTIVE"`},
+		{`"data"`, `"DATA"`},
 		{`"memory"`, `"old_field"`},
+		{`"compute": 18364432`, `"COMPUTE": 18364432`},
 		{`"compute": 18364432`, `"other": 0`},
 		{`"compute": 18364432`, `"compute": null`},
 		{`"compute": 18364432`, `"compute": -1`},

@@ -106,9 +106,13 @@ func autoDigest(value any) (string, error) {
 }
 
 func autoDeviceDigest(fp device.Fingerprint) (string, error) {
-	// Placement and the compute library are observed only after loading. The
-	// physical device, driver, runtime and owned settings are frozen beforehand.
+	// The plan freezes the physical device, driver, runtime and owned
+	// settings before loading. Canonical point evidence still includes the
+	// later placement, compute library and its source.
 	fp.InferenceDevice, fp.GPUBackend = "", ""
+	if fp.AccelSource == device.AccelSourceRuntime {
+		fp.AccelSource = device.AccelSourceUnobserved
+	}
 	return autoDigest(fp)
 }
 
@@ -311,18 +315,25 @@ func validateAutoLoaded(point *runExecution, receipt device.ContextVerification)
 	if !ok {
 		return errors.New("auto requires an owned compute backend observer")
 	}
-	point.result.Device.GPUBackend = device.NormalizeAccel(observer.Accel(point.ctx))
-	if point.result.Device.GPUBackend == "" {
+	backend := device.NormalizeAccel(observer.Accel(point.ctx))
+	if backend == "" {
 		return errors.New("auto load has no recognized compute backend observation from the owned process")
 	}
 	domain := point.result.CapacityPlan.Policy.ResourceDomain
-	if (domain == capacity.DomainHost) != (point.result.Device.GPUBackend == "cpu") {
+	if (domain == capacity.DomainHost) != (backend == "cpu") {
 		return errors.New("owned compute backend disagrees with the planned memory domain")
 	}
 	if (domain == capacity.DomainAccelerator && allocation.SizeVRAM != allocation.Size) || (domain == capacity.DomainHost && allocation.SizeVRAM != 0) {
 		return errors.New("auto v1 does not authorize partial offload or a changed memory domain")
 	}
-	return requireRoleHeadroom(point.result.CapacityPlan.Policy, allocation.Size)
+	if err := requireRoleHeadroom(point.result.CapacityPlan.Policy, allocation.Size); err != nil {
+		return err
+	}
+	// The initial fingerprint was read before any owned model was loaded.
+	// Attribute the backend only after the exact-context probe passed.
+	point.result.Device.GPUBackend = backend
+	point.result.Device.AccelSource = device.AccelSourceRuntime
+	return nil
 }
 
 func (run *autoExecution) currentRole() (role.Lifecycle, error) {

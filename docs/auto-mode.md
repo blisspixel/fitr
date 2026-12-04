@@ -21,6 +21,11 @@ store. The output path must be new:
 fitr auto runtime C:/runtime/ollama.exe --models D:/ollama-models --out runtime.json
 ```
 
+Pass the physical model-store directory. If you moved the store to another
+drive and left a junction under your Windows user profile, use the target
+directory in `--models`. The owned process validates the executable, its
+adjacent libraries, and the physical store before it starts.
+
 Review the runtime file's context, KV precision, flash-attention setting and
 memory reserve. Defaults are 8192 tokens, f16 KV, flash attention and a 2 GiB
 reserve. These are an explicit starting configuration, not a recommendation
@@ -94,6 +99,16 @@ The first accelerator path requires one NVIDIA device whose identity and total
 memory match the machine fingerprint. Multiple devices and other accelerator
 types remain unsupported until their available memory can be tied to the
 selected device. CPU-only execution uses current host memory.
+
+The owned configuration digest binds the prompt renderer when Ollama reports
+`template_source`. The accepted names come from
+[Ollama 0.40.19](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/images.go#L377-L399).
+An unrecognized value stops the owned run. Earlier responses without the
+field keep their original digest.
+
+The compute backend becomes observed after the owned load probe confirms
+the requested context and approved memory domain. The initial inventory can
+leave it unknown while the runtime is still empty.
 
 Quality and resource floors precede weighted preferences. Comparisons retain
 measurement uncertainty and the existing simultaneous weight-sensitivity

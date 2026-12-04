@@ -116,6 +116,25 @@ func TestResumeDoesNotMintAConfirmationSeed(t *testing.T) {
 	}
 }
 
+func TestApprovedOwnedFittingWithoutAnAutoSessionShowsRetry(t *testing.T) {
+	req := ceilingRequest(t)
+	req.OwnedRuntime = true
+	req.CapacityKind = CapacityReserve
+	req.CapacityBytes = 2 << 30
+	req.Endpoint, req.EndpointSource, req.Locality = "owned-process", "owned-runtime", "owned-process"
+	req.Candidates = []string{"qwen3:30b", "devstral:24b"}
+	plan, err := Draft(req, testTasks(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := Session{Schema: SessionSchema, Phase: PhaseApproved, Plan: plan}
+	lines := strings.Join(session.StatusLines(), "\n")
+	want := "fitr tailor start " + plan.ID + " --approve-plan --runtime runtime.json"
+	if !strings.Contains(lines, "next: "+want) || strings.Contains(lines, "next: fitr tailor resume") {
+		t.Fatal(lines)
+	}
+}
+
 func TestLoadAndPromptDoNotQualifyAFailedToolWorkflow(t *testing.T) {
 	rec := AssessRecommendation(RecommendationInput{
 		Role:     "coding",

@@ -53,7 +53,14 @@ func physicalPath(path string, directory bool) (string, error) {
 			return "", err
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return "", errors.New("owned runtime paths cannot contain symbolic links")
+			return "", errors.New("use the physical path instead of a symbolic link")
+		}
+		// On Windows, Lstat can report a junction as irregular instead
+		// of a symlink. Readlink identifies it without following it.
+		if info.Mode()&os.ModeIrregular != 0 {
+			if _, err := os.Readlink(current); err == nil {
+				return "", errors.New("use the physical path instead of a junction or symbolic link")
+			}
 		}
 		if current == path && ((directory && !info.IsDir()) || (!directory && !info.Mode().IsRegular())) {
 			return "", errors.New("owned runtime path has the wrong file type")

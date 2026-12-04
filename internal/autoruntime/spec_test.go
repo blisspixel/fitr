@@ -98,6 +98,30 @@ func TestInstallationHashBoundsAndPathIntegrity(t *testing.T) {
 	}
 }
 
+func TestModelConfigurationBindsTemplateSource(t *testing.T) {
+	// The field and value were observed on both locally installed candidates
+	// through Ollama 0.40.19's /api/show.
+	base := `{"model_info":{"a":1}}`
+	legacy, err := ModelConfigurationSHA256([]byte(base))
+	if err != nil || legacy != "sha256:10cadc2719b5caf4fad771788209a5a5773ac4582289c2ee77218246dbcdc056" {
+		t.Fatalf("legacy configuration digest changed: %s, %v", legacy, err)
+	}
+	goTemplate, err := ModelConfigurationSHA256([]byte(`{"model_info":{"a":1},"template_source":"go_template"}`))
+	if err != nil || goTemplate == legacy {
+		t.Fatalf("template source was lost: %s, %v", goTemplate, err)
+	}
+	ggufTemplate, err := ModelConfigurationSHA256([]byte(`{"model_info":{"a":1},"template_source":"gguf_chat_template"}`))
+	if err != nil || ggufTemplate == goTemplate {
+		t.Fatalf("template change was lost: %s, %v", ggufTemplate, err)
+	}
+	for _, value := range []string{`""`, `"future_renderer"`, `[]`, `null`} {
+		data := []byte(`{"model_info":{"a":1},"template_source":` + value + "}")
+		if _, err := ModelConfigurationSHA256(data); err == nil {
+			t.Fatalf("accepted unsupported template source %s", value)
+		}
+	}
+}
+
 func TestModelConfigurationBindsBehaviorWithoutQualityClaim(t *testing.T) {
 	base := `{"model_info":{"general.architecture":"llama"},"template":"{{.Prompt}}","system":"test","parameters":"temperature 0","messages":[{"role":"user","content":"fixture"}],"parser":"test","renderer":"test","capabilities":["completion"]}`
 	hash, err := ModelConfigurationSHA256([]byte(base))
