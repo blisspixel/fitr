@@ -538,20 +538,47 @@ func TestInventoryWithoutRuntimeNamesOneStartAction(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	text, code := captureTopStdout(t, func() int {
-		return renderInventoryStatus(t.Context(), nil, nil, "plain")
+		return renderInventoryStatus(t.Context(), nil, nil, "", "plain")
 	})
 	if code != exitOK || !regexp.MustCompile(`(?m)^\s*next\s+ollama serve\s*$`).MatchString(text) ||
 		strings.Contains(text, "fitr suggest") || strings.Contains(text, "bubblewrap") {
 		t.Fatalf("expected one runtime start action, exit %d:\n%s", code, text)
 	}
 	jsonText, code := captureTopStdout(t, func() int {
-		return renderInventoryStatus(t.Context(), nil, nil, "json")
+		return renderInventoryStatus(t.Context(), nil, nil, "", "json")
 	})
 	var result struct {
 		Next string `json:"next"`
 	}
 	if err := json.Unmarshal([]byte(jsonText), &result); err != nil || code != exitOK || result.Next != "ollama serve" {
 		t.Fatalf("JSON next action, exit %d: %s (%v)", code, jsonText, err)
+	}
+}
+
+func TestInventoryNamesConfiguredEndpointWhenUnreachable(t *testing.T) {
+	wrongEndpoint := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(wrongEndpoint.Close)
+	for _, key := range []string{"LLAMA_SERVER_URL", "OLLAMA_BASE_URL", "FITR_OPENAI_URL"} {
+		t.Setenv(key, wrongEndpoint.URL)
+	}
+	t.Setenv("FITR_DISCOVER_URLS", "")
+	t.Setenv("FITR_BACKEND", "llama-server")
+	for _, tc := range []struct{ name, endpointSetting string }{
+		{"environment", "LLAMA_SERVER_URL"},
+		{"flag", "FITR_OPENAI_URL"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := []string{"--display", "json"}
+			if tc.name == "flag" {
+				args = append(args, "--backend", "openai")
+			}
+			stdout, stderr, code := captureCommandOutput(t, func() int { return cmdStatus(t.Context(), args) })
+			var result struct{ Empty, Next string }
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil || code != exitOK || stderr != "" ||
+				result.Empty != "none reachable" || !strings.Contains(result.Next, tc.endpointSetting) {
+				t.Fatalf("expected %s recovery, exit %d: %s (%v), stderr %q", tc.endpointSetting, code, stdout, err, stderr)
+			}
+		})
 	}
 }
 

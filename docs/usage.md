@@ -586,8 +586,10 @@ says the sizes are unobserved for all names and each row says
 `size unobserved (offline)`. The resolver error is not repeated on the rows.
 A registry failure that is not a transport error stays `size unobserved`
 and does not claim the registry was unreachable.
-When no runtime is reachable, inventory shows the detected Ollama start
-command or asks you to start a runtime or check its endpoint. An empty
+With `--backend` or `FITR_BACKEND`, inventory checks the selected backend's
+configured endpoint and names its URL setting if it is unreachable. In
+automatic discovery, when no runtime is reachable, inventory shows the
+detected Ollama start command or asks you to start a runtime. An empty
 Ollama inventory points to `fitr suggest` for a weight-only shortlist.
 An empty inventory on another backend asks you to load a model in that
 runtime. Text and JSON carry the same next action.
