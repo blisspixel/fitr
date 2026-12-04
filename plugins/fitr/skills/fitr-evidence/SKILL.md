@@ -1,16 +1,30 @@
 ---
 name: fitr-evidence
-description: Capture candidate models in fitr and interpret local fit, workload, and decision evidence when choosing a configuration for a specific role.
+description: Use fitr when choosing a local model or quantization for a GPU or shared-memory computer, checking usable context or memory, triaging local inference, or comparing measured configurations for a role such as coding.
 ---
 
 Requires an installed fitr CLI version 0.11.15 or later for local work.
 Use the CLI when the host has an authorized shell on the target machine.
 MCP is optional and provides read-only role summaries. Start with
 `fitr --display json` to see the hardware, available runtime and model list.
+If the user is setting up Ollama and the installed help lists the setup mode,
+use `fitr auto --display json` for its setup state and next action. A starter
+pull needs its own approval. Do not add `--yes` merely to avoid a prompt.
 Verify that the shell and runtime are on the user's intended machine before
 collecting evidence. When the shell is in a separate hosted sandbox, prepare
 commands for the user to run locally and use only the report they select to
 share. Use `fitr export <model>` to prepare a shareable HTML report.
+
+Return the next decision in terms the operator can act on:
+
+1. State the workload, target context, memory reserve and required behavior.
+2. Name what the local inventory established or what the operator needs to
+   check. Keep accelerator capacity, free memory and shared memory separate.
+3. Show the smallest useful shortlist with exact artifact or tag and source.
+   For an installed candidate, start with advice at the user's context.
+4. Give one next command and what its result can establish. Ask before a
+   download or live run. When a result exists, explain which requirements it
+   settles and which still need evidence.
 
 Ollama models marked as remote are excluded from local measurement. Treat
 remote execution and malformed provenance errors as stops, not capacity

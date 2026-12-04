@@ -40,6 +40,46 @@ evaluations, prepares local commands, and interprets the report you choose
 to share. See [hosted execution environments](https://code.claude.com/docs/en/claude-code-on-the-web)
 and [hosted and custom environments](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment).
 
+### Use the skill in Claude Code
+
+Open a shell on the target machine with `fitr` on its PATH. From this
+checkout, run `claude --plugin-dir ./plugins/fitr` and invoke
+`/fitr:fitr-evidence`. For a standalone install, copy the entire
+`plugins/fitr/skills/fitr-evidence` directory into `~/.claude/skills/` and
+invoke `/fitr-evidence`. Give it a concrete decision, such as “Find two
+coding models for this machine at 32K context. Keep 16 GiB free and show
+what you would test before downloading anything.”
+
+This is the portable skill with the host's existing shell permissions. It
+adds no background processes or permissions. The native manifest loads the
+skill from the same directory as the portable package. The native manifest
+can be checked with `claude plugin validate ./plugins/fitr`. Loaded-skill
+execution and the hosted handoff still need named-host receipts. See
+[Claude Code plugin manifests](https://code.claude.com/docs/en/plugins/manifest-reference),
+[Claude Code skills](https://code.claude.com/docs/en/skills) and the
+[Agent Skills directory format](https://agentskills.io/specification).
+
+### Decide where research runs
+
+A user's existing browsing agent can find model cards and protocol-specific
+scores. fitr provides the machine-side evidence: resource readings, a
+configuration-bound run and a way to inspect and share the result. When the
+assistant is hosted, share only a reviewed report and avoid raw records,
+private repository content and environment dumps.
+
+For example, SWE-bench Verified separates general system submissions from
+its mini-SWE-agent results. Even that scaffold's 1.x and 2.x results use
+different action interfaces. Quote the suite, scaffold version and endpoint
+with the score. Use the score to shortlist and then exercise the actual
+local model and harness. See the [SWE-bench Verified methodology](https://www.swebench.com/verified).
+
+A future built-in cloud option needs consent for a specific provider and data
+payload. “Free” describes price or quota. For example, Ollama publishes its
+own cloud content policy, and OpenRouter documents controls for the routes it
+can use. Disclose the selected route's current terms, including retention and
+training, before sending prompts or files. See the [Ollama FAQ](https://docs.ollama.com/faq#does-ollama-send-my-prompts-and-answers-back-to-ollamacom)
+and [OpenRouter retention controls](https://openrouter.ai/docs/guides/features/zdr).
+
 ## Implemented profile
 
 | Surface | Version | Current fitr implementation |

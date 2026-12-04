@@ -1,5 +1,35 @@
 # Bounded auto mode
 
+## Start on a new machine
+
+```bash
+fitr auto
+fitr auto --display json
+```
+
+The setup command reports detected system RAM, the accelerator, the default
+local Ollama server's reported version and its model inventory. Existing models
+lead to `fitr tailor`. An explicitly configured runtime leads to `fitr`
+inventory. If the default server cannot be reached, setup points to the
+official installer or the existing Ollama service. The reported version does
+not check for updates.
+
+When Ollama's inventory has no entries eligible for local setup and detected
+system RAM is at least 8 GiB, setup offers one download. The [published starter
+tag](https://ollama.com/library/qwen3:1.7b) was listed as Q4_K_M at 1.4 GB on
+December 4, 2026. It is a mutable tag and a candidate for a first smoke test.
+The RAM threshold is a setup filter. Actual placement, effective context,
+resident memory and task quality need their own measurements.
+
+Answer `y` at the terminal, or pass `fitr auto --yes` to approve that starter
+pull on default local Ollama. JSON, quiet and non-interactive invocations
+require the explicit flag to pull. The configured-endpoint handoff never
+pulls. The success path checks the tag in Ollama's inventory and prints a
+4,096-token advice command. Runtime installation, inference, research,
+updates and cloud calls each require their own user action.
+
+## Run a bounded role experiment
+
 Version 0.10.11 adds a first auto cycle for two to four explicit installed text
 models for one role. It checks resources, collects comparable evidence, and gives
 a preselected choice one fresh confirmation attempt. It never changes the

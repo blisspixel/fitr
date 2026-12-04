@@ -58,8 +58,14 @@ set -eu
 # PR 162's hosted dist job and an independent Windows build agreed.
 # Increase the envelope by that measured delta and retain 14,248 bytes
 # of headroom from 0.11.18. The view adds no Go dependency.
+# Guided auto setup, its Ollama checks and setup receipt add 14,336
+# bytes over the published 0.11.21 Windows amd64 binary:
+# 17,042,432 -> 17,056,768. PR 169's Windows cross-build and the local
+# Windows build agreed using Go 1.27.4. No Go dependency was added.
+# Raise the envelope by the measured delta and retain 9,128 bytes of
+# headroom from 0.11.21.
 # CI and releases use this single measured gate.
-max_bytes=17051560
+max_bytes=17065896
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

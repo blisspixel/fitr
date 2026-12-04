@@ -35,12 +35,13 @@ Windows PowerShell:
 irm https://raw.githubusercontent.com/blisspixel/fitr/main/install.ps1 | iex
 ```
 
-fitr is a static binary with no Python requirement or telemetry. It measures
-through a serving runtime. Start Ollama, llama-server or a supported
-OpenAI-compatible endpoint and install or load a model there.
-Run `fitr` to check what it can see and what to do next.
+fitr is a static binary with no Python requirement or telemetry. Run
+`fitr auto` for guided Ollama setup. It offers an approved starter download
+when the local model list is empty. If you already serve models through
+Ollama, llama-server or a supported OpenAI-compatible endpoint, run `fitr`
+to see the installed inventory and the next step.
 See [backend setup and limits](docs/backends.md) and the
-[install guide](docs/usage.md#install).
+[setup guide](docs/auto-mode.md#start-on-a-new-machine).
 
 The [0.11.20 release receipt](docs/release-acceptance.md#01120-release-receipt)
 records the Linux, macOS and Windows checks. The Windows Defender detection
@@ -89,10 +90,11 @@ separate model, context, and compute allocations for each pool. Use
 
 The CLI covers this workflow directly. A shell-capable agent can run the same
 commands on your inference machine and read JSON using `--display json` where
-supported. See [using fitr with an agent](docs/agent-interop.md#use-fitr-from-a-shell)
-for the skill, cloud handoff, and optional read-only MCP tools.
+supported. The skill helps an agent turn a workload, memory reserve and target
+context into a shortlist and one local test. See the [Claude Code plugin](docs/agent-interop.md#use-the-skill-in-claude-code)
+or the [portable skill and hosted handoff](docs/agent-interop.md#use-fitr-from-a-shell).
 
-<img src="docs/assets/inventory.svg?v=0.11.21" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.22" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Start with something you heard about
 
