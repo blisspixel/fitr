@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/blisspixel/fitr/internal/advise"
+	"github.com/blisspixel/fitr/internal/decision"
 	"github.com/blisspixel/fitr/internal/eval"
 )
 
@@ -412,14 +413,15 @@ type RecommendationScope struct {
 // stated and left in place. The requested context is not rewritten downward,
 // and paid compute is not selected here.
 type RecommendationInput struct {
-	Role             string
-	Required         []string
-	Scope            RecommendationScope
-	Observations     []EvidenceObservation
-	ProjectionTokens int
-	MeasuredTokens   int
-	RequestedContext int
-	Conflicts        []string
+	Role                  string
+	Required              []string
+	Scope                 RecommendationScope
+	Observations          []EvidenceObservation
+	ProjectionTokens      int
+	MeasuredTokens        int
+	RequestedContext      int
+	Conflicts             []string
+	ConfirmedRequirements []decision.RequirementResult
 	// Exploration is true while the observations come from a fitting's own
 	// exploration and no fresh confirmation has resolved. An exploration never
 	// certifies a winner, so Qualified stays false even when every class passed.
@@ -430,18 +432,19 @@ type RecommendationInput struct {
 // CLI prints. Qualified is false while a required class failed, evidence is
 // missing, or a constraint is in conflict.
 type Recommendation struct {
-	Schema            string              `json:"schema"`
-	Qualified         bool                `json:"qualified"`
-	Outcome           string              `json:"outcome"`
-	Role              string              `json:"role,omitempty"`
-	Scope             RecommendationScope `json:"scope"`
-	Passed            []string            `json:"passed,omitempty"`
-	Failed            []string            `json:"failed,omitempty"`
-	Unresolved        []string            `json:"unresolved,omitempty"`
-	RequestedContext  int                 `json:"requested_context,omitempty"`
-	LongContextTested bool                `json:"long_context_tested"`
-	PaidSubstitute    bool                `json:"paid_substitute"`
-	Lines             []string            `json:"lines"`
+	Schema                string                       `json:"schema"`
+	Qualified             bool                         `json:"qualified"`
+	Outcome               string                       `json:"outcome"`
+	Role                  string                       `json:"role,omitempty"`
+	Scope                 RecommendationScope          `json:"scope"`
+	Passed                []string                     `json:"passed,omitempty"`
+	Failed                []string                     `json:"failed,omitempty"`
+	Unresolved            []string                     `json:"unresolved,omitempty"`
+	RequestedContext      int                          `json:"requested_context,omitempty"`
+	LongContextTested     bool                         `json:"long_context_tested"`
+	PaidSubstitute        bool                         `json:"paid_substitute"`
+	Lines                 []string                     `json:"lines"`
+	ConfirmedRequirements []decision.RequirementResult `json:"confirmed_requirements,omitempty"`
 }
 
 // Recommendation derives the current receipt from the sealed plan and, when
@@ -502,6 +505,9 @@ func (session Session) Recommendation(sources ...ObservationSource) Recommendati
 		// A fitting's own exploration cannot certify a winner. Only a source
 		// from resolved fresh confirmation clears the hold.
 		in.Exploration = !allConfirmed(sources)
+		if !in.Exploration {
+			in.ConfirmedRequirements = sources[0].ConfirmedRequirements
+		}
 	}
 	return AssessRecommendation(in)
 }
@@ -512,7 +518,8 @@ func (session Session) Recommendation(sources ...ObservationSource) Recommendati
 func AssessRecommendation(in RecommendationInput) Recommendation {
 	rec := Recommendation{
 		Schema: RecommendationSchema, Role: in.Role, Scope: in.Scope,
-		RequestedContext: in.RequestedContext,
+		RequestedContext:      in.RequestedContext,
+		ConfirmedRequirements: in.ConfirmedRequirements,
 	}
 	byClass := conservativeObservations(in.Observations)
 	var passed, failed, unresolved []string
@@ -552,6 +559,10 @@ func AssessRecommendation(in RecommendationInput) Recommendation {
 // Unresolved but does not by itself block a fully measured result: caveats are
 // not the same as missing evidence.
 func (rec *Recommendation) deriveOutcome(in RecommendationInput, passed, failed []string) {
+	if len(in.ConfirmedRequirements) > 0 {
+		rec.deriveConfirmedOutcome(in)
+		return
+	}
 	missingRequired := false
 	for _, class := range in.Required {
 		if !sliceHas(passed, class) {
@@ -573,6 +584,25 @@ func (rec *Recommendation) deriveOutcome(in RecommendationInput, passed, failed 
 			rec.Outcome = "unresolved"
 		}
 	}
+}
+
+func (rec *Recommendation) deriveConfirmedOutcome(in RecommendationInput) {
+	rec.Outcome = "unresolved"
+	if in.Exploration || len(in.Conflicts) > 0 ||
+		in.Scope.Artifact == "" || in.Scope.Device == "" || in.Scope.TestedContext <= 0 {
+		return
+	}
+	for _, requirement := range in.ConfirmedRequirements {
+		switch requirement.State {
+		case decision.RequirementDisproven:
+			rec.Outcome = "no-qualified-candidate"
+			return
+		case decision.RequirementEstablished:
+		default:
+			return
+		}
+	}
+	rec.Outcome, rec.Qualified = "supported", true
 }
 
 func appendUncertainty(unresolved, uncertainty []string) []string {
@@ -640,7 +670,10 @@ func recommendationLines(rec Recommendation, in RecommendationInput) []string {
 	for _, item := range rec.Unresolved {
 		lines = append(lines, "unresolved: "+item)
 	}
-	if sliceHas(rec.Failed, ClassToolWorkflow) {
+	for _, requirement := range rec.ConfirmedRequirements {
+		lines = append(lines, "role requirement "+requirement.ID+" "+string(requirement.State)+": "+requirement.Reason)
+	}
+	if len(rec.ConfirmedRequirements) == 0 && sliceHas(rec.Failed, ClassToolWorkflow) {
 		role := rec.Role
 		if role == "" {
 			role = "the requested role"

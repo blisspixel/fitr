@@ -4,7 +4,7 @@ This document tracks the evidence required for the 1.0 release. Automated
 protocol tests are necessary, but they do not replace a native binary running
 against real serving runtimes on clean operating-system installs.
 
-Last updated: 2026-12-02. The 0.11.15 and 0.11.13 receipts below cover their exact tagged
+Last updated: 2026-12-04. The recent receipts below cover their exact tagged
 revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
@@ -38,6 +38,31 @@ updates and a new release before Microsoft submission. That order does not
 resolve the old detection or establish antivirus clearance for new bytes.
 Historical CI and native receipts remain
 historical evidence, with this later Windows finding explicitly attached.
+
+### 0.11.16 release receipt
+
+The [0.11.16 release](https://github.com/blisspixel/fitr/releases/tag/v0.11.16)
+points to `fd3e75c697b5f3742d63109a8b6213b457159290`.
+[Main CI](https://github.com/blisspixel/fitr/actions/runs/47235328569) passed
+all 18 hosted jobs. [Native acceptance](https://github.com/blisspixel/fitr/actions/runs/47235333174)
+passed on Linux amd64 and macOS arm64 with llama.cpp b12774. The
+[tagged workflow](https://github.com/blisspixel/fitr/actions/runs/47236632439/attempts/2)
+passed all three installer jobs. The ten downloaded draft assets matched the
+release manifest.
+
+The Windows amd64 release and independent clean tagged rebuild both have
+SHA-256 `a597fc68b2e24e3372e58f4848ccdf00a2a17196b77326d188265f42154c07ab`.
+Those bytes passed a two-model CPU loop, a one-model Vulkan run whose server
+logged all 31 layers offloaded on an RTX 4090, and eight MCP SDK cases.
+Defender's custom scan found no threats with intelligence `1.463.588.0`.
+The public installer verified and installed the same bytes. Microsoft's
+software developer portal requires sign-in to submit the separate 0.11.13
+detection in [#151](https://github.com/blisspixel/fitr/issues/151).
+
+Go's embedded module version depends on whether the checkout can see the
+release tag. Native acceptance's shallow checkout and an independent
+pre-tag build had different hashes. The matched bytes above used the exact
+tag in both builds.
 
 ### 0.11.15 release receipt
 

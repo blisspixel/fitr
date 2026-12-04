@@ -276,11 +276,37 @@ func TestDelegatedConfirmationProjectsOnlyTheConfirmedWinner(t *testing.T) {
 	if winner == "" || winner == loser {
 		t.Fatalf("fixture artifacts are not distinct: %s %s", winner, loser)
 	}
+	session := fitting.Session{
+		Plan: fitting.Plan{RoleName: f.run.plan.Spec.Name, Role: f.run.plan.Spec, ContextTokens: eval.NumCtx}, AutoSessionID: f.run.plan.ID,
+	}
+	sources, notes := fittingObservationSources(session)
+	if len(sources) != 1 || !sources[0].Confirmed || sources[0].ArtifactDigest != winner {
+		t.Fatalf("sources = %+v notes = %v", sources, notes)
+	}
+	recommendation := session.Recommendation(sources...)
+	if !recommendation.Qualified || recommendation.Scope.Artifact != winner ||
+		len(recommendation.ConfirmedRequirements) != len(f.run.plan.Spec.Decision.Requirements) {
+		t.Fatalf("winner recommendation = %+v", recommendation)
+	}
+	for _, requirement := range recommendation.ConfirmedRequirements {
+		if requirement.State != decision.RequirementEstablished || !strings.Contains(strings.Join(recommendation.Lines, "\n"), "role requirement "+requirement.ID+" established") {
+			t.Fatalf("missing exact requirement readback: %+v", requirement)
+		}
+	}
+}
+
+func TestDelegatedConfirmationRequiresItsImmutableBundle(t *testing.T) {
+	f := newAutoLifecycleFixture(t, nil, "manual", [2]float64{80, 20})
+	f.compare(t)
+	f.confirm(t, [2]float64{80, 20})
+	bundle := f.bundle(t)
+	path := filepath.Join(f.run.roles.Dir, ".confirmations", strings.TrimPrefix(bundle.Plan.PlanSHA256, "sha256:")+".json")
+	autoLifecycleMust(t, os.Remove(path))
 	sources, notes := fittingObservationSources(fitting.Session{
 		Plan: fitting.Plan{Role: f.run.plan.Spec}, AutoSessionID: f.run.plan.ID,
 	})
-	if len(sources) != 1 || !sources[0].Confirmed || sources[0].ArtifactDigest != winner {
-		t.Fatalf("sources = %+v notes = %v", sources, notes)
+	if len(sources) != 0 || !strings.Contains(strings.Join(notes, "\n"), "confirmation bundle") {
+		t.Fatalf("missing bundle projected %d sources: %v", len(sources), notes)
 	}
 }
 

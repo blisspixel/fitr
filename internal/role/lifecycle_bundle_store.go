@@ -11,6 +11,26 @@ import (
 	"github.com/blisspixel/fitr/internal/boundedio"
 )
 
+// LoadSavedConfirmationBundle opens the immutable bundle for a plan through
+// the same private directory and digest naming used by SaveConfirmationBundle.
+func (store Store) LoadSavedConfirmationBundle(planSHA256 string) (ConfirmationBundle, error) {
+	if !roleDigestValid(planSHA256) {
+		return ConfirmationBundle{}, errors.New("invalid confirmation plan digest")
+	}
+	directory, err := store.lifecycleDirectory(".confirmations", false)
+	if err != nil {
+		return ConfirmationBundle{}, err
+	}
+	bundle, err := LoadConfirmationBundle(filepath.Join(directory, strings.TrimPrefix(planSHA256, "sha256:")+".json"))
+	if err != nil {
+		return ConfirmationBundle{}, err
+	}
+	if bundle.Plan.PlanSHA256 != planSHA256 {
+		return ConfirmationBundle{}, errors.New("confirmation bundle belongs to another plan")
+	}
+	return bundle, nil
+}
+
 // SaveConfirmationBundle preserves one exact bundle per issued plan. A crash
 // between this write and completion leaves the attempt unqualified and cannot
 // authorize rerunning or resuming the same plan.
