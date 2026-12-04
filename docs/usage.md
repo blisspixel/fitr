@@ -400,7 +400,8 @@ requested gates or component comparison clear. See [source resolution](source-re
   modeled weights and KV. It requires an explicit `--ctx`; compatibility is
   earned only when `/api/ps` reports that same effective context. `--fit` runs
   `llama-fit-params` on a GGUF when that binary is on PATH and reports its
-  final device-memory projection. The
+  aggregate device-memory projection from its trace log, up to an 8 MiB
+  diagnostics limit. The
   current adapter does not capture the fitter's adjusted context, offload,
   tensor placement, binary version, or host-memory domain, so the projection
   is descriptive: it remains SKIP and does not enter a context row or produce
@@ -1260,6 +1261,9 @@ back to unrelated gates. `match` accepts only `gpu_contains` and `host`.
 
 Model weights are not fitr's; they live wherever the runtime put them
 (`$OLLAMA_MODELS`, else `~/.ollama/models`). fitr never deletes them.
+
+On Windows, fitr briefly retries receipt replacement if a file handle blocks
+rename. A persistent error is reported, and the prior receipt remains in place.
 
 Results are stored as JSON under `~/.fitr/results` (override with
 `$FITR_RESULTS`). Canonical files use a readable model prefix plus a short

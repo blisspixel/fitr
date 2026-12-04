@@ -31,7 +31,7 @@ func Write(path string, data []byte, perm os.FileMode) (err error) {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpPath, path); err != nil {
+	if err := replace(tmpPath, path); err != nil {
 		return err
 	}
 	return os.Chmod(path, perm)
