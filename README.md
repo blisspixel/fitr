@@ -53,7 +53,7 @@ it with a model fitr lists. Start with a short run while the machine is idle.
 
 ```bash
 fitr                                # inventory and the next action
-fitr advise qwen3:8b                 # estimate memory at the target context
+fitr advise qwen3:8b --ctx 8192       # estimate memory at the target context
 fitr run qwen3:8b --quick --ctx 8192  # collect an initial measurement
 fitr view qwen3:8b                   # read placement, timing and behavior
 ```
@@ -75,6 +75,11 @@ runtime allocation supports the point. See [memory sources](docs/usage.md#hardwa
 Read [usage](docs/usage.md) for all commands and flags, or
 [decision specifications](docs/decisions.md) for the strict schema and
 requirement semantics.
+
+The CLI covers this workflow directly. A shell-capable agent can run the same
+commands on your inference machine and read JSON using `--display json` where
+supported. See [using fitr with an agent](docs/agent-interop.md#use-fitr-from-a-shell)
+for the skill, cloud handoff, and optional read-only MCP tools.
 
 <img src="docs/assets/inventory.svg?v=0.11.15" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 

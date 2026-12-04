@@ -1184,6 +1184,10 @@ with researched protocol and harness profiles in [agent interoperability](docs/a
       explicit adoption, evidence expiry and validated rollback.
 - [ ] Maintain operational fallbacks and apply an authorized serving change.
 - [x] Expose bounded read-only role summaries through MCP 2026-07-28 stdio.
+- [ ] Walk the same CLI shortlist and measurement flow on a target machine
+      with and without an agent. Check that the user can recover from an empty
+      runtime and a wrong endpoint, and that the agent can read saved results
+      using the CLI alone. Test a separate cloud handoff with a shareable report.
 - [ ] Verify named harness clients and add the bounded A2A profile.
 - [ ] Build bounded opt-in automation over the same steps, with separate
       research, download, measurement, refinement and adoption authority.

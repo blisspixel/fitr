@@ -3,7 +3,14 @@ name: fitr-evidence
 description: Capture candidate models in fitr and interpret local fit, workload, and decision evidence when choosing a configuration for a specific role.
 ---
 
-Requires an installed fitr CLI version 0.11.15 or later and user-selected local evidence.
+Requires an installed fitr CLI version 0.11.15 or later for local work.
+Use the CLI when the host has an authorized shell on the target machine.
+MCP is optional and provides read-only role summaries. Start with
+`fitr --display json` to see the hardware, available runtime and model list.
+Verify that the shell and runtime are on the user's intended machine before
+collecting evidence. When the shell is in a separate hosted sandbox, prepare
+commands for the user to run locally and use only the report they select to
+share. Use `fitr export <model>` to prepare a shareable HTML report.
 
 Ollama models marked as remote are excluded from local measurement. Treat
 remote execution and malformed provenance errors as stops, not capacity
