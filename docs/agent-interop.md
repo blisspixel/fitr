@@ -444,3 +444,8 @@ artifact identity, current free memory, peak allocation, simultaneous
 residency or role quality. Use them to select the next measurement. Current
 [role confirmation](role-confirmation.md) still requires its own verified
 allocation, fresh capacity preflight and sealed quality evidence.
+
+A host that can browse may use the portable evidence skill to
+[shortlist candidates and record cited public evaluation claims](discovery.md#research-before-downloading).
+The host performs that authorized lookup. The skill keeps external scores in
+discovery, and the read-only MCP tools continue to report local role evidence.

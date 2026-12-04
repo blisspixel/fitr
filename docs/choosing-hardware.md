@@ -12,6 +12,41 @@ large-memory device can fit a model that generates slowly. A smaller model can
 generate quickly and still fail the tool or structured-output behavior that
 made it worth running. fitr does not combine those facts into a hardware score.
 
+## Start with your machine
+
+| Setup | First thing to verify |
+|---|---|
+| New discrete GPU | Verify which card the runtime uses. Check free VRAM and observed placement before comparing candidates. |
+| DGX Spark / GB10 | Check that fitr can reach the inference API. NVIDIA's Open WebUI playbook may put Ollama inside a container. On Linux, fitr can identify the GB10 shared pool from host observations. |
+| DGX Station / GB300 | Verify the accelerator and memory domain the runtime actually uses. Coherent CPU and GPU memory and an optional second GPU do not establish one usable model budget. The GB10 rule has not been validated on Station. |
+| Ryzen AI Halo / Gorgon Halo | Verify acceleration in the chosen Linux or Windows runtime. A Linux APU mapping observation is distinct from current availability. Installed shared RAM does not establish the model's usable allocation. |
+
+Hardware references:
+[DGX Spark](https://docs.nvidia.com/dgx/dgx-spark/hardware.html),
+[Spark Ollama setup](https://build.nvidia.com/spark/open-webui/t),
+[DGX Station](https://www.nvidia.com/en-us/products/workstations/dgx-station/),
+[Ryzen AI Halo 495](https://www.amd.com/en/products/processors/desktops/ryzen/ryzen-ai-halo/ryzen-ai-max-plus-pro-495.html).
+See [release acceptance](release-acceptance.md) for the hardware,
+runtimes and models exercised with fitr.
+
+1. Run `fitr` on the inference host. If the runtime is in a container,
+   [point fitr at its API](backends.md). Check the inventory first.
+   Reserve an idle runtime for testing. The Ollama battery unloads resident
+   models to isolate its measurements.
+2. Choose two installed candidates. Example Ollama catalog entries include
+   [Qwen3.8 27B](https://ollama.com/library/qwen3.8) and
+   [Nemotron 3.5 Bolt 74B-A9B](https://ollama.com/library/nemotron-3.5-bolt/tags).
+   Catalog size describes the artifact and the context listing is a declared
+   limit. Measure resident fit for the exact artifact and operating window.
+3. Run each candidate on the same backend, with the same `--ctx`, repeats,
+   and `--seedset`. Choose a context and memory budget appropriate for your
+   work. Check placement, time to first token and generation speed.
+   Compare where fitr can validate the saved configurations. Use a
+   [role](roles.md) to put required behavior ahead of speed.
+4. Recheck at your actual context and with your workflow. Basic throughput
+   and generated tool tests can screen a candidate. Qualifying a long
+   document or a named agent requires separate workload evidence.
+
 ## Where fitr's attention goes
 
 The machines this tool is built around have an accelerator: a discrete GPU, or

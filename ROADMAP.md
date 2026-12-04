@@ -206,6 +206,17 @@ boundary. Normal use, offline tests, CI, and releases never depend on it.
 
 ### Work waves reviewed December 2, 2026
 
+Use a clean-machine journey to accept the hardware-facing work. Start with
+an accelerator the owner just installed, then get from inventory to a
+measured workload decision with one clear action at each step. Exercise a
+discrete GPU, a Linux GB10, and a Linux AMD APU. Keep DGX Station / GB300
+separate until the selected runtime and resource domain are observed. Record
+the actual route from a missing runtime or empty model store through the
+first result and a comparison at a declared workload. Include a wrong
+endpoint, CPU placement, unavailable capacity, and an identity refusal.
+Measure both elapsed time and the setup steps people must take. No purchase
+or hardware ranking follows from this acceptance.
+
 This groups the open tracker at main `19eaa42`; it does not mark proposed
 capabilities as shipped. Each wave lands in small verified changes and returns
 to one clean main. Existing acceptance rows above retain their exit criteria.

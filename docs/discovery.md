@@ -107,6 +107,35 @@ KV settings, device, and relevant harness configuration. An agentic test also
 binds harness version, tools, skills, prompt, permission profile, memory state,
 model routing and actual fallbacks. See [agent interoperability](agent-interop.md).
 
+## Research before downloading
+
+An agent with public browsing can help build a shortlist. Ask it for two or
+three candidates for your workload, runtime, memory budget and context, with
+one reason each candidate might fail. fitr's portable
+[evidence skill](agent-interop.md) describes the handoff. The host agent does
+the lookup, and fitr records the chosen claims and checks local evidence.
+
+| Source | Use it for | Keep separate |
+|---|---|---|
+| [Hugging Face file metadata](https://huggingface.co/docs/huggingface_hub/package_reference/hf_api) and a runtime catalog such as [Ollama](https://ollama.com/library) | Find exact available artifacts, formats, declared sizes, and publisher claims | Downloads and popularity are not correctness, and file size leaves memory overhead unmeasured. |
+| [llmfit](https://github.com/AlexsJones/llmfit) | Find additional candidates and check their fit assumptions | Imported fit and speed estimates remain estimates. |
+| [SWE-bench Verified](https://www.swebench.com/verified.html), [SWE-bench Pro V2](https://labs.scale.com/leaderboard/swe_bench_pro_public_v2), and publisher evaluation tables | Find existing results for work that resembles the intended role | Keep benchmark version and split, model revision and quant, harness, settings, and evaluator attached to each result. |
+| [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness) and [llama-bench](https://github.com/ggml-org/llama.cpp/tree/master/tools/llama-bench) | Run a focused reproducible task or isolate prompt and generation throughput when needed | A task metric or raw throughput cannot stand in for the user's full workflow. Routine shortlisting needs no local rerun of an external benchmark. |
+
+For example, the [Qwen3.8-27B model card](https://huggingface.co/Qwen/Qwen3.8-27B)
+reports 61.7 on its SWE-bench Pro evaluation, with a 256K window and the
+publisher's documented task corrections and harness. NVIDIA's
+[Nemotron 3.5 Bolt IQ2 model card](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB)
+reports a Terminal-Bench 2.1 result. Those rows do not answer which model
+would solve more of the same tasks on the user's runtime and quant. Keep each
+as a linked claim, with any missing comparable result left unresolved.
+
+After research, resolve the exact files for the candidates that still look
+plausible. Start with a short local run to check placement, context, and
+latency, then test the one or two behaviors that could change the user's
+choice. Reserve a larger evaluation for decisions that need it, and collect
+fresh evidence before adopting the chosen configuration.
+
 ## Best for me, by role
 
 Coding, daily interaction, classification, extraction, vision, research,
