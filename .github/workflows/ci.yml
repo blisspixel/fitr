@@ -62,6 +62,10 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: bash scripts/check-runner-image_test.sh
+      - name: Workflow action pins
+        if: runner.os == 'Linux'
+        shell: bash
+        run: sh scripts/check-action-pins.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version: '1.27.4' }
       # No Ollama needed: every test here is pure logic. The tests that would

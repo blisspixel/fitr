@@ -39,6 +39,13 @@ resolve the old detection or establish antivirus clearance for new bytes.
 Historical CI and native receipts remain
 historical evidence, with this later Windows finding explicitly attached.
 
+### Unpublished 0.11.17 tag
+
+The [0.11.17 tagged run](https://github.com/blisspixel/fitr/actions/runs/47246116413)
+was rejected at runner setup because its workflow contained an abbreviated
+action pin. It produced no release assets. PR CI now checks full action pins
+in the tag-only workflow before a release tag is created.
+
 ### 0.11.16 release receipt
 
 The [0.11.16 release](https://github.com/blisspixel/fitr/releases/tag/v0.11.16)
