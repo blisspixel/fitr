@@ -46,6 +46,26 @@ was rejected at runner setup because its workflow contained an abbreviated
 action pin. It produced no release assets. PR CI now checks full action pins
 in the tag-only workflow before a release tag is created.
 
+### 0.11.18 release receipt
+
+[Release 0.11.18](https://github.com/blisspixel/fitr/releases/tag/v0.11.18)
+points to `5343fdb98e68a77919532a816a1fb3ede918babd`.
+[Main CI](https://github.com/blisspixel/fitr/actions/runs/47247186809) passed
+18 checks with 81.10% aggregate coverage.
+[Native acceptance](https://github.com/blisspixel/fitr/actions/runs/47247193041)
+passed Linux amd64 and macOS arm64.
+[Tagged release checks](https://github.com/blisspixel/fitr/actions/runs/47247792904)
+passed all three installers, and the ten downloaded assets matched the release
+manifest.
+
+The Windows amd64 release matched an independent tagged rebuild at SHA-256
+`1ceb91d77cbe484bf9b4106b56b087e6f9cc6498f90842bbb06f79b60ffdec90`.
+Those bytes passed the Windows two-model CPU loop, a Vulkan run on an RTX 4090
+with 31 of 31 layers offloaded, and eight official SDK cases. Defender reported
+no threats in the custom scan of the installed file with real-time protection
+enabled. The original 0.11.13 detection remains open in
+[#151](https://github.com/blisspixel/fitr/issues/151).
+
 ### 0.11.16 release receipt
 
 The [0.11.16 release](https://github.com/blisspixel/fitr/releases/tag/v0.11.16)

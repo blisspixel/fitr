@@ -30,6 +30,9 @@ func cmdAdvise(ctx context.Context, args []string) int {
 	if command.raw == "" {
 		return cmdStatus(ctx, []string{"--display", command.mode, "--backend", command.backend})
 	}
+	if command.runtimeMemory {
+		return adviseRuntimeMemory(ctx, command)
+	}
 
 	in, currentFP := initialAdviseInput(ctx, command)
 	c, ggufPath, currentFP, code := resolveAdviseSource(ctx, command, &in, currentFP)
@@ -52,15 +55,16 @@ func cmdAdvise(ctx context.Context, args []string) int {
 }
 
 type adviseCommand struct {
-	raw     string
-	model   string
-	backend string
-	mode    string
-	vram    float64
-	ctxSize int
-	pull    bool
-	load    bool
-	fit     bool
+	raw           string
+	model         string
+	backend       string
+	mode          string
+	vram          float64
+	ctxSize       int
+	pull          bool
+	load          bool
+	fit           bool
+	runtimeMemory bool
 }
 
 func parseAdviseCommand(args []string) (adviseCommand, int, bool) {
@@ -72,6 +76,7 @@ func parseAdviseCommand(args []string) (adviseCommand, int, bool) {
 	pullFlag := fs.Bool("pull", false, "pull the model first if it is not installed")
 	loadFlag := fs.Bool("load", false, "load the model on Ollama and observe its runtime allocation")
 	fitFlag := fs.Bool("fit", false, "report llama-fit-params device projection for a GGUF (non-verdict)")
+	runtimeMemory := fs.Bool("runtime-memory", false, "read allocation for an already loaded llama-server router model")
 	if code, ok := parseCommandFlags(fs, args); !ok {
 		return adviseCommand{}, code, false
 	}
@@ -79,7 +84,8 @@ func parseAdviseCommand(args []string) (adviseCommand, int, bool) {
 		errPrint("invalid display mode", *mode, "use auto, rich, plain, json, or none")
 		return adviseCommand{}, exitUsage, false
 	}
-	if _, ok := canonicalBackendKind(*backend); !ok {
+	kind, knownBackend := canonicalBackendKind(*backend)
+	if !knownBackend {
 		errPrint("invalid backend", *backend, "use auto, ollama, llama-server, or openai")
 		return adviseCommand{}, exitUsage, false
 	}
@@ -96,11 +102,15 @@ func parseAdviseCommand(args []string) (adviseCommand, int, bool) {
 		return adviseCommand{}, exitUsage, false
 	}
 	if fs.NArg() < 1 {
-		if *loadFlag || *fitFlag || *pullFlag || *ctxSize != 0 || *vram >= 0 {
+		if *loadFlag || *fitFlag || *pullFlag || *runtimeMemory || *ctxSize != 0 || *vram >= 0 {
 			errPrint("missing model", "fit/load/ctx flags need a model", "fitr advise <model>  or  fitr advise ./model.gguf")
 			return adviseCommand{}, exitUsage, false
 		}
 		return adviseCommand{backend: *backend, mode: *mode}, exitOK, true
+	}
+	if *runtimeMemory && (*loadFlag || *fitFlag || *pullFlag || *vram >= 0 || (kind != "auto" && kind != "" && kind != "llama-server")) {
+		errPrint("--runtime-memory needs a llama-server router", "it cannot be combined with --load, --fit, --pull, or --vram-gb", "fitr advise <router-model-id> --runtime-memory")
+		return adviseCommand{}, exitUsage, false
 	}
 	if *loadFlag && *ctxSize <= 0 {
 		errPrint("--load needs an explicit context", "the runtime receipt must be bound to the requested point",
@@ -110,7 +120,7 @@ func parseAdviseCommand(args []string) (adviseCommand, int, bool) {
 	raw := fs.Arg(0)
 	return adviseCommand{
 		raw: raw, model: normalizeModelRef(raw), backend: *backend, mode: *mode,
-		vram: *vram, ctxSize: *ctxSize, pull: *pullFlag, load: *loadFlag, fit: *fitFlag,
+		vram: *vram, ctxSize: *ctxSize, pull: *pullFlag, load: *loadFlag, fit: *fitFlag, runtimeMemory: *runtimeMemory,
 	}, exitOK, true
 }
 

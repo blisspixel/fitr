@@ -30,6 +30,7 @@ usage:
 
 measure:
   fitr advise [model] [--vram-gb N] [--ctx N] [--load] [--fit]
+  fitr advise <router-model-id> --runtime-memory [--ctx N]
   fitr run <model> [--quick|--full|--checks-only] [-k N] [--ctx N] [--profile P] [--display MODE] [--html]
   fitr run <model> --context-tiers <bytes,bytes[,...]> [--ctx N]
   fitr diag <model>

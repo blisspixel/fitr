@@ -1,4 +1,4 @@
-fitr 0.11.18 - evidence for what local
+fitr 0.11.19 - evidence for what local
   AI works on this machine
 
 usage:
@@ -20,6 +20,8 @@ usage:
 measure:
   fitr advise [model] [--vram-gb N]
     [--ctx N] [--load] [--fit]
+  fitr advise <router-model-id>
+    --runtime-memory [--ctx N]
   fitr run <model>
     [--quick|--full|--checks-only] [-k
     N] [--ctx N] [--profile P]
