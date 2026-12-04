@@ -231,7 +231,7 @@ role requirements, and local evidence from the shortlist to confirmation.
 
 | Wave | Work grouped together | Exit evidence |
 |---|---|---|
-| 0: restore release readiness | Investigate the Windows Defender release-asset detection [#151](https://github.com/blisspixel/fitr/issues/151), finish MCP titles and role-argument guidance [#141](https://github.com/blisspixel/fitr/issues/141), reconcile playtest [#142](https://github.com/blisspixel/fitr/issues/142), and archive uncertain leftovers before removal. [#134](https://github.com/blisspixel/fitr/issues/134) retains only the cold/warm CI comparison; budgets and failure diagnostics already landed. | Exact-source lint, tests, aggregate coverage at least 80%, full CI, official SDK against the candidate and actual plugin configuration. A checksum match identifies a published asset; it does not resolve an antivirus detection. The operator requested updates and release before Microsoft submission; keep the unresolved finding explicit. |
+| 0: restore release readiness | [#134](https://github.com/blisspixel/fitr/issues/134) completed the cold/warm comparison and kept the measured job budgets. MCP guidance [#141](https://github.com/blisspixel/fitr/issues/141) and playtest [#142](https://github.com/blisspixel/fitr/issues/142) are closed. The historical Windows Defender detection [#151](https://github.com/blisspixel/fitr/issues/151) still needs vendor determination. | Exact-source lint, tests, aggregate coverage at least 80%, full CI, and official SDK against the candidate and actual plugin configuration. The historical detection needs its own vendor receipt. |
 | 1: explain the confirmed fitting | Finish [#53](https://github.com/blisspixel/fitr/issues/53) using the validated confirmation winner and exact role floors. Reuse the change-impact report in [#2](https://github.com/blisspixel/fitr/issues/2). | Connected two-artifact regressions, unsuccessful and changed confirmation refusals, sibling-pack and numeric-floor checks, then native owned-fitting readback before journey acceptance. Losing candidates remain comparison detail. |
 | 2: bind the running configuration | Combine listener argv [#148](https://github.com/blisspixel/fitr/issues/148) with the MoE/load-mode contract [#114](https://github.com/blisspixel/fitr/issues/114), then build expectations from [#149](https://github.com/blisspixel/fitr/issues/149). | Bounded listener-bound reads, version-pinned upstream option aliases, conflict/absence handling, digest-bound draft/template identity, start-boundary and historical-key fixtures. Missing counters cannot become speculative acceptance. |
 | 3: establish the memory account | Implement shared-pool availability [#144](https://github.com/blisspixel/fitr/issues/144), process observations [#143](https://github.com/blisspixel/fitr/issues/143), runtime-buffer parsing and unsizable architectures [#145](https://github.com/blisspixel/fitr/issues/145), then paging evidence [#146](https://github.com/blisspixel/fitr/issues/146). | Procfs/sysfs and recorded-log fixtures, overflow and malformed-input fuzzing, exact-context and contamination refusals, and a native AMD APU receipt. Keep adapter-wide counters, process bytes, buffer declarations, post-load residency and phase peaks separate. |
@@ -280,34 +280,24 @@ counterbalanced comparisons in [#149](https://github.com/blisspixel/fitr/issues/
 
 The next changes can land independently:
 
-1. Give each Python CI check a stable name for its supported minor version
-   while continuing to install an exact patch. After all five renamed jobs
-   pass on the same PR, replace the five corresponding protected check names
-   together and verify the full required set before merging. For #134,
-   measure hosted queue delay separately from execution and compare cache
-   restore and execution only where logs identify comparable hits and misses.
-2. For #53, start with a sealed fitting-store regression that reads the
-   same two-artifact confirmation through text and JSON. The known failure
-   is that a winner eligible for the declared structured-output and decode
-   requirements can still get an unresolved recommendation from broader
-   scorecard classes. Reuse the recomputed winner evaluation for its exact
-   role digest, and keep the sealed capacity observation and scope checks.
-   Then test a missing or insufficient document sibling and a changed
-   configuration. A native readback is a separate acceptance step.
-3. For #148, first bind one bounded argv read to a stable Linux listener
+1. For #53, extend the existing sealed two-artifact regression with an
+   insufficient or missing document sibling and a changed configuration.
+   Walk a native fitting through fresh confirmation, then reopen it and check
+   that the explanation and exact role floors agree with the saved evidence.
+2. For #148, first bind one bounded argv read to a stable Linux listener
    identity and parse an allowlist from the pinned upstream build. Preserve
    historical receipts, omit unknown arguments and local paths, and test
    aliases, repeated flags, env conflicts and listener replacement. Bind
    draft and template digests in a later change once the identity is proven.
    Add #114 knobs only where the pinned build and a real observation justify
    their effect on comparison.
-4. For #143 and #145, start with source-backed fixture parsers and expose
+3. For #143 and the log path of #145, use source-backed fixture parsers and expose
    counter scope and units. Establish clean baseline, load and inference
    boundaries in a native receipt before combining observations. For #144
    require an AMD APU sample before reporting availability, and for #146
    require attributed paging evidence with a measured speed change before
    naming a cliff.
-5. For #147, #52 and #150, first agree on one reusable token-accounted
+4. For #147, #52 and #150, first agree on one reusable token-accounted
    content condition. Add depth timing and exact-string grader tests as
    independently reviewable changes. Keep verifier outcomes paired by
    condition and seed, and defer native long-prefix tool runs until context
