@@ -107,6 +107,10 @@ func TestOwnedLoadRecordsTheObservedBackendSource(t *testing.T) {
 		},
 	}
 	receipt := device.ContextVerification{EffectiveTokens: &attempt.NumCtx, Probe: &device.ContextProbe{}}
+	beforeLoad, err := autoDeviceDigest(point.result.Device)
+	if err != nil {
+		t.Fatal(err)
+	}
 	placement.models[0].SizeVRAM /= 2
 	if err := validateAutoLoaded(point, receipt); err == nil || point.result.Device.AcceleratorObserved() {
 		t.Fatal("partial load supplied a verified backend source", err)
@@ -115,6 +119,15 @@ func TestOwnedLoadRecordsTheObservedBackendSource(t *testing.T) {
 	if err := validateAutoLoaded(point, receipt); err != nil || point.result.Device.AccelSource != device.AccelSourceRuntime ||
 		point.result.Device.GPUBackend != "cuda" {
 		t.Fatalf("clean owned allocation lost its provenance: %+v, %v", point.result.Device, err)
+	}
+	afterLoad, err := autoDeviceDigest(point.result.Device)
+	if err != nil || afterLoad != beforeLoad {
+		t.Fatalf("verified backend changed the pre-load device digest: %s, %s, %v", beforeLoad, afterLoad, err)
+	}
+	point.result.Device.GPUDriver = "changed"
+	changed, err := autoDeviceDigest(point.result.Device)
+	if err != nil || changed == beforeLoad {
+		t.Fatalf("driver change was hidden: %s, %v", changed, err)
 	}
 }
 

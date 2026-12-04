@@ -106,9 +106,13 @@ func autoDigest(value any) (string, error) {
 }
 
 func autoDeviceDigest(fp device.Fingerprint) (string, error) {
-	// Placement and the compute library are observed only after loading. The
-	// physical device, driver, runtime and owned settings are frozen beforehand.
+	// The plan freezes the physical device, driver, runtime and owned
+	// settings before loading. Canonical point evidence still includes the
+	// later placement, compute library and its source.
 	fp.InferenceDevice, fp.GPUBackend = "", ""
+	if fp.AccelSource == device.AccelSourceRuntime {
+		fp.AccelSource = device.AccelSourceUnobserved
+	}
 	return autoDigest(fp)
 }
 
