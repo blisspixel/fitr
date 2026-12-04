@@ -77,6 +77,7 @@ methods live in [statistics](docs/statistics.md).
 | Shipped | 0.11.13 | Shows recovered tool results beside an accepted workload outcome. New plans seal `fitr.workload.analysis.v3`. A failed, malformed, or denied tool status is distinct from verifier rejection. Process counts, including explicit zeros, stay observations. Historical plans keep analysis v2. A GGUF that declares `num_loops`, `recurrent_kv_cache_mode`, or a scalar loop layer count is looped. The KV projection is withheld with reason `looped-architecture`. A missing key is not filled in. A wrong shape is unmeasured. The file count is not the serving configuration, and a publisher recommendation that the artifact does not carry stays unobserved. A serving loop count or cache mode enters the sealed manifest only when the runtime reported it or the run was started with it. llama.cpp b12359 does not report a loop count. Two sealed results at different loop counts or cache modes are different configurations. The optional loop experiment axis stays out. Rows 7 and 8, the simultaneous observation, spill and eviction proof, and exact-context OTHER stay open. The Jinja half, the Pi process, and the native local-model check remain open. |
 | Shipped | 0.11.15 | Updates dependencies and test tooling, names the MCP role tools and their role parameter, and fixes Windows fixture listener identity under a Python venv. Releases verify the completed run results for the exact main commit. Python patch changes keep stable protected check names. Linux and macOS native acceptance and the Windows tagged-binary loop passed. See the [release receipt](docs/release-acceptance.md#01115-release-receipt). |
 | Shipped | 0.11.16 | Gives empty inventory an endpoint-specific next action and documents a shared-memory shortlist and shell-first agent workflow. Linux, macOS and Windows live checks passed. See the [release receipt](docs/release-acceptance.md#01116-release-receipt). |
+| Shipped | 0.11.18 | Withholds conventional KV estimates for latent and indexed attention and requires the saved confirmation when reporting a winning fitting. See the [release receipt](docs/release-acceptance.md#01118-release-receipt). |
 | Now | 0.11 | Rows 7 and 8 stay open for those live checks. The model-set simultaneous observation, spill and eviction receipt, and exact-context OTHER stay open. A derived requalification report on main names the claims a changed installation leaves stale. `fitr discover requalify` prints that report from an operator-supplied document and does not read the host. Source-claim extraction, an owned download, and binding a listening daemon remain open. See [discovery](docs/discovery.md). The configuration account names the reading on each present start-time knob. A listener-environment copy is not a restore source. fitr does not restore a value. |
 | Then | 1.0 | A clean-machine, evidence-backed local decision system with native acceptance |
 | Later | Trust C | Stronger confinement, release provenance, and calibrated profile provenance |
@@ -205,7 +206,7 @@ boundary. Normal use, offline tests, CI, and releases never depend on it.
       and keep [named-harness qualification](https://github.com/blisspixel/fitr/issues/3)
       separate from the document scorecard.
 
-### Work waves reviewed December 2, 2026
+### Work waves reviewed December 3, 2026
 
 Use a clean-machine journey to accept the hardware-facing work. Start with
 an accelerator the owner just installed, then get from inventory to a
@@ -218,9 +219,15 @@ endpoint, CPU placement, unavailable capacity, and an identity refusal.
 Measure both elapsed time and the setup steps people must take. No purchase
 or hardware ranking follows from this acceptance.
 
-This groups the open tracker at main `19eaa42`; it does not mark proposed
-capabilities as shipped. Each wave lands in small verified changes and returns
-to one clean main. Existing acceptance rows above retain their exit criteria.
+This groups the open tracker while preserving the exit criteria above. Each
+wave lands in small verified changes and returns to one clean main.
+
+Start each hardware journey with the user's actual decision. Record which
+artifact and context they want to try, how they identified their available
+memory, what measurement they ran, and whether the result changed their next
+command. At each unresolved step, check that the command explains what evidence
+to collect next. Carry forward the source citation, exact artifact identity,
+role requirements, and local evidence from the shortlist to confirmation.
 
 | Wave | Work grouped together | Exit evidence |
 |---|---|---|
@@ -232,7 +239,7 @@ to one clean main. Existing acceptance rows above retain their exit criteria.
 | 5: confirm without order bias | Counterbalanced paired experiments and confirmation ordering [#149](https://github.com/blisspixel/fitr/issues/149), after configuration and depth identity are available. | Fixture second-run slowdown disappears under the sealed schedule; a real paired effect remains; underpowered, order-sensitive and overlapping results stay unresolved. Historical schedules replay unchanged. Two resident endpoints need explicit contamination handling. |
 | 6: earn native workflow acceptance | Complete the Jinja refusal check, pinned Pi process and repeated state-preservation checks [#3](https://github.com/blisspixel/fitr/issues/3), overnight sizing [#38](https://github.com/blisspixel/fitr/issues/38), and qualified Omarchy selection/click [#27](https://github.com/blisspixel/fitr/issues/27). Then resume model-set, soak and coverage in rows 9--12. | Separate native receipts in release acceptance for each actual platform, runtime and named process. Fixtures cannot close hardware or named-host acceptance. Streamable HTTP and A2A remain separately scoped work under #3. |
 
-Before implementing wave 3, reconcile the proposed formulas with the evidence
+When implementing wave 3, reconcile the proposed formulas with the evidence
 contract. Subtracting a baseline taken after a model was loaded cannot recover
 its full resident allocation. Adding independent peaks can overstate a
 simultaneous footprint; host and GPU accounting may overlap. Adapter-wide GTT
@@ -244,6 +251,32 @@ and [AMDGPU counter definitions](https://docs.kernel.org/gpu/amdgpu/driver-misc.
 were reviewed December 2; per-process identity and counter scope still require
 fixtures and native validation. Pin the exact implementation revision when
 borrowing names, rather than treating current master as an accepted runtime.
+
+For [#145](https://github.com/blisspixel/fitr/issues/145), prefer the structured
+router allocation when present. Implement a bounded explicitly supplied
+log read for single-model servers and failed launches. Bind each parsed
+section to one startup, and exercise a fit preview followed by the actual
+load of the same model. The preview can report zero-sized buffers. Keep
+allocation phase, total allocation context, and per-slot context distinct.
+Reconcile components only when placement and buffer definitions agree.
+
+For [#143](https://github.com/blisspixel/fitr/issues/143) and
+[#144](https://github.com/blisspixel/fitr/issues/144), use the
+[Linux DRM client accounting contract](https://kernel.org/doc/html/v6.19-rc3/gpu/drm-usage-stats.html)
+to deduplicate DRM clients before interpreting per-process GTT. Record
+process identity, adapter identity, measurement interval, and whether
+the driver distinguishes resident and shared bytes. Cross-check a native
+AMD APU against the [AMD SMI documented counters](https://rocmdocs.amd.com/projects/amdsmi/en/latest/how-to/amdsmi-cli-tool.html).
+Use scoped observations for paging experiments in
+[#146](https://github.com/blisspixel/fitr/issues/146) only after they can
+distinguish warm mappings from repeated backing-file activity.
+
+For [#148](https://github.com/blisspixel/fitr/issues/148), inspect the
+router's loaded worker separately from its parent before assigning start-time
+settings. The listing can expose paths and full launch arguments. Export only
+allowlisted, typed settings and bind draft identity independently. Keep
+cache precision and speculative mode fixed when first validating the
+counterbalanced comparisons in [#149](https://github.com/blisspixel/fitr/issues/149).
 
 The next changes can land independently:
 

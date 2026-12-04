@@ -135,27 +135,26 @@ type props struct {
 
 func (c *Client) props(ctx context.Context) (props, error) {
 	var p props
+	err := c.getNativeJSON(ctx, "/props", c.HTTP, &p)
+	return p, err
+}
+
+func (c *Client) getNativeJSON(ctx context.Context, path string, client *http.Client, into any) error {
 	cctx, cancel := context.WithTimeout(ctx, controlPlaneTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(cctx, http.MethodGet, c.BaseURL+"/props", nil)
+	req, err := http.NewRequestWithContext(cctx, http.MethodGet, c.BaseURL+path, nil)
 	if err != nil {
-		return p, err
+		return err
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
-		return p, err
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return p, httpError("llama-server", resp)
+		return httpError("llama-server", resp)
 	}
-	// Sequenced deliberately: `return p, decode(&p)` leaves the order of the
-	// value read and the call unspecified, so a compiler is free to return the
-	// struct as it was before decoding filled it.
-	if err := decodeBoundedJSON(resp.Body, &p); err != nil {
-		return p, err
-	}
-	return p, nil
+	return decodeBoundedJSON(resp.Body, into)
 }
 
 // Version reports the llama.cpp build, prefixed with the runtime name so a

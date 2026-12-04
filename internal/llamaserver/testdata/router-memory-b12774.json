@@ -1,0 +1,23 @@
+{
+  "data": [{
+    "id": "SmolLM2-135M-Instruct-Q4_K_M",
+    "status": {"value": "loaded"},
+    "memory": {
+      "status": "measured",
+      "min": {
+        "n_ctx": 8192,
+        "devices": [
+          {"kind": "device", "name": "Vulkan0", "model": 103668480, "context": 188743680, "compute": 109592576, "total": 25310527488, "free": 24500654080},
+          {"kind": "host", "name": "Host", "model": 30081024, "context": 0, "compute": 8933376}
+        ]
+      },
+      "effective": {
+        "n_ctx": 8192,
+        "devices": [
+          {"kind": "device", "name": "Vulkan0", "model": 103668480, "context": 188743680, "compute": 18364432, "total": 25310527488, "free": 24184967168},
+          {"kind": "host", "name": "Host", "model": 30081024, "context": 0, "compute": 8931424}
+        ]
+      }
+    }
+  }]
+}

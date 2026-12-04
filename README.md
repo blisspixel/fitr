@@ -42,7 +42,7 @@ Run `fitr` to check what it can see and what to do next.
 See [backend setup and limits](docs/backends.md) and the
 [install guide](docs/usage.md#install).
 
-The [0.11.16 release receipt](docs/release-acceptance.md#01116-release-receipt)
+The [0.11.18 release receipt](docs/release-acceptance.md#01118-release-receipt)
 records the Linux, macOS and Windows checks. The Windows Defender detection
 on 0.11.13 remains [under investigation](docs/release-acceptance.md#windows-antivirus-investigation-december-2-2026).
 
@@ -76,12 +76,18 @@ Read [usage](docs/usage.md) for all commands and flags, or
 [decision specifications](docs/decisions.md) for the strict schema and
 requirement semantics.
 
+If you already use a llama-server router and want to see where a loaded model's
+memory goes, run `fitr advise <router-model-id> --runtime-memory`. It shows
+separate model, context, and compute allocations for each pool. Use
+`--ctx N` to check the total allocation across slots. See the
+[router requirements and example](docs/backends.md#llama-server-router-memory).
+
 The CLI covers this workflow directly. A shell-capable agent can run the same
 commands on your inference machine and read JSON using `--display json` where
 supported. See [using fitr with an agent](docs/agent-interop.md#use-fitr-from-a-shell)
 for the skill, cloud handoff, and optional read-only MCP tools.
 
-<img src="docs/assets/inventory.svg?v=0.11.18" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.19" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Start with something you heard about
 

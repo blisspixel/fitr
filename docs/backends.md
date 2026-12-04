@@ -116,6 +116,34 @@ The GPU compute API (CUDA / Metal / Vulkan / ROCm) is read from `/props`
 when the build exposes it, and is part of the device fingerprint: a Vulkan
 run and a CUDA run of the same binary are not comparable.
 
+### llama-server router memory
+
+When you run llama-server in router mode with `--models-memory-margin`, set
+`LLAMA_SERVER_URL` to the router's base URL and use the exact model ID from
+`GET /models`:
+
+```sh
+fitr advise SmolLM2-135M-Instruct-Q4_K_M --runtime-memory --display json
+fitr advise SmolLM2-135M-Instruct-Q4_K_M --runtime-memory --ctx 8192
+```
+
+fitr issues one read of the listing and uses `memory.effective` only for a
+loaded model. It never starts a load or sends a reload request. Plain output
+shows the router's model, context, and compute bytes per reported device or
+host pool. JSON uses `fitr.llama-runtime-memory.v1` and preserves an explicit
+zero. An unavailable report exits 4 and explains which observation is missing.
+For example, a direct single-model server may omit the report. The router's
+`min` and `max` are estimates and cannot fill a missing effective report.
+
+The reported context is the allocation across slots. On Windows, llama.cpp
+b12774 reported 8,192 tokens in its effective allocation while `/props`
+reported 4,096 tokens per slot with two slots. `--ctx` checks the former.
+The snapshot describes the router's allocator accounting. Residency, peaks,
+artifact identity, and a fit verdict each require separate evidence. The
+source is [llama.cpp b12774's router contract](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/README.md#memory-based-unloading).
+
+### Fit projections
+
 **`fitr advise`** sizes a model from GGUF architecture: a local `.gguf`,
 Ollama `/api/show` `model_info`, or llama-server's `model_path` when that
 file is readable. OpenAI-compatible servers do not expose GGUF metadata, so
