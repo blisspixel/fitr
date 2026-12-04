@@ -191,6 +191,14 @@ No flag silently turns addressable or nominal capacity into a safe budget.
 Current availability without an explicit operator budget or reserve remains a
 useful observation and an unresolved policy.
 
+For example, if the idle inference host reports 120 GiB currently available,
+a 15 GiB operating reserve leaves 105 GiB before any tighter container limit.
+Use the budget as a ceiling. Choose the context for the workload and allow for
+prompt plus output. Start with a smaller context if that answers the decision,
+then test larger windows only when there is a concrete requirement. The
+[shared-memory shortlist example](discovery.md#example-a-shared-memory-shortlist)
+shows how to turn public evidence into exact trial configurations.
+
 Before allocation, the same plan seals artifact bytes and conventional KV
 arithmetic as a `component_projection`. Runtime buffers, mappings, allocator
 overhead, in-flight peaks, and runtime placement remain explicitly excluded.

@@ -136,6 +136,28 @@ latency, then test the one or two behaviors that could change the user's
 choice. Reserve a larger evaluation for decisions that need it, and collect
 fresh evidence before adopting the chosen configuration.
 
+### Example: a shared-memory shortlist
+
+For a coding role at 262,144 tokens, first capture the available shared pool,
+operator reserve, free disk, and runtime on the intended machine. Compare
+bytes with consistent units, since published storage in GB and fitr's budgets
+in GiB use different divisors. Use the resulting budget as a ceiling and
+keep candidates that meet the role's needs with room to spare.
+
+| Candidate | What the public evidence supports | What to check locally |
+|---|---|---|
+| Qwen3.8-Flash-Next, Unsloth `UD-IQ4_XS` | Four weight shards totaling 93.7 GB on disk. Qwen reports 62.5 on its refined SWE-bench Pro setup for the publisher's model. [Files](https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF/tree/main/UD-IQ4_XS) · [Publisher evaluation](https://huggingface.co/Qwen/Qwen3.8-Flash-Next) | Verify the runtime build and complete artifact set, then measure the configured cache and placement. The selected quant's coding quality and 262K resident total are unresolved. |
+| Nemotron 3.5 Super VL 120B-A12B NVFP4 with LiLiCorr | A published single-GB10 reproduction uses a pinned vLLM build, a separate drafter, a single stream, and 262,144 max tokens with video disabled. It reports throughput and lists startup constraints. [Reproduction and raw results](https://github.com/sxuff/nemotron-3.5-super-gb10) | Repeat with the same pinned components and prefill batch. Observe startup memory, effective context and workload behavior. The report supplies no verified 107 GB total for that configuration. |
+| Qwen3.8-27B BF16 | Native 262,144 tokens, with YaRN documented beyond that. The full checkpoint index declares 55.56 GB of tensor bytes. A single uncompressed BF16 full-attention KV cache projects to 16 GiB at 262,144 tokens or about 44 GiB at 720,000, using 16 full-attention layers, four KV heads and 256 dimensions. [Model card](https://huggingface.co/Qwen/Qwen3.8-27B) · [Config](https://huggingface.co/Qwen/Qwen3.8-27B/raw/main/config.json) · [Checkpoint index](https://huggingface.co/Qwen/Qwen3.8-27B/raw/main/model.safetensors.index.json) | Test at the required native window first. A longer window needs separate cache, overhead, latency and context-quality evidence. |
+
+Resolve exact files and runtime dependencies before authorizing the download
+of one candidate. Start with an inexpensive live smoke in an idle runtime,
+then measure at the required context and try a small representative coding
+task with independent checks. Confirm promising configurations with fresh
+cases. Record missing allocation or identity evidence explicitly. For example,
+a generic vLLM endpoint can be inspected, but full fitr measurement requires
+the [runtime evidence described for OpenAI-compatible endpoints](backends.md).
+
 ## Best for me, by role
 
 Coding, daily interaction, classification, extraction, vision, research,
