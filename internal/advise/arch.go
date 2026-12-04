@@ -24,6 +24,8 @@ type Arch struct {
 	// The runtime's boolean per-layer recurrent pattern is recognized as a
 	// distinct unsupported layout, never mislabeled as a scalar layer count.
 	RecurrentPatternUnsupported bool
+	LatentAttention             bool
+	AttentionIndexer            bool
 	Name                        string
 	Blocks                      int
 	Embed                       int
@@ -98,7 +100,8 @@ type Arch struct {
 // every head carries its own cache.
 func (a Arch) modernKVLayout() bool {
 	return a.Hybrid || a.FullAttentionInterval > 0 || a.RecurrentLayers > 0 ||
-		a.slidingWindowPresent() || a.SSMInnerSize > 0 || a.loopDeclared() ||
+		a.slidingWindowPresent() || a.LatentAttention || a.AttentionIndexer ||
+		a.SSMInnerSize > 0 || a.loopDeclared() ||
 		inherentHybridArchitecture(a.Name)
 }
 
@@ -166,6 +169,12 @@ func (a Arch) UnsizableReason() (note, hint string) {
 			"use an artifact whose dimensions have the declared numeric shapes"
 	case a.RecurrentPatternUnsupported:
 		return "the artifact declares a recurrent pattern whose per-layer state allocation is not modeled",
+			"observe runtime allocation at the requested context"
+	case a.AttentionIndexer:
+		return "the artifact declares an attention indexer whose cache allocation is not modeled",
+			"observe runtime allocation at the requested context"
+	case a.LatentAttention:
+		return "the artifact declares latent attention whose cache allocation is not modeled",
 			"observe runtime allocation at the requested context"
 	case a.loopDeclared():
 		// Name the loop before the sliding-window sentence. A looped file can
@@ -268,7 +277,9 @@ func (a Arch) slidingWindowPresent() bool {
 // full context. Sliding-window layers hold a bounded cache instead, and the
 // artifact does not say which layers those are, so a projection would be
 // either an overstatement or an invention.
-func (a Arch) kvClassifiable() bool { return !a.slidingWindowPresent() }
+func (a Arch) kvClassifiable() bool {
+	return !a.slidingWindowPresent() && !a.LatentAttention && !a.AttentionIndexer
+}
 
 // totalKVHeads is the KV head count summed across layers. It is the one place
 // the per-layer and uniform cases converge, so the projection does not grow a
@@ -551,6 +562,7 @@ func ArchFromKVs(kvs map[string]any) Arch {
 	recurrentPresent := a.readRecurrentPattern(kvs, p+"attention.recurrent_layers", "attention.recurrent_layers")
 	a.Hybrid = a.FullAttentionInterval > 0 || recurrentPresent || inherentHybridArchitecture(arch)
 	a.readLoopIdentity(kvs, p)
+	a.readSpecialAttention(kvs, p+"attention.")
 	if !kvHeadsPresent && !a.modernKVLayout() {
 		// The pre-GQA default applies only to an absent key, after every layout
 		// discriminator is read. Explicit zero, null or malformed values are
@@ -559,6 +571,23 @@ func ArchFromKVs(kvs map[string]any) Arch {
 		a.KVHeads = a.Heads
 	}
 	return a
+}
+
+func (a *Arch) readSpecialAttention(kvs map[string]any, prefix string) {
+	// llama.cpp b12774, src/llama-arch.cpp, declares these scalar GGUF
+	// dimensions separately from the conventional key and value widths.
+	// Validate every field so a well-formed dimension cannot mask a bad one.
+	for _, key := range []string{"kv_lora_rank", "key_length_mla", "value_length_mla",
+		"kv_lora_rank_swa", "key_length_mla_swa", "value_length_mla_swa"} {
+		if a.dimension(kvs, prefix+key) > 0 {
+			a.LatentAttention = true
+		}
+	}
+	for _, key := range []string{"indexer.head_count", "indexer.key_length", "indexer.top_k"} {
+		if a.dimension(kvs, prefix+key) > 0 {
+			a.AttentionIndexer = true
+		}
+	}
 }
 
 func (a *Arch) readRecurrentPattern(kvs map[string]any, keys ...string) bool {

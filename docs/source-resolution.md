@@ -8,6 +8,8 @@ not decide whether a model fits or qualifies for a role.
 `--fit` projects declared weights plus modeled cache. `--screen` first applies
 explicit publisher, license and architecture policies, then compares those
 components with an operator ceiling. Both leave runtime allocation unmeasured.
+GGUF metadata declaring latent attention or an attention indexer leaves the
+cache projection unresolved until the runtime's allocation can be observed.
 
 ```bash
 fitr source resolve hf --repo owner/model --revision main \

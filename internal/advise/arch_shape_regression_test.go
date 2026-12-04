@@ -6,6 +6,32 @@ import (
 	"testing"
 )
 
+func TestSpecialAttentionNeverUsesConventionalKVArithmetic(t *testing.T) {
+	for _, tc := range []struct {
+		name, key, reason string
+		value             any
+	}{
+		{"latent", "kv_lora_rank", "latent attention", uint64(512)},
+		{"latent width", "key_length_mla", "latent attention", uint64(576)},
+		{"indexed", "indexer.head_count", "attention indexer", uint64(64)},
+		{"invalid latent rank", "kv_lora_rank", "malformed", []any{uint64(512)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kvs := sourceFitMetadata()
+			kvs["llama.attention."+tc.key] = tc.value
+			arch := ArchFromKVs(kvs)
+			note, _ := arch.UnsizableReason()
+			if size, ok := ProjectKVBytes(arch, 8192, 2); ok || size != 0 || !strings.Contains(note, tc.reason) {
+				t.Fatalf("bytes %d projected %v reason %q", size, ok, note)
+			}
+			shape := arch.Shape()
+			if shape.KVSizable || shape.KVBytesPerToken != 0 {
+				t.Fatalf("source shape retained an unsupported projection: %+v", shape)
+			}
+		})
+	}
+}
+
 func TestModernLayoutIsReadBeforeMissingKVFallback(t *testing.T) {
 	kvs := map[string]any{"general.architecture": "interval_future", "interval_future.block_count": uint64(8),
 		"interval_future.attention.head_count": uint64(16), "interval_future.attention.key_length": uint64(64),
