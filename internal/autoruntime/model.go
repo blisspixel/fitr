@@ -114,7 +114,11 @@ func validateShowFields(fields map[string]any) error {
 	return nil
 }
 
-func validateShowArray(key string, values []any) error {
+func validateShowArray(key string, raw any) error {
+	values, ok := raw.([]any)
+	if !ok || len(values) > 4096 {
+		return fmt.Errorf("model Show %s must be a bounded array", key)
+	}
 	for _, value := range values {
 		if key == "capabilities" || key == "licenses" {
 			if _, ok := value.(string); !ok {
@@ -200,13 +204,7 @@ func validateShowField(key string, value any) error {
 	case "messages", "tensors", "capabilities", "licenses":
 		// Ollama v0.40.21 api.ShowResponse carries one string per license
 		// layer. Like the earlier joined license, it is metadata only.
-		values, ok := value.([]any)
-		if !ok || len(values) > 4096 {
-			return fmt.Errorf("model Show %s must be a bounded array", key)
-		}
-		if err := validateShowArray(key, values); err != nil {
-			return err
-		}
+		return validateShowArray(key, value)
 	case "size":
 		number, ok := value.(json.Number)
 		if !ok {
@@ -217,18 +215,23 @@ func validateShowField(key string, value any) error {
 			return errors.New("model Show size must be nonnegative")
 		}
 	case "serving_context_length":
-		// v0.40.21's localServingContextLength reports a configured limit,
-		// with zero meaning unknown. Effective context still needs the probe.
-		number, ok := value.(json.Number)
-		if !ok {
-			return errors.New("model Show serving_context_length must be an integer")
-		}
-		n, err := number.Int64()
-		if err != nil || (n != 0 && (n < 4 || n > maxOwnedContext)) {
-			return errors.New("model Show serving_context_length is outside the owned context range")
-		}
+		return validateShowServingContext(value)
 	default:
 		return fmt.Errorf("unsupported model Show field %q requires explicit review", key)
+	}
+	return nil
+}
+
+// Ollama v0.40.21's localServingContextLength reports a configured limit,
+// with zero meaning unknown. Effective context still needs the probe.
+func validateShowServingContext(value any) error {
+	number, ok := value.(json.Number)
+	if !ok {
+		return errors.New("model Show serving_context_length must be an integer")
+	}
+	n, err := number.Int64()
+	if err != nil || (n != 0 && (n < 4 || n > maxOwnedContext)) {
+		return errors.New("model Show serving_context_length is outside the owned context range")
 	}
 	return nil
 }
