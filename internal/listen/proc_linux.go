@@ -121,7 +121,7 @@ func parseProcessStartTicks(data string, pid int) (uint64, error) {
 		return 0, ErrUnobserved
 	}
 	fields := strings.Fields(tail[end+2:])
-	if len(fields) <= 19 || len(fields[0]) != 1 || !strings.Contains("RSDTtWKPI", fields[0]) {
+	if len(fields) <= 19 || len(fields[0]) != 1 || strings.IndexByte("RSDTtWKPI", fields[0][0]) < 0 {
 		return 0, ErrUnobserved
 	}
 	ticks, err := strconv.ParseUint(fields[19], 10, 64)
