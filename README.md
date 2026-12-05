@@ -93,6 +93,10 @@ test with separate queue and request timings. The
 [team endpoint roadmap](ROADMAP.md#team-endpoint-qualification) covers staging
 qualification, runtime evidence and shared gateways.
 
+To check a named OpenAI-compatible staging route with a small synthetic
+request budget, start with the network-free preview in
+[`fitr experiment endpoint`](docs/usage.md#staging-endpoint-probes).
+
 The CLI covers this workflow directly. A shell-capable agent can run the same
 commands on your inference machine and read JSON using `--display json` where
 supported. The skill helps an agent turn a workload, memory reserve and target

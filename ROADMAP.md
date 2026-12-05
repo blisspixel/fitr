@@ -1541,6 +1541,9 @@ request-bound observations.
    before sending load. Keep client system identity, endpoint alias, and
    independently supplied deployment identity distinct. An opaque endpoint
    can still answer client latency and completion questions.
+   The first slice, `fitr experiment endpoint`, previews and approves a
+   bounded sequential exact-marker test. Arrival schedules, workload mixes,
+   latency targets and live validation on a direct vLLM endpoint remain open.
 2. **Add one native vLLM receipt.** Pin the engine release and image,
    artifact and tokenizer revisions, context cap, GPU topology and
    parallelism. Read a bounded allowlist of metrics under a read-only
