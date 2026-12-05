@@ -58,7 +58,10 @@ declared by the artifact, or a runtime default nobody chose. A measured
 start-time value also names its reading. `server-log` is the daemon log.
 `owned-launch` is the environment of a child fitr launched. Both are
 readings a later restore may cite. `listener-environ` is a copy of the
-listening process environment, and a later restore must not cite it. An
+listening process environment, and a later restore must not cite it. Linux
+checks the listener ownership and process start ticks on both sides of the
+read. A changed owner, recycled PID or unavailable identity leaves the
+configuration unobserved. An
 absent key does not inherit the map's reading. An unread runtime, a
 historical record, and this process's environment stay distinct. fitr
 does not fill a sampler default, does not restore a value, and the

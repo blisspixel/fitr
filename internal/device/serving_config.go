@@ -12,9 +12,5 @@ func readListenerEnviron(endpoint string) (map[string]string, error) {
 	if err != nil || !ep.Local {
 		return nil, listen.ErrUnobserved
 	}
-	pid, err := listen.ListeningPID(ep)
-	if err != nil {
-		return nil, err
-	}
-	return listen.Environ(pid)
+	return listen.ListenerEnviron(ep)
 }
