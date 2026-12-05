@@ -19,7 +19,7 @@ func TestWriteContextFitPlain(t *testing.T) {
 	got := out.String()
 	for _, want := range []string{
 		"4096", "32768", "compatible", "incompatible", "n/a", "24.8",
-		"suggested", "other n/a", "budget 20.0 GB (--vram-gb)", "ROOM is derived",
+		"suggested", "other n/a", "budget 20.0 GiB (--vram-gb)", "ROOM is derived",
 		"weights-plus-KV projection is not measured quality",
 	} {
 		if !strings.Contains(got, want) {
@@ -42,7 +42,7 @@ func TestWriteContextFitLabelsAddressableCapacityWithoutHeadroomClaim(t *testing
 		}},
 	}, "plain")
 	got := out.String()
-	for _, want := range []string{"DELTA", "addressable capacity 121.7 GB", "not usable room"} {
+	for _, want := range []string{"DELTA", "addressable capacity 121.7 GiB", "not usable room"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("addressable table missing %q:\n%s", want, got)
 		}

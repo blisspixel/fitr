@@ -61,16 +61,16 @@ func WriteContextFit(w io.Writer, table ContextFit, mode string) {
 		marginLabel = "DELTA"
 	}
 	fmt.Fprintf(w, "%s\n", p.wrap(p.Head, fmt.Sprintf(fitHeaderFmt,
-		"FIT", "CTX", "WEIGHT", "KV", "OTHER", "NEED", marginLabel, "DECODE", "PREFILL", "FIT BAR")))
+		"FIT (GiB)", "CTX", "WEIGHT", "KV", "OTHER", "NEED", marginLabel, "DECODE", "PREFILL", "FIT BAR")))
 	maxNeed := contextFitMaxNeed(table)
 	for _, pt := range table.Points {
 		writeContextFitPoint(w, pt, maxNeed, p, g, unicode)
 	}
 	if table.HaveSource != "" {
-		line := fmt.Sprintf("budget %.1f GB (%s); ROOM is derived against this budget",
+		line := fmt.Sprintf("budget %.1f GiB (%s); ROOM is derived against this budget",
 			table.HaveGB, SingleLine(table.HaveSource))
 		if table.CapacityOnly {
-			line = fmt.Sprintf("addressable capacity %.1f GB (%s); DELTA is capacity minus projection, not usable room",
+			line = fmt.Sprintf("addressable capacity %.1f GiB (%s); DELTA is capacity minus projection, not usable room",
 				table.HaveGB, SingleLine(table.HaveSource))
 		}
 		fmt.Fprintf(w, "  %s\n", p.wrap(p.Muted, line))

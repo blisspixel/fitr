@@ -13,7 +13,8 @@ usage:
     what a model is for, and whether evidence holds
 
 measure:
-  fitr advise [model] [--vram-gb N] [--ctx N] [--load] [--fit]
+  fitr advise
+  fitr advise <model> [--vram-gb N] [--ctx N] [--load] [--fit]
   fitr advise <router-model-id> --runtime-memory [--ctx N]
   fitr run <model> [--quick|--full|--checks-only] [-k N] [--ctx N] [--profile P]
     [--display MODE] [--html]

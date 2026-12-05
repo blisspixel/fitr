@@ -266,7 +266,8 @@ of installed RAM as an unconditional model budget.
 | `fitr tailor plan\|start\|status\|resume\|adopt` | one resumable fitting for this machine and this work; see [personal fitting](personal-fitting.md) |
 | `fitr run <model> [--quick\|--full\|--checks-only] [-k N] [--ctx N] [--capacity-budget-gb N\|--capacity-reserve-gb N]` | measure a model; optionally seal an explicit safe-capacity policy before loading; checks-only runs the generated battery for calibration |
 | `fitr run <model> --context-tiers <bytes,bytes[,...]> [--ctx N]` | collect one document-task phase at a fixed window instead of the ordinary battery; Ollama only; see [context quality](context-quality.md) |
-| `fitr [model]` / `fitr advise [model] [--vram-gb N] [--ctx N] [--load] [--fit]` | no model: inventory. With a model: does it fit, and if not, which flag to try |
+| `fitr` / `fitr advise` | Inventory and next steps |
+| `fitr advise <model> [--vram-gb N] [--ctx N] [--load] [--fit]` | Check model fit and show the next step |
 | `fitr advise <router-model-id> --runtime-memory [--ctx N]` | show the loaded llama-server router allocation per pool; optional context checks the allocation across slots |
 | `fitr suggest [model] [--size-gb N] [--ceiling-gb N]` | project one fixed reviewed library set; shared or unmeasured memory is not a fit; `--ceiling-gb` is an operator ceiling, not a measured resident budget; a pull line is a recipe |
 | `fitr apply [model] [--ctx N]` | print how to persist a measured context; never restarts the server |
@@ -718,9 +719,14 @@ runtime owns how many threads actually decode.
 ## Advise
 
 `fitr advise <model>` sizes a model against this box and prints three decision
-tiers: **compatible**, **low memory** (`try num_ctx=4096 -> fits in 19.4 GB`),
+tiers: **compatible**, **low memory** (`try num_ctx=4096 -> fits in 19.4 GiB`),
 or **incompatible**. It prints **SKIP** when the required evidence is missing.
 Negative tiers carry a concrete remedy.
+
+`--vram-gb` and the memory columns use GiB (1,073,741,824 bytes).
+`fitr.advise.v1` JSON reports `memory_unit: "GiB"`. Its existing
+`*_gb` memory fields and nested context-fit memory values retain their
+binary-unit values, including in reports written before the unit field.
 
 If the model is already loaded, the number is the server's own resident
 bytes. The non-weight, non-KV part is a derived remainder, not an independently
