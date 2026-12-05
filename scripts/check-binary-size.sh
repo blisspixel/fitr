@@ -64,8 +64,12 @@ set -eu
 # Windows build agreed using Go 1.27.4. No Go dependency was added.
 # Raise the envelope by the measured delta and retain 9,128 bytes of
 # headroom from 0.11.21.
+# The staging endpoint probe adds 22,528 bytes over 0.11.22 Windows
+# amd64 (17,057,280 -> 17,079,808) in an independent Go 1.27.4 build.
+# Increase the envelope by that measured delta, retaining 8,616 bytes
+# of headroom. The probe reuses the existing compatible chat client.
 # CI and releases use this single measured gate.
-max_bytes=17065896
+max_bytes=17088424
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
