@@ -48,6 +48,10 @@ func cmdExperimentEndpoint(ctx context.Context, args []string) int {
 		errPrint("endpoint plan did not match", "", "preview the same endpoint, model, request count and deadline")
 		return exitUsage
 	}
+	return runEndpointProbe(ctx, client, model, plan, render.Resolve(*mode))
+}
+
+func runEndpointProbe(ctx context.Context, client *openaicompat.Client, model string, plan experiment.EndpointPlan, mode string) int {
 	report, err := experiment.ProbeEndpoint(ctx, client, model, plan)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -57,7 +61,7 @@ func cmdExperimentEndpoint(ctx context.Context, args []string) int {
 		errPrint("could not measure endpoint", err.Error(), "")
 		return exitError
 	}
-	if code := writeEndpointReport(report, render.Resolve(*mode)); code != exitOK {
+	if code := writeEndpointReport(report, mode); code != exitOK {
 		return code
 	}
 	switch report.Disposition {

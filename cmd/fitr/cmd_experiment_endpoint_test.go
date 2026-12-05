@@ -16,36 +16,7 @@ func TestEndpointPreviewAndApprovedProbe(t *testing.T) {
 	t.Setenv("FITR_OPENAI_API_KEY", "fixture-only-key")
 	t.Setenv("FITR_OPENAI_MODEL_SHA256", "unrelated-measurement-pin")
 	var calls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		number := calls.Add(1)
-		if r.Method != http.MethodPost || r.URL.Path != "/v1/chat/completions" ||
-			r.Header.Get("Authorization") != "Bearer fixture-only-key" {
-			t.Errorf("unexpected request method, path or credentials")
-		}
-		var payload struct {
-			Model     string
-			MaxTokens int `json:"max_tokens"`
-			Messages  []struct{ Content string }
-		}
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Model != "private-model" ||
-			payload.MaxTokens != 32 || len(payload.Messages) != 1 ||
-			!strings.Contains(payload.Messages[0].Content, fmt.Sprintf("FITR_CHECK_%02d", number)) {
-			t.Errorf("unexpected synthetic request: %+v (%v)", payload, err)
-		}
-		switch number {
-		case 1:
-			fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"FITR_CHECK_01"},"finish_reason":"stop"}]}`)
-		case 2:
-			fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"private-response"},"finish_reason":"stop"}]}`)
-		case 3:
-			fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","refusal":"FITR_CHECK_03"},"finish_reason":"stop"}]}`)
-		case 4:
-			http.Redirect(w, r, "/out-of-plan", http.StatusTemporaryRedirect)
-		default:
-			t.Error("probe exceeded the request limit")
-			w.WriteHeader(http.StatusBadRequest)
-		}
-	}))
+	server := newEndpointFixture(t, &calls)
 	defer server.Close()
 	args := []string{"endpoint", "private-model", "--endpoint", server.URL, "-n", "4", "--timeout", "2", "--display", "json"}
 	run := func(extra ...string) (string, int) {
@@ -105,4 +76,38 @@ func TestEndpointDeadlineIsUnresolved(t *testing.T) {
 	if code != exitUnresolved || !strings.Contains(stdout, `"outcome":"timeout"`) {
 		t.Fatalf("deadline: exit %d, report %s", code, stdout)
 	}
+}
+
+func newEndpointFixture(t *testing.T, calls *atomic.Int32) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		number := calls.Add(1)
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/chat/completions" ||
+			r.Header.Get("Authorization") != "Bearer fixture-only-key" {
+			t.Errorf("unexpected request method, path or credentials")
+		}
+		var payload struct {
+			Model     string
+			MaxTokens int `json:"max_tokens"`
+			Messages  []struct{ Content string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Model != "private-model" ||
+			payload.MaxTokens != 32 || len(payload.Messages) != 1 ||
+			!strings.Contains(payload.Messages[0].Content, fmt.Sprintf("FITR_CHECK_%02d", number)) {
+			t.Errorf("unexpected synthetic request: %+v (%v)", payload, err)
+		}
+		switch number {
+		case 1:
+			fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"FITR_CHECK_01"},"finish_reason":"stop"}]}`)
+		case 2:
+			fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"private-response"},"finish_reason":"stop"}]}`)
+		case 3:
+			fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","refusal":"FITR_CHECK_03"},"finish_reason":"stop"}]}`)
+		case 4:
+			http.Redirect(w, r, "/out-of-plan", http.StatusTemporaryRedirect)
+		default:
+			t.Error("probe exceeded the request limit")
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
 }
