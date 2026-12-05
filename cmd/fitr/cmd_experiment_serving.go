@@ -251,22 +251,37 @@ func runServingWorker(ctx context.Context, backend llm.Backend, model, prompt st
 func executeServingLoad(ctx context.Context, backend llm.Backend,
 	plan experiment.ServingPlan) ([]experiment.ServingRequestObservation, int64, error) {
 	totalRequests := plan.WarmupRequests + plan.Requests
-	resChan := make(chan servingReqResult, totalRequests)
-	jobs := make(chan servingJob, totalRequests)
+	timing := &servingTimingTracker{}
+	results := make([]experiment.ServingRequestObservation, totalRequests)
+	warmup, evaluated := results[:plan.WarmupRequests], results[plan.WarmupRequests:]
+	if err := runServingPhase(ctx, backend, plan, warmup, 0, true, timing); err != nil {
+		return nil, 0, err
+	}
+	for _, obs := range warmup {
+		if !obs.AcceptedOutcome {
+			return nil, 0, fmt.Errorf("warm-up request %d did not complete. No evaluated requests were sent", obs.Index)
+		}
+	}
+	if err := runServingPhase(ctx, backend, plan, evaluated, len(warmup), false, timing); err != nil {
+		return nil, 0, err
+	}
+	return results, timing.exposureWallMillis(), nil
+}
+
+func runServingPhase(ctx context.Context, backend llm.Backend, plan experiment.ServingPlan,
+	results []experiment.ServingRequestObservation, offset int, warmup bool, timing *servingTimingTracker) error {
+	resChan := make(chan servingReqResult, len(results))
+	jobs := make(chan servingJob, len(results))
 	now := time.Now()
-	for i := 1; i <= totalRequests; i++ {
-		jobs <- servingJob{index: i, isWarmup: i <= plan.WarmupRequests, enqueued: now}
+	for i := range results {
+		jobs <- servingJob{index: offset + i + 1, isWarmup: warmup, enqueued: now}
 	}
 	close(jobs)
 
-	prompt := "Explain the role of concurrency and verified scheduling in local inference in 100 words."
+	const prompt = "Explain the role of concurrency and verified scheduling in local inference in 100 words."
 	sampling := ollama.Deterministic(128, plan.RequestedContext)
-
-	timing := &servingTimingTracker{}
-	workers := min(plan.Concurrency, totalRequests)
-
 	var wg sync.WaitGroup
-	for range workers {
+	for range min(plan.Concurrency, len(results)) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -276,18 +291,13 @@ func executeServingLoad(ctx context.Context, backend llm.Backend,
 
 	wg.Wait()
 	close(resChan)
-
-	results := make([]experiment.ServingRequestObservation, totalRequests)
 	for res := range resChan {
 		if res.err != nil {
-			return nil, 0, res.err
+			return res.err
 		}
-		if res.obs.Index >= 1 && res.obs.Index <= totalRequests {
-			results[res.obs.Index-1] = res.obs
-		}
+		results[res.obs.Index-offset-1] = res.obs
 	}
-
-	return results, timing.exposureWallMillis(), nil
+	return ctx.Err()
 }
 
 func saveServingBundle(bundle experiment.ServingBundle) (string, error) {

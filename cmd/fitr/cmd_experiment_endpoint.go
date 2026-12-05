@@ -77,7 +77,7 @@ func writeEndpointPreview(plan experiment.EndpointPlan, endpoint, model, mode st
 	switch mode {
 	case "none":
 	case "json":
-		return writeEndpointJSON(struct {
+		return writeExperimentJSON(struct {
 			experiment.EndpointPlan
 			Endpoint string `json:"endpoint"`
 			Model    string `json:"model"`
@@ -95,7 +95,7 @@ func writeEndpointReport(report experiment.EndpointReport, mode string) int {
 	switch mode {
 	case "none":
 	case "json":
-		return writeEndpointJSON(report)
+		return writeExperimentJSON(report)
 	default:
 		fmt.Fprintf(os.Stdout, "Endpoint exact-marker probe   %s\n", report.Disposition)
 		fmt.Fprintln(os.Stdout, "  Dispatch-to-response duration measured at the client")
@@ -110,9 +110,9 @@ func writeEndpointReport(report experiment.EndpointReport, mode string) int {
 	return exitOK
 }
 
-func writeEndpointJSON(value any) int {
+func writeExperimentJSON(value any) int {
 	if err := json.NewEncoder(os.Stdout).Encode(value); err != nil {
-		errPrint("could not write endpoint JSON", "", "")
+		errPrint("could not write JSON report", "", "")
 		return exitError
 	}
 	return exitOK

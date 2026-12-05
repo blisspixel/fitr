@@ -248,7 +248,7 @@ func takesValue(flagArg string) bool {
 		"quality", "minimum-rate", "memory-gb", "usable-context-bytes", "max-age-days", "min-age-days", "mapping", "max-bytes", "timeout",
 		"workflow", "max-turns",
 		"models", "runtime", "runtime-executable", "mode", "adoption", "candidate", "max-wall", "confirmation-wall", "max-requests", "max-requested-output-tokens", "max-points",
-		"endpoint", "outcome", "scope", "kv",
+		"endpoint", "outcome", "scope", "kv", "deployment", "before-at", "after-at",
 		"desired-context", "minimum-context", "context-meaning", "harness-version", "harness-min-context",
 		"weight-quant", "weight-preference", "weight-minimum", "workload", "model-card",
 		"reserve-system-tokens", "reserve-output-tokens", "reserve-reasoning-tokens",

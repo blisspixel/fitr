@@ -2,14 +2,73 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"github.com/blisspixel/fitr/internal/experiment"
+	"github.com/blisspixel/fitr/internal/llm"
+	"github.com/blisspixel/fitr/internal/ollama"
 	"github.com/blisspixel/fitr/internal/record"
 )
+
+type servingWarmupBackend struct {
+	llm.Backend
+	calls   atomic.Int32
+	release <-chan struct{}
+	err     error
+}
+
+func (b *servingWarmupBackend) Generate(context.Context, string, string, ollama.Sampling) (string, ollama.Metrics, error) {
+	if b.calls.Add(1) == 1 {
+		<-b.release
+		return "warmup", ollama.Metrics{}, b.err
+	}
+	return "measurement", ollama.Metrics{}, nil
+}
+
+func TestServingWaitsForWarmupBeforeMeasuredDispatch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		plan, err := experiment.NewServingPlan(record.ModelIdentity{Resolved: "fixture"}, "device", 2, 1, 1, 4096)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release := make(chan struct{})
+		backend := &servingWarmupBackend{release: release}
+		done := make(chan error, 1)
+		go func() {
+			_, _, err := executeServingLoad(t.Context(), backend, plan)
+			done <- err
+		}()
+		synctest.Wait()
+		if got := backend.calls.Load(); got != 1 {
+			t.Errorf("started %d requests before warmup completed, want 1", got)
+		}
+		close(release)
+		if err := <-done; err != nil || backend.calls.Load() != 2 {
+			t.Fatalf("did not finish both phases: calls %d, error %v", backend.calls.Load(), err)
+		}
+	})
+}
+
+func TestServingWarmupFailureAbandonsMeasurement(t *testing.T) {
+	plan, err := experiment.NewServingPlan(record.ModelIdentity{Resolved: "fixture"}, "device", 2, 1, 1, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	close(release)
+	backend := &servingWarmupBackend{release: release, err: errors.New("fixture transport error")}
+	observations, exposure, err := executeServingLoad(t.Context(), backend, plan)
+	if backend.calls.Load() != 1 || observations != nil || exposure != 0 || err == nil ||
+		!strings.Contains(err.Error(), "No evaluated requests were sent") {
+		t.Fatalf("warmup failure returned evidence: observations %v, exposure %d, calls %d, err %v", observations, exposure, backend.calls.Load(), err)
+	}
+}
 
 func TestServingTextDistinguishesSlotCapacityFromRequestOutcomes(t *testing.T) {
 	bundlePath := createTestServingBundleFile(t)

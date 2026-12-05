@@ -4,10 +4,35 @@ This document tracks the evidence required for the 1.0 release. Automated
 protocol tests are necessary, but they do not replace a native binary running
 against real serving runtimes on clean operating-system installs.
 
-Last updated: 2026-12-04. The recent receipts below cover their exact tagged
+Last updated: 2026-12-05. The recent receipts below cover their exact tagged
 revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
+
+### 0.11.23 release receipt
+
+[Release 0.11.23](https://github.com/blisspixel/fitr/releases/tag/v0.11.23)
+points to `33a4440038bd3c18a41c1fcccfb07699fc47864b`. The exact revision
+passed [main CI](https://github.com/blisspixel/fitr/actions/runs/47468282499)
+at 81.06% aggregate coverage,
+[Linux x64 and macOS Arm64 native acceptance](https://github.com/blisspixel/fitr/actions/runs/47468287212),
+and the three [tagged installer checks](https://github.com/blisspixel/fitr/actions/runs/47469200622).
+All ten assets matched the manifest. An independent clean Go 1.27.4 Windows
+amd64 rebuild and the installed executable both matched the asset SHA-256
+`592ec8d55b56362049f535252793ff8cd000898acefebe7cba234fee15321263`.
+The tagged Windows executable completed the three-case local Ollama endpoint
+probe. A custom Defender scan reported no threats with intelligence
+1.463.604.0 and real-time protection enabled. A December 5 rescan of the
+matching installed bytes reported no threats with intelligence 1.463.608.0.
+
+An independent Windows build of that revision exercised vLLM 0.34.0 in an
+isolated CPU container with pinned Qwen2.5-0.5B-Instruct weights. An initial
+three-request run hit its 20-second client deadlines. The repeat completed
+three requests in 619 to 1,557 ms and missed all three exact markers. fitr
+returned a measured failure. The engine's stop and latency observation
+counts each increased by three across the observation window. The vLLM
+image, model revision and remaining GPU acceptance are recorded in
+[#172](https://github.com/blisspixel/fitr/issues/172).
 
 ### 0.11.22 Windows local setup and serving follow-up
 

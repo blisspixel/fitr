@@ -20,9 +20,10 @@ import (
 )
 
 const (
-	ServingPlanSchema   = "fitr.experiment.serving.plan.v1"
-	ServingReportSchema = "fitr.experiment.serving.analysis.v1"
-	ServingBundleSchema = "fitr.experiment.serving.bundle.v1"
+	ServingPlanSchema          = "fitr.experiment.serving.plan.v1"
+	ServingReportSchema        = "fitr.experiment.serving.analysis.v1"
+	ServingBundleSchema        = "fitr.experiment.serving.bundle.v1"
+	ServingWarmupCompleteFirst = "complete_before_evaluation.v1"
 
 	MinServingConcurrency = 1
 	MaxServingConcurrency = 64
@@ -107,6 +108,7 @@ type ServingPlan struct {
 	Concurrency      int                  `json:"concurrency"`
 	Requests         int                  `json:"requests"`
 	WarmupRequests   int                  `json:"warmup_requests"`
+	WarmupPolicy     string               `json:"warmup_policy,omitempty"`
 	RequestedContext int                  `json:"requested_context"`
 	SeedSet          string               `json:"seedset"`
 	Level            string               `json:"level"`
@@ -153,6 +155,9 @@ func NewServingPlan(model record.ModelIdentity, deviceKey string,
 		RequestedContext: requestedContext, SeedSet: "serving-" + hex.EncodeToString(seedBytes),
 		Level: "serving",
 	}
+	if warmup > 0 {
+		plan.WarmupPolicy = ServingWarmupCompleteFirst
+	}
 	if err := plan.validateWithoutDigest(); err != nil {
 		return ServingPlan{}, err
 	}
@@ -196,6 +201,9 @@ func (plan ServingPlan) validateWithoutDigest() error {
 	}
 	if plan.WarmupRequests < MinServingWarmup || plan.WarmupRequests > MaxServingWarmup {
 		return fmt.Errorf("warmup requests must be between %d and %d", MinServingWarmup, MaxServingWarmup)
+	}
+	if plan.WarmupPolicy != "" && (plan.WarmupPolicy != ServingWarmupCompleteFirst || plan.WarmupRequests == 0) {
+		return errors.New("unsupported serving warm-up policy")
 	}
 	if plan.RequestedContext < 1 || plan.RequestedContext > maximumServingContext {
 		return fmt.Errorf("requested context must be between 1 and %d", maximumServingContext)

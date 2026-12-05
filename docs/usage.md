@@ -1185,6 +1185,26 @@ capacity, task suitability and backing-engine identity require separate
 evidence. The probe uses the same chat protocol as compatible servers such as
 [vLLM](https://docs.vllm.ai/en/latest/serving/online_serving/).
 
+### Saved vLLM counter windows
+
+Compare two saved Prometheus text scrapes from vLLM 0.34.0. Use the
+exact served `model_name` label, a declared deployment SHA-256 and both
+scrape times in RFC3339. This command reads only the files you pass and
+makes no network requests.
+
+```bash
+fitr experiment vllm-counters before.prom after.prom --model my-model \
+  --deployment sha256:<deployment-digest> \
+  --before-at 2026-12-05T02:39:38Z --after-at 2026-12-05T02:39:44Z --display json
+```
+
+The bounded profile reads completion counts by finish reason and the count
+of TTFT, queue and end-to-end latency observations. Matching requires the
+full series identity. Drops, decreases and missing rows stay visible.
+Arithmetic changes carry unverified deployment continuity. A restart
+between scrapes can remain invisible, and an increase can include unrelated
+traffic. The report carries no raw labels, local paths or request content.
+
 ### Serving experiments
 
 `fitr experiment serving <model>` measures concurrency behavior under a declared
@@ -1204,9 +1224,11 @@ The measurement enforces four strict evidence rules:
    worker count. llama-server's `/slots` lists configured slots before load.
    Simultaneous activity requires an observation during load. Ollama
    records declared concurrency when slot state is unavailable.
-3. **Warm-up exclusion**: Warm-up requests are explicit, recorded in the request
-   list for transparency, and excluded from all evaluated throughput, latency,
-   and accepted work figures.
+3. **Warm-up isolation.** New plans seal a warm-up policy that waits for all
+   warm-up requests before enqueuing evaluated requests. A warm-up without a
+   nonempty completion abandons the experiment before evaluation. The bundle
+   retains successful warm-up observations outside evaluated aggregates.
+   Historical plans without a warm-up policy can have overlapping phases.
 4. **Tail percentile thresholds**: A percentile is a claim about a distribution's
    tail. p95 requires at least 20 evaluated samples and is withheld when sample
    size is below 20. p50 requires at least 3 samples.
