@@ -9,6 +9,32 @@ revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
 
+### 0.11.22 Windows local setup and serving follow-up
+
+The [0.11.22 release](https://github.com/blisspixel/fitr/releases/tag/v0.11.22)
+is commit `1226979def4875e3f20d96a5196b4f28d9f5c534`. Its installed
+Windows amd64 binary reported Ollama 0.40.19 and 15 models on an RTX 4090
+and chose the existing-model path. An independent build from that source
+changed only the default Ollama port for an isolated empty model store.
+The preview left the store empty. An approved pull added
+`qwen3:1.7b` (1,359,293,444 bytes; registry digest
+`8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7`) in
+88 seconds. The installed binary then used the isolated endpoint to advise
+at 4,096 tokens and complete one quick run with verified effective context.
+That run produced JSON and HTML evidence. This exercised an existing runtime
+with an empty store. First installation and repeatable model-quality
+qualification remain open.
+
+A separate CPU-only llama-server b12774 served
+`SmolLM2-135M-Instruct-Q4_K_M.gguf` with four configured slots of 2,048
+tokens each. Its serving experiment produced 20 nonempty completions after
+two excluded warmups and reopened the sealed bundle offline. Request TTFT
+p95 was 68.10 ms and client queue p95 was 4,667.45 ms in this short burst.
+The configured slots were a preflight observation. The model file hash
+remained observed-only. The same endpoint's OpenAI-compatible API listed
+the model and refused a measured run without matching artifact identity.
+Task quality and shared-deployment capacity remain unmeasured.
+
 ### Windows antivirus investigation, December 2, 2026
 
 [#151](https://github.com/blisspixel/fitr/issues/151) tracks a Defender

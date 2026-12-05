@@ -119,7 +119,7 @@ evidence paths.
 | 3 | complete | Decision-relative master-detail views and `why not?` explanations | Evidence volume now exceeds what a flat Board can communicate. The selected workload should promote the relevant requirements while detail remains available without inventing a global score. |
 | 4 | complete | Generalized validated-work receipts and explicit evidence classes | Multi-attempt, approval, escalation, human wait, compaction, and external protocol receipts are sealed with explicit evidence classes and partitioned timing. |
 | 5 | complete | Source ideas into a personal role library and bounded fitting | Source receipts, screening policies, runtime support profiles, component plans, boolean recurrent projections, and owned download plans (`fitr.discovery.download-plan.v1`) with bounded artifact mappings (`artifact.Spec`) are explicit before local execution. See [source resolution](docs/source-resolution.md), [auto mode](docs/auto-mode.md) and [roles](docs/roles.md). |
-| 6 | complete | Serving concurrency experiments | Client-side queueing sits beside server timing, declared concurrency is checked against slot state where the runtime exposes it, warmup is excluded, and a tail percentile needs at least 20 samples. The result stays out of the single-model Board. |
+| 6 | complete | Serving concurrency experiments | Client queueing sits beside dispatch-to-completion time. A preflight slot count checks configured capacity where the runtime exposes it. Warmup is excluded, and p95 needs at least 20 samples. The result stays out of the single-model Board. |
 | 7 | now | Collect and freshly confirm the document-context scorecard inside the owned fitting | Owned fitting seals one document schedule for every candidate, collects it beside the battery, and confirms the byte floor from a fresh plan. A battery record alone cannot clear the floor. `fitr role confirm` still does not collect the pack. One Go-template run on Ollama 0.40.4 recorded the oversized tier as context_limit without lowering the window or reserve. The Jinja half of that check is still open. |
 | 8 | now | One pinned local model-plus-harness workflow | `fitr experiment workload --workflow pi-workspace` seals `fitr.pi-session.v1`. One request budget funds the ordinary cap, both split-compaction summaries, and the reopen turn. The independent file verifier accepts a trial only from the files, the summary digests, and a reopened checkpoint. A new plan also seals `fitr.pi-preservation.v1`: the file must carry the corrected port and the unresolved recall, and the context action must be the sealed model-generated summary. A historical plan keeps the six-check contract. A summary that names the port is not the file check. A blank summary stays missing. A fake provider cannot establish coverage or a rate. The schedule was checked against `@earendil-works/pi-coding-agent` 0.85.1 at `d981de1229ef899957bbe968bc8dcda02a21f477`; this process does not launch Pi. A Harbor reward is not this receipt. A recorded Pi process and a recorded native local-model trial remain open. Coverage and validated-outcome soak both wait on this receipt. |
 | 9 | next | Model-set experiment | `fitr experiment modelset` seals `fitr.experiment.modelset.plan.v1` for an ordered set and derives an unresolved report. One model's concurrency is not co-residency. An Ollama process list cannot discharge it: membership is copied under a lock that is then released, and each runner's bytes are read afterward. A llama-server router response stays a candidate until that response is shown to be one observation of membership and bytes together. The simultaneous observation, spill and eviction receipt, and exact-context `OTHER` remain open. |
@@ -1006,7 +1006,7 @@ queue, scheduler, or organizational memory.
       families. Soak measures performance drift and accepted work over time.
       A soak reports validated-outcome drift only when an independently
       verified bounded workload is part of the experiment. Serving tests
-      measure total and per-request throughput, accepted outcomes per exposure
+      measure total and per-request throughput, nonempty completions per exposure
       wall time, and TTFT distributions at declared concurrency. Neither
       contaminates `fitr run` or enters its rankings.
 - [ ] Keep data-boundary, energy, and economics claims evidence-based. Report
@@ -1516,22 +1516,70 @@ nothing come before any restart code.
       its provenance permits, and verify the server came back before reporting
       success.
 
+## Team endpoint qualification
+
+The first team decision is whether a candidate endpoint can take a defined
+class of traffic under the team's latency, failure and task requirements.
+Use fitr's existing serving bundle, work verifiers and experiment comparison
+rules as the starting points. Measure the endpoint from the team's client
+perspective. Add backing-engine claims only when supported by independent,
+request-bound observations.
+
+| Deployment | First route to evaluate | Evidence to collect |
+| --- | --- | --- |
+| Workstation or single GGUF worker | Ollama or [llama.cpp](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) | Both have native adapters today. Keep configured slots, requested context, effective context and model binding separate. |
+| Windows AMD mixed-memory workstation | [Strata](https://github.com/mehbul/strata) | Inspect its compatible endpoint with a pinned build. Treat its placement and llama.cpp worker identity as separate claims and check them on actual AMD hardware before adding native support. |
+| Shared accelerator server or replica pool | [vLLM](https://docs.vllm.ai/en/latest/serving/parallelism_scaling/) first; [SGLang](https://docs.sglang.io/cookbook/autoregressive/Llama/Llama3.3-70B) second | Measure the compatible endpoint and correlate independently obtained deployment identity with queue, cache and timing metrics. Cover sharded and replicated deployments only as observed. |
+| Multi-team access or Kubernetes routing | [LiteLLM gateway](https://docs.litellm.ai/docs/proxy/virtual_keys) for scoped access and budgets; [llm-d](https://github.com/llm-d/llm-d-router) for inference scheduling | Qualify the route the users call. Record backend identity, fallback, retries and cache state only when correlated with the individual request. |
+
+### Build order
+
+1. **Qualify one explicitly named staging endpoint.** Seal a workload, a
+   bounded arrival schedule, input and output size classes, deadlines,
+   request and token budgets, warmup, and cache intent. Start with synthetic
+   traffic on a scoped key. Default to a plan preview and require approval
+   before sending load. Keep client system identity, endpoint alias, and
+   independently supplied deployment identity distinct. An opaque endpoint
+   can still answer client latency and completion questions.
+2. **Add one native vLLM receipt.** Pin the engine release and image,
+   artifact and tokenizer revisions, context cap, GPU topology and
+   parallelism. Read a bounded allowlist of metrics under a read-only
+   credential. Correlate per-request timing where available and preserve
+   aggregate metrics as window-level observations. Exercise a direct GPU
+   staging endpoint before implementing the SGLang counterpart. Use the
+   [vLLM metrics](https://docs.vllm.ai/en/latest/serving/metrics/) contract and
+   compare the same traffic with [vLLM bench serve](https://docs.vllm.ai/en/latest/cli/bench/serve/).
+3. **Compare two deployable configurations.** Interleave a baseline and
+   challenger at identical offered rates and workload mixes. Report offered
+   and achieved request rates, client and observed server queueing, TTFT,
+   completion latency, failures, and throughput meeting declared latency
+   targets. Use a separate independently verified task outcome and show its
+   denominator. Have a fresh staging run confirm any passing candidate.
+4. **Attach the result to a team workflow.** Make a shareable evidence bundle
+   that strips credentials, hostnames, prompts and raw device keys. Allow a
+   release gate to verify evidence against a team policy. Rehearse route
+   changes, partial telemetry and throttling through a gateway with an
+   isolated workload. The team's serving system keeps responsibility for
+   deployment, routing, access controls and rollback.
+
+The first milestone is one direct staging endpoint with measured client
+latency, an independently verified task, an explicit workload envelope and
+a receipt that another operator can verify. Identifying the serving replica
+requires request-bound evidence alongside fleet gauges and route aliases.
+
 ## Model-set, soak, and serving experiments
 
 Three families, each with its own schema and comparison domain, none of them
 entering the single-model Board. Serving comes first because it builds the
 concurrency instrument the other two report through.
 
-**Serving.** Total and per-request throughput, accepted outcomes per exposure
-wall time, and TTFT distributions at a declared concurrency. Two things must be
-recorded that a naive harness omits. Offered load is not achieved load, so
-client-side queueing is reported beside the server's own timing rather than
-folded into it. And a declared concurrency is a request, not an observation:
-llama-server exposes its slot state and can prove the level took effect, while
-the Ollama route currently cannot, so the level stays declared-only there.
-Warm-up is explicit and excluded. A percentile is a claim about a
-distribution's tail, so it is reported only with the sample size that supports
-it, under the existing rule against implying a rate from a finite set.
+**Serving.** Total and per-request token throughput, nonempty completions per
+exposure time, and TTFT distributions at a declared client concurrency. fitr
+measures its client queue separately from dispatch-to-completion time.
+llama-server exposes a preflight configured slot count. Ollama keeps the
+level declared-only. Simultaneous activity requires an observation during
+load. Warm-up is explicit and excluded. A percentile needs the sample size
+that supports it.
 Serving is implemented via `fitr experiment serving` (`fitr.experiment.serving.plan.v1`, `fitr.experiment.serving.analysis.v1`, `fitr.experiment.serving.bundle.v1`).
 
 **Model sets.** `fitr experiment modelset plan` seals the ordered artifacts,

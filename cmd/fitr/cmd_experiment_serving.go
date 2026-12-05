@@ -225,14 +225,14 @@ func runServingWorker(ctx context.Context, backend llm.Backend, model, prompt st
 
 		out, metrics, err := backend.Generate(ctx, model, prompt, sampling)
 		finish := time.Now()
-		serverMillis := finish.Sub(dispatch).Milliseconds()
+		requestMillis := finish.Sub(dispatch).Milliseconds()
 		timing.recordFinish(j.isWarmup, finish)
 
 		obs := experiment.ServingRequestObservation{
 			Index:                j.index,
 			IsWarmup:             j.isWarmup,
 			QueueDurationMillis:  queueMillis,
-			ServerDurationMillis: serverMillis,
+			ServerDurationMillis: requestMillis,
 			PromptTokens:         metrics.PromptTokens,
 			CompletionTokens:     metrics.EvalCount,
 			AcceptedOutcome:      err == nil && len(strings.TrimSpace(out)) > 0,
@@ -331,7 +331,11 @@ func writeServingExperimentText(report experiment.ServingReport) {
 	fmt.Fprintf(os.Stdout, "SERVING CONCURRENCY EXPERIMENT  %s\n", strings.ToUpper(string(report.Stage)))
 	fmt.Fprintf(os.Stdout, "  %-14s %s\n", "model", terminalText(report.Model.Resolved))
 	concurrencyNote := string(report.Concurrency.State)
-	if report.Concurrency.Evidence != "" {
+	if report.Concurrency.State == experiment.ConcurrencyVerified && report.Concurrency.ObservedSlots != nil {
+		// Older bundles called these active slots. The count is a preflight
+		// observation of configured capacity.
+		concurrencyNote = fmt.Sprintf("%d configured slots reported", *report.Concurrency.ObservedSlots)
+	} else if report.Concurrency.Evidence != "" {
 		concurrencyNote += ": " + report.Concurrency.Evidence
 	}
 	fmt.Fprintf(os.Stdout, "  %-14s %d (%s)\n", "concurrency", report.Concurrency.DeclaredLevel, terminalText(concurrencyNote))
@@ -353,7 +357,7 @@ func writeServingExperimentText(report experiment.ServingReport) {
 		formatServingDuration(report.ClientQueue.P50Millis),
 		formatServingDuration(report.ClientQueue.P95Millis), report.ClientQueue.MaxMillis)
 	fmt.Fprintf(os.Stdout, "  %-24s %.2f ms (p50: %s, p95: %s, max: %d ms)\n",
-		"server duration mean", report.ServerTiming.MeanMillis,
+		"request duration mean", report.ServerTiming.MeanMillis,
 		formatServingDuration(report.ServerTiming.P50Millis),
 		formatServingDuration(report.ServerTiming.P95Millis), report.ServerTiming.MaxMillis)
 	if report.TTFT != nil {
@@ -365,9 +369,9 @@ func writeServingExperimentText(report experiment.ServingReport) {
 		fmt.Fprintf(os.Stdout, "  %-24s unobserved\n", "request TTFT")
 	}
 
-	fmt.Fprintln(os.Stdout, "\nWORK & OUTCOMES")
+	fmt.Fprintln(os.Stdout, "\nREQUEST OUTCOMES")
 	fmt.Fprintf(os.Stdout, "  %-24s %d/%d (%.1f%%, %.2f/min)\n",
-		"accepted outcomes", report.AcceptedWork.AcceptedCount, report.AcceptedWork.EvaluatedCount,
+		"nonempty completions", report.AcceptedWork.AcceptedCount, report.AcceptedWork.EvaluatedCount,
 		report.AcceptedWork.AcceptedRate*100.0, report.AcceptedWork.AcceptedPerWallMinute)
 	fmt.Fprintf(os.Stdout, "  %-24s %d faults, %d refusals\n",
 		"faults / refusals", report.AcceptedWork.FaultCount, report.AcceptedWork.RefusalCount)

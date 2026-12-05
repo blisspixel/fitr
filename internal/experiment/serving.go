@@ -250,7 +250,7 @@ func ObserveConcurrency(ctx context.Context, backend llm.Backend, declared int) 
 	obs.ObservedSlots = &slots
 	if slots == declared {
 		obs.State = ConcurrencyVerified
-		obs.Evidence = fmt.Sprintf("%s verified %d active slots matching declared concurrency", backendName, slots)
+		obs.Evidence = fmt.Sprintf("%s reported %d configured slots matching declared concurrency", backendName, slots)
 	} else {
 		obs.State = ConcurrencyMismatch
 		obs.Evidence = fmt.Sprintf("%s reported %d slots, mismatching declared concurrency %d", backendName, slots, declared)
