@@ -189,12 +189,13 @@ func commandFlags(name string) *flag.FlagSet {
 }
 
 var flagExamples = map[string]string{
-	"advise": "fitr advise <model|file.gguf>\n       fitr advise",
-	"doctor": "fitr doctor <model> [-n N]",
-	"export": "fitr export <model>",
-	"fitr":   "fitr [--display MODE]",
-	"run":    "fitr run <model> [--quick|--full|--checks-only]",
-	"view":   "fitr view [model|result.json]",
+	"advise":                   "fitr advise <model|file.gguf>\n       fitr advise",
+	"doctor":                   "fitr doctor <model> [-n N]",
+	"experiment vllm-counters": "fitr experiment vllm-counters <before.prom> <after.prom> --model NAME --deployment SHA256 --before-at TIME --after-at TIME",
+	"export":                   "fitr export <model>",
+	"fitr":                     "fitr [--display MODE]",
+	"run":                      "fitr run <model> [--quick|--full|--checks-only]",
+	"view":                     "fitr view [model|result.json]",
 }
 
 func writeFlagHelp(w io.Writer, fs *flag.FlagSet) {

@@ -68,8 +68,12 @@ set -eu
 # amd64 (17,057,280 -> 17,079,808) in an independent Go 1.27.4 build.
 # Increase the envelope by that measured delta, retaining 8,616 bytes
 # of headroom. The probe reuses the existing compatible chat client.
+# The saved vLLM counter comparison adds 53,760 bytes in local Go 1.27.4
+# Windows amd64 builds (17,081,344 -> 17,135,104). The envelope moves by
+# the measured delta, retaining 7,080 bytes of headroom. No dependency
+# was added.
 # CI and releases use this single measured gate.
-max_bytes=17088424
+max_bytes=17142184
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

@@ -1,0 +1,8 @@
+vllm:request_success_total{engine="0",finished_reason="stop",model_name="staging-qwen"} 6.0
+vllm:request_success_total{engine="0",finished_reason="length",model_name="staging-qwen"} 2.0
+vllm:request_success_total{engine="0",finished_reason="abort",model_name="staging-qwen"} 0.0
+vllm:request_success_total{engine="0",finished_reason="error",model_name="staging-qwen"} 0.0
+vllm:request_success_total{engine="0",finished_reason="repetition",model_name="staging-qwen"} 0.0
+vllm:time_to_first_token_seconds_count{engine="0",model_name="staging-qwen"} 8.0
+vllm:e2e_request_latency_seconds_count{engine="0",model_name="staging-qwen"} 8.0
+vllm:request_queue_time_seconds_count{engine="0",model_name="staging-qwen"} 8.0

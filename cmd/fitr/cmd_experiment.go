@@ -35,6 +35,7 @@ const experimentUsage = `usage:
   fitr experiment serving <model> [--concurrency N] [-n N] [--warmup N] [--ctx N] [--backend B]
   fitr experiment serving <serving-bundle.json> [--display MODE]
   fitr experiment endpoint <model> --endpoint <base-url> [-n N] [--timeout N] [--plan SHA256]
+  fitr experiment vllm-counters <before.prom> <after.prom> --model <name> --deployment SHA256 --before-at TIME --after-at TIME
   fitr experiment reference plan --images digests.json --out plan.json
   fitr experiment reference run --plan plan.json --verifier verifier.json --conditions conditions.json
   fitr experiment reference <result.json> [result.json]
@@ -70,6 +71,8 @@ func cmdExperiment(ctx context.Context, args []string) int {
 		return cmdExperimentServing(ctx, args[1:])
 	case "endpoint":
 		return cmdExperimentEndpoint(ctx, args[1:])
+	case "vllm-counters":
+		return cmdExperimentVLLMCounters(ctx, args[1:])
 	case "reference":
 		return cmdExperimentReference(args[1:])
 	case "modelset":

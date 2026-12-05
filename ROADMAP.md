@@ -117,7 +117,7 @@ tagged and native checks.
 | Wave | Work | Exit evidence |
 | --- | --- | --- |
 | CLI clarity | [#167](https://github.com/blisspixel/fitr/issues/167), [#168](https://github.com/blisspixel/fitr/issues/168) | One explicit GiB unit in advise, preserved JSON values and flag names, and help that distinguishes inventory from named advice. |
-| Shared staging | [#172](https://github.com/blisspixel/fitr/issues/172), then the staging portions of [#149](https://github.com/blisspixel/fitr/issues/149) | Reproduce counter windows on the pinned engine, distinguish resets and unmatched series, then qualify one direct GPU endpoint with client timing and a verifier. See [team endpoint qualification](#team-endpoint-qualification). |
+| Shared staging | [#172](https://github.com/blisspixel/fitr/issues/172), [#174](https://github.com/blisspixel/fitr/issues/174), then the staging portions of [#149](https://github.com/blisspixel/fitr/issues/149) | Reproduce counter windows on the pinned engine, finish warm-up before evaluation, then qualify one direct GPU endpoint with client timing and a verifier. See [team endpoint qualification](#team-endpoint-qualification). |
 | Runtime and memory provenance | [#143](https://github.com/blisspixel/fitr/issues/143), [#144](https://github.com/blisspixel/fitr/issues/144), [#145](https://github.com/blisspixel/fitr/issues/145), [#146](https://github.com/blisspixel/fitr/issues/146), [#148](https://github.com/blisspixel/fitr/issues/148), [#114](https://github.com/blisspixel/fitr/issues/114) | Establish runtime/build, device pool and loaded-worker identity first. Validate allocation, residency and paging independently on the hardware and runtime used for each claim. |
 | Confirmed workload and long context | [#53](https://github.com/blisspixel/fitr/issues/53), [#52](https://github.com/blisspixel/fitr/issues/52), [#147](https://github.com/blisspixel/fitr/issues/147), [#150](https://github.com/blisspixel/fitr/issues/150), [#38](https://github.com/blisspixel/fitr/issues/38) | Confirm one real qualifying winner and keep effective-token and outcome evidence together. Add depth, tool behavior and external reference cases behind independent verifiers. |
 | Guided workflow and host acceptance | [#2](https://github.com/blisspixel/fitr/issues/2), [#3](https://github.com/blisspixel/fitr/issues/3), [#27](https://github.com/blisspixel/fitr/issues/27), [#88](https://github.com/blisspixel/fitr/issues/88) | Live first-run and named-host receipts precede broader claims. Ownership evidence precedes any cleanup action that changes disk state. |
@@ -1545,13 +1545,6 @@ rules as the starting points. Measure the endpoint from the team's client
 perspective. Add backing-engine claims only when supported by independent,
 request-bound observations.
 
-| Deployment | First route to evaluate | Evidence to collect |
-| --- | --- | --- |
-| Workstation or single GGUF worker | Ollama or [llama.cpp](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) | Both have native adapters today. Keep configured slots, requested context, effective context and model binding separate. |
-| Windows AMD mixed-memory workstation | [Strata](https://github.com/mehbul/strata) | Inspect its compatible endpoint with a pinned build. Treat its placement and llama.cpp worker identity as separate claims and check them on actual AMD hardware before adding native support. |
-| Shared accelerator server or replica pool | [vLLM](https://docs.vllm.ai/en/latest/serving/parallelism_scaling/) first; [SGLang](https://docs.sglang.io/cookbook/autoregressive/Llama/Llama3.3-70B) second | Measure the compatible endpoint and correlate independently obtained deployment identity with queue, cache and timing metrics. Cover sharded and replicated deployments only as observed. |
-| Multi-team access or Kubernetes routing | [LiteLLM gateway](https://docs.litellm.ai/docs/proxy/virtual_keys) for scoped access and budgets; [llm-d](https://github.com/llm-d/llm-d-router) for inference scheduling | Qualify the route the users call. Record backend identity, fallback, retries and cache state only when correlated with the individual request. |
-
 ### Build order
 
 1. **Qualify one explicitly named staging endpoint.** Seal a workload, a
@@ -1572,15 +1565,21 @@ request-bound observations.
    staging endpoint before implementing the SGLang counterpart. Use the
    [vLLM metrics](https://docs.vllm.ai/en/latest/serving/metrics/) contract and
    compare the same traffic with [vLLM bench serve](https://docs.vllm.ai/en/latest/cli/bench/serve/).
+   Verify separate access controls for the metrics route in staging. vLLM's
+   chat API key protects only selected path prefixes. See the
+   [vLLM security guide](https://docs.vllm.ai/en/stable/usage/security/).
    [#172](https://github.com/blisspixel/fitr/issues/172) starts with the
-   isolated v0.34.0 CPU fixture recorded for fitr 0.11.23. Match exact metric
-   identities across scrape windows. Keep decreases, missing series and
+   isolated v0.34.0 CPU fixture recorded for fitr 0.11.23. The offline
+   `fitr experiment vllm-counters` command replays the saved window. Match
+   exact metric identities across scrape windows. Keep decreases, missing series and
    changed label sets visible. A nondecreasing counter alone cannot exclude
    a reset between scrapes. Use the
    [Prometheus counter contract](https://prometheus.io/docs/concepts/metric_types/#counter).
    For per-request timing, verify support for vLLM's
    [opt-in response metrics](https://docs.vllm.ai/en/latest/features/per_request_metrics/)
-   on the selected build and measure the overhead separately.
+   on the selected build and measure the overhead separately. Preserve
+   missing timings when a response covers multiple generations and the
+   runtime cannot attribute timing to that work.
 3. **Compare two deployable configurations.** Interleave a baseline and
    challenger at identical offered rates and workload mixes. Report offered
    and achieved request rates, client and observed server queueing, TTFT,
@@ -1590,14 +1589,152 @@ request-bound observations.
 4. **Attach the result to a team workflow.** Make a shareable evidence bundle
    that strips credentials, hostnames, prompts and raw device keys. Allow a
    release gate to verify evidence against a team policy. Rehearse route
-   changes, partial telemetry and throttling through a gateway with an
-   isolated workload. The team's serving system keeps responsibility for
+   changes, throttling and replica loss in an isolated staging namespace
+   before a production canary. The team's serving system keeps responsibility for
    deployment, routing, access controls and rollback.
 
 The first milestone is one direct staging endpoint with measured client
 latency, an independently verified task, an explicit workload envelope and
 a receipt that another operator can verify. Identifying the serving replica
 requires request-bound evidence alongside fleet gauges and route aliases.
+
+### From one machine to a fleet
+
+Extend the unit of evidence in steps. A host observation describes one
+hardware and software fingerprint. A serving observation describes traffic
+through one endpoint. A fleet qualification binds the workload, topology,
+route policy and evidence window to a deployment revision. Each layer can
+be reviewed independently.
+
+| Scale | Runtime and hardware candidates | Decision to validate |
+| --- | --- | --- |
+| Home or developer workstation | Ollama and [llama.cpp](https://github.com/ggml-org/llama.cpp) across CPU, CUDA, ROCm, Vulkan and Metal builds. [MLX LM](https://github.com/ml-explore/mlx-lm) on Apple silicon. LM Studio and LocalAI offer compatible endpoints. [Strata](https://github.com/mehbul/strata) is a separate Windows AMD placement trial. | Establish exact artifact, configured slots, effective context and placement on that machine. Verify Strata placement and its worker identity with a pinned build on AMD hardware. |
+| Dedicated box or shared accelerator node | [vLLM](https://docs.vllm.ai/en/stable/getting_started/installation/index.html) and [SGLang](https://docs.sglang.io/) first. Pin the exact accelerator backend and image for CUDA, ROCm, XPU or an accelerator plugin. | Verify interactive and batch workload envelopes, memory reserve, concurrency and a service latency target. Qualify each backend and hardware pair separately. |
+| Multi-node or multi-tenant fleet | [llm-d Router](https://github.com/llm-d/llm-d-router), [KServe](https://kserve.github.io/website/docs/model-serving/generative-inference/overview) or [NVIDIA Dynamo](https://docs.nvidia.com/dynamo/latest/) over the engine selected by the operator. Use [LiteLLM](https://docs.litellm.ai/docs/proxy/virtual_keys) for scoped credentials and budgets where deployed. Include TensorRT-LLM as a distinct engine. | Verify queue and latency at the client, route and replica provenance, eviction behavior and service during an approved staged replica loss. Separate route fallback and retry traffic from successful task outcomes. |
+
+The December 5 upstream review found strong community activity around
+Ollama, llama.cpp, vLLM, SGLang and LocalAI. The hosted runtime and fleet
+work should start where it has a testable upstream contract and available
+native hardware. Keep [TGI](https://github.com/huggingface/text-generation-inference)
+on the compatibility list for existing deployments because its repository
+is archived. Use [LM Studio's compatible API](https://lmstudio.ai/docs/developer/openai-compat)
+or [LocalAI](https://localai.io/) for protocol probes and qualify runtime
+identities separately.
+
+For a fleet purchase or upgrade, start with a small staging slice with the
+intended accelerator, interconnect and runtime. Record per-node memory,
+topology and placement as well as the device count. Capture model, quant,
+tokenizer and template revisions, engine and scheduler versions, parallelism,
+cache policy, and the route clients actually use. Different replicas and
+backend revisions remain distinct until the evidence can bind them.
+
+Use a seeded open-loop arrival schedule for capacity and tail latency. Use
+a separate multi-turn profile with think time for user and agent workflows.
+Keep offered, dispatched, completed, on-time and independently verified
+requests separate. Run both a representative input and output mix and a
+long-context stress case. Count timeouts, retries, cancellations and rejected
+requests. Measure soak and overload separately. Use [GuideLLM](https://github.com/vllm-project/guidellm/blob/main/docs/en/getting-started/benchmark.md)
+or [vLLM bench serve](https://docs.vllm.ai/en/latest/cli/bench/serve/) as an
+external load driver where useful. Record driver version, stopping bounds,
+   seed, dataset digest, actual offered schedule and generator queue time.
+   Reject a capacity claim when the load generator cannot sustain the
+   schedule within its declared tolerance. Use [AIPerf's distributed load generator](https://docs.nvidia.com/dynamo/latest/digest/aiperf-benchmarking)
+   when one client is the bottleneck. The [MLPerf Inference LoadGen rules](https://github.com/mlcommons/inference_policies/blob/master/inference_rules.adoc)
+provide a reference for arrival timing and latency reporting.
+
+Use the existing fitr verifier contracts for task outcomes. Import only
+version-pinned verifier evidence from a selected harness such as
+[Inspect AI](https://inspect.aisi.org.uk/) or the frozen SWE-rebench reference
+pack. For coding agents, record harness/model revisions, tool policy, step
+budget and verifier result. Record effective prompt and tool-schema digests,
+template and parser revisions, and the API route. Verify completion of tool
+arguments and delivery of tool results across turns. Measure time to usable
+tool call and validated output for interactive work. See
+[Dynamo's multi-turn harness study](https://docs.nvidia.com/dynamo/latest/digest/agentic-harnesses)
+for the effect of parser and prompt-prefix changes. Compare baseline and
+candidate at the same declared traffic and workload policy. Require fresh
+confirmation for the proposed deployment.
+
+### Evaluations on larger hardware
+
+Use three evaluations for a change that matters to a team:
+
+| Evaluation | Keep fixed | Primary output |
+| --- | --- | --- |
+| Quality and safety | Declared case IDs, prompts, tool policy, verifier, token and step budgets, seeds, and candidate artifacts | Paired outcomes by task family, unexplained differences, missing cases and verifier failures. |
+| Service capacity | Arrival schedule, request size and output reserve, workload mix, stopping bounds, and active deployment | Offered and achieved load, client and server queue evidence, latency tails, refusals, retries and completions meeting the stated latency targets. |
+| Deployment resilience | Baseline, canary and rollback identities, acceptance policy, and approved failure schedule | Verification under scale-up, route fallback, throttling and replica loss, with missing correlation kept visible. |
+
+Pilot a short sample before spending a full run budget. Then freeze the
+holdout IDs and assign disjoint shards deterministically. Keep case ID,
+attempt ID, shard owner, seed and terminal reason so resumes retry only
+eligible unfinished work and overlapping shards cannot count twice. For
+paired A/B runs, counterbalance order and match workloads across time
+windows. Treat replications within one task family as clustered evidence.
+Preserve cancellation, infrastructure failure and unavailable verifier
+results separately from wrong answers. Require independent validation of the
+effects the user cares about, including produced files, valid tools or
+answers at genuinely populated context.
+
+Seal the practical improvement required to change a deployment and the
+maximum elapsed time, requests and tokens before starting. Use the pilot to
+find broken routes, test verifiers and bound the full schedule. Keep pilot
+cases out of confirmation. Repeat candidate and baseline in matched time
+blocks with only the declared treatment changed. A topology change belongs
+in an explicitly paired experiment, with each deployment retaining its own
+identity and receipts. Ordinary saved-run comparisons stay within their
+existing identity rules.
+
+Record harness concurrency and batch policy separately from tensor,
+pipeline, data and expert parallelism on the inference engine. Preserve
+observed request overlap, prompt-cache state and served model identity
+where available. Run clean and warm cache profiles separately. Caches of
+harness responses can accelerate debugging. A replayed response contributes
+no fresh inference timing. A larger accelerator pool can change packing
+and queueing as well as capacity, so recheck quality under the chosen
+production configuration. Record whether batch invariance was enabled.
+For vLLM, even reproducibility features are scoped to the same hardware and
+engine version, and batch invariance can change performance. A seed is a
+recorded control, with repeatability measured separately.
+See [vLLM reproducibility](https://docs.vllm.ai/en/stable/usage/reproducibility/)
+and [batch invariance](https://docs.vllm.ai/en/stable/features/batch_invariance/).
+
+Use [Inspect eval sets](https://inspect.aisi.org.uk/eval-sets.html) for
+resumable workloads, [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness/blob/main/docs/interface.md)
+for pinned model-task comparisons, and the existing reference pack for the
+frozen coding subset. A separate load driver such as
+[GuideLLM](https://github.com/vllm-project/guidellm) or
+[AIPerf](https://github.com/ai-dynamo/aiperf) owns pacing and requests.
+Record its full visible schedule and denominator, including driver-side
+delays and offered requests that missed the deadline. Record scheduled
+arrival, actual dispatch, first token and completion separately. Count
+transport retries as attempts, with one outcome per original request.
+CLI load tools can report requests meeting timing objectives as goodput.
+Join those observations with independent verifier results before reporting
+the rate of correct on-time work. Keep unverified outcomes visible.
+Require a single original request ID with distinct attempt IDs and match
+each terminal verifier report once. Preserve duplicate, missing and
+ambiguous joins. Measure client latencies from the client's own clock and
+keep server durations distinct. Include the verifier's completion time when
+the service promise is time to validated output.
+See [GuideLLM's goodput definition](https://vllm-project.github.io/guidellm/latest/reference/guidellm/schemas/benchmark/goodput/).
+Carry harness versions and verifier evidence into fitr for review. Plan
+tail sample size and desired precision before claiming p95 or p99. Quantify uncertainty
+alongside any reported tail. The [MLPerf benchmark rules](https://docs.mlcommons.org/inference/benchmarks/)
+are a useful example of publishing an accuracy requirement alongside
+latency and throughput.
+
+The first large-hardware acceptance is a bounded staging run on one direct
+GPU endpoint, with an independent task verifier, a request budget and
+observable queueing. Include an interactive coding or document case, a
+long-context case and a batch case if the intended deployment serves them.
+Next run the same declared workload through the gateway and repeat against
+the smallest viable and proposed topologies to measure scaling efficiency.
+A procurement decision can compare validated, on-time work per cost and per
+unit of energy after measuring a representative workload and accounting for
+costs on the same boundary. A GPU sensor can describe that GPU. Whole-system
+energy needs a meter covering the system and the same run window.
+See [MLPerf data center power methodology](https://mlcommons.org/benchmarks/inference-datacenter/).
 
 ## Model-set, soak, and serving experiments
 

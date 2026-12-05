@@ -2,6 +2,7 @@ package experiment
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -62,6 +63,14 @@ func TestServingPlanValidation(t *testing.T) {
 	if err := plan.Validate(); err != nil {
 		t.Fatalf("valid plan failed validation: %v", err)
 	}
+	if plan.WarmupPolicy != ServingWarmupCompleteFirst {
+		t.Fatalf("new policy was not declared: %q", plan.WarmupPolicy)
+	}
+	withoutPolicy := plan
+	withoutPolicy.WarmupPolicy = ""
+	if err := withoutPolicy.Validate(); err == nil {
+		t.Fatal("removing the sealed warm-up policy did not invalidate the plan")
+	}
 
 	tampered := plan
 	tampered.Concurrency = 8
@@ -95,6 +104,17 @@ func TestServingPlanValidation(t *testing.T) {
 				t.Fatalf("error = %v, want substring %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestServingHistoricalWarmupPlanPreservesDigest(t *testing.T) {
+	const sealed = `{"schema":"fitr.experiment.serving.plan.v1","plan_sha256":"sha256:bd035ac0e3529860117748b9a388cd2909d7fafbb4d81362732a861764e1844c","model":{"requested":"fixture","resolved":"fixture","backend":"ollama","runtime":"ollama","kind":"fixture","value":"fixture","content_addressed":true,"binding":"fixture"},"device_key":"fixture-device","concurrency":2,"requests":2,"warmup_requests":1,"requested_context":4096,"seedset":"serving-fixture","level":"serving"}`
+	var plan ServingPlan
+	if err := json.Unmarshal([]byte(sealed), &plan); err != nil {
+		t.Fatal(err)
+	}
+	if err := plan.Validate(); err != nil || plan.WarmupPolicy != "" {
+		t.Fatalf("historical plan changed: %v, policy %q", err, plan.WarmupPolicy)
 	}
 }
 

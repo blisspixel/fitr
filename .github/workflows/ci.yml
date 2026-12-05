@@ -439,6 +439,8 @@ jobs:
         run: go test ./internal/experiment -run='^$' -fuzz=FuzzDecodeConfirmationBundle -fuzztime=20000x -parallel=4
       - name: context bundle fuzz smoke
         run: go test ./internal/experiment -run='^$' -fuzz=FuzzDecodeContextBundle -fuzztime=20000x -parallel=4
+      - name: fuzz vLLM counter samples
+        run: go test ./internal/experiment -run='^$' -fuzz=FuzzVLLMCounterLine -fuzztime=20000x -parallel=4
       - name: fitting session fuzz smoke
         run: go test ./internal/fitting -run='^$' -fuzz=FuzzDecodeSession -fuzztime=20000x -parallel=4
       - name: external reference verifier fuzz smoke
