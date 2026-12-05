@@ -4,11 +4,24 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/blisspixel/fitr/internal/experiment"
 	"github.com/blisspixel/fitr/internal/record"
 )
+
+func TestServingTextDistinguishesSlotCapacityFromRequestOutcomes(t *testing.T) {
+	bundlePath := createTestServingBundleFile(t)
+	stdout, _, code := captureCommandOutput(t, func() int {
+		return cmdExperimentServing(t.Context(), []string{bundlePath, "--display", "plain"})
+	})
+	if code != exitOK || !strings.Contains(stdout, "request duration mean") ||
+		!strings.Contains(stdout, "nonempty completions") || !strings.Contains(stdout, "configured slots reported") ||
+		strings.Contains(stdout, "active slots") {
+		t.Fatalf("misleading serving report (exit %d): %s", code, stdout)
+	}
+}
 
 func TestCmdExperimentServingValidation(t *testing.T) {
 	ctx := context.Background()
@@ -56,11 +69,13 @@ func createTestServingBundleFile(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	slots := 4
 	concurrency := experiment.ConcurrencyObservation{
 		DeclaredLevel: 4,
-		State:         experiment.ConcurrencyDeclared,
-		Backend:       "ollama",
-		Evidence:      "ollama does not expose slot state",
+		ObservedSlots: &slots,
+		State:         experiment.ConcurrencyVerified,
+		Backend:       "llama-server",
+		Evidence:      "llama-server verified 4 active slots matching declared concurrency",
 	}
 
 	var reqs []experiment.ServingRequestObservation

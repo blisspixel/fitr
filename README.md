@@ -88,6 +88,11 @@ separate model, context, and compute allocations for each pool. Use
 `--ctx N` to check the total allocation across slots. See the
 [router requirements and example](docs/backends.md#llama-server-router-memory).
 
+For a shared server, `fitr experiment serving` records a bounded client load
+test with separate queue and request timings. The
+[team endpoint roadmap](ROADMAP.md#team-endpoint-qualification) covers staging
+qualification, runtime evidence and shared gateways.
+
 The CLI covers this workflow directly. A shell-capable agent can run the same
 commands on your inference machine and read JSON using `--display json` where
 supported. The skill helps an agent turn a workload, memory reserve and target

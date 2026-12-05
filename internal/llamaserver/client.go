@@ -312,7 +312,7 @@ type slotEntry struct {
 	ID int `json:"id"`
 }
 
-// ObserveSlots inspects llama-server's /slots endpoint to verify active parallel slots.
+// ObserveSlots counts the configured slots reported by llama-server's /slots endpoint.
 func (c *Client) ObserveSlots(ctx context.Context) (int, bool, error) {
 	cctx, cancel := context.WithTimeout(ctx, controlPlaneTimeout)
 	defer cancel()

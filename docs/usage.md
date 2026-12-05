@@ -287,7 +287,7 @@ of installed RAM as an unconditional model budget.
 | `fitr experiment quant <result.json>... --spec decision.json [--lineage conversion.json]` | build a decision-relative conservative configuration frontier; optional lineage verifies a shared base revision |
 | `fitr experiment confirm <model> <model>... --spec decision.json [--ctx N] [-k N] [--min-gap F] [--noise-from result.json]` | seal the selected candidate set and confirm only a separated objective; a timed objective refuses, before inference, a repeat budget that cannot separate the declared gap |
 | `fitr experiment workload <model> [-n 3] [--ctx N] [--workflow pi-workspace]` | run policy-repair, or the pinned pi-workspace session. pi-workspace does not launch Pi |
-| `fitr experiment serving <model> [--concurrency N] [-n N]` | measure throughput, client-side queueing, server duration and tail latency distributions at a declared concurrency |
+| `fitr experiment serving <model> [--concurrency N] [-n N]` | measure throughput, client queueing, request duration and tail latency at a declared concurrency |
 | `fitr experiment modelset plan\|classify` | seal an ordered set, then derive an unresolved report from one recorded body. It does not contact a runtime or claim co-residency |
 | `fitr experiment reference plan\|run` | seal the frozen external-reference subset, or accept a recorded verifier file after preflight. It does not launch a harness. See [workload evidence](workload-evidence.md#external-reference-pack) |
 | `fitr discover add <source> --role <role> [--model <reference>]` | capture a private, unmeasured model or harness idea |
@@ -1156,19 +1156,24 @@ fitr experiment serving qwen3:8b --concurrency 4 -n 20 --warmup 2
 
 The measurement enforces four strict evidence rules:
 
-1. **Client queueing vs. server duration**: Offered load is not achieved load.
-   Client-side wait time in the queue is measured and reported beside the
-   server's own duration, never folded into it.
-2. **Declared vs. verified concurrency**: Declared concurrency is an operator
-   request. Backends that expose parallel slot receipts (such as llama-server
-   via `/slots`) verify that the level took effect; backends that do not (such
-   as Ollama) record the level as declared-only.
+1. **Client queue and request duration.** Queue time ends when a worker
+   dispatches the request. Request duration runs from dispatch to response
+   completion, including transport and any server-side wait. JSON v1 records
+   this as `server_duration_millis` and summarizes it in `server_timing`.
+2. **Client concurrency and configured slots.** The operator sets the client
+   worker count. llama-server's `/slots` lists configured slots before load.
+   Simultaneous activity requires an observation during load. Ollama
+   records declared concurrency when slot state is unavailable.
 3. **Warm-up exclusion**: Warm-up requests are explicit, recorded in the request
    list for transparency, and excluded from all evaluated throughput, latency,
    and accepted work figures.
 4. **Tail percentile thresholds**: A percentile is a claim about a distribution's
    tail. p95 requires at least 20 evaluated samples and is withheld when sample
    size is below 20. p50 requires at least 3 samples.
+
+Nonempty completions count requests that returned text without an error.
+JSON v1 records that count under `accepted_work` and records the per-request
+flag as `accepted_outcome`. Task correctness requires independent evaluation.
 
 Saved serving bundles can be reopened and validated offline:
 
