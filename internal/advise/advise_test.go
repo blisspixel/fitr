@@ -66,7 +66,7 @@ func TestObservedResidentBeatsEstimate(t *testing.T) {
 		t.Fatalf("tier = %s (%s), want compatible from a live resident", r.Tier, r.Why)
 	}
 	if r.ObservedGB != 19.0 || !strings.Contains(r.Why, "measured") {
-		t.Fatalf("must say the GB was measured: %+v", r)
+		t.Fatalf("must say the GiB was measured: %+v", r)
 	}
 	if r.NeedGB != 19.0 {
 		t.Fatalf("need_gb = %v, want the observed 19, not an invented KV", r.NeedGB)
@@ -107,7 +107,7 @@ func TestEvaluateCorePreservesEvidencePrecedence(t *testing.T) {
 		{
 			name:  "unknown budget precedes load failure",
 			input: Input{LoadErr: "out of memory", ResidentB: 6 * GiB},
-			tier:  Skip, why: "GPU memory was not measured; model is resident at 6.0 GB",
+			tier:  Skip, why: "GPU memory was not measured; model is resident at 6.0 GiB",
 		},
 		{
 			name:  "load failure precedes resident allocation",
@@ -117,7 +117,7 @@ func TestEvaluateCorePreservesEvidencePrecedence(t *testing.T) {
 		{
 			name:  "resident allocation precedes hybrid projection refusal",
 			input: Input{HaveGB: 8, ResidentB: 6 * GiB, Arch: Arch{Hybrid: true}},
-			tier:  Compatible, why: "resident 6.0 GB of 8.0 GB available (measured)", source: "observed resident", needGB: 6,
+			tier:  Compatible, why: "resident 6.0 GiB of 8.0 GiB available (measured)", source: "observed resident", needGB: 6,
 		},
 		{
 			name:  "hybrid projection refusal precedes missing weights",
@@ -128,7 +128,7 @@ func TestEvaluateCorePreservesEvidencePrecedence(t *testing.T) {
 			name:   "allocator fit precedes weight arithmetic",
 			input:  Input{HaveGB: 8, FitB: 6 * GiB, WeightsB: 9 * GiB},
 			tier:   Skip,
-			why:    "llama-fit-params projected 6.0 GB of device memory, but its effective context and placement were not captured",
+			why:    "llama-fit-params projected 6.0 GiB of device memory, but its effective context and placement were not captured",
 			needGB: 6,
 		},
 	}
@@ -144,7 +144,7 @@ func TestEvaluateCorePreservesEvidencePrecedence(t *testing.T) {
 
 func TestSkipWhenVRAMUnknownMentionsResident(t *testing.T) {
 	r := Evaluate(Input{ResidentB: 19 * GiB})
-	if r.Tier != Skip || !strings.Contains(r.Why, "19.0 GB") {
+	if r.Tier != Skip || !strings.Contains(r.Why, "19.0 GiB") {
 		t.Fatalf("unmeasured VRAM should still disclose the resident size: %q", r.Why)
 	}
 }
@@ -166,8 +166,8 @@ func TestSkipWhenVRAMUnknown(t *testing.T) {
 	if !strings.Contains(out, "[SKIP") {
 		t.Fatalf("printed report must say SKIP:\n%s", out)
 	}
-	if strings.Contains(out, "0.0 GB available") || strings.Contains(out, "memory         0.0") {
-		t.Fatalf("SKIP must not print 0.0 GB as a budget:\n%s", out)
+	if strings.Contains(out, "0.0 GiB available") || strings.Contains(out, "memory         0.0") {
+		t.Fatalf("SKIP must not print 0.0 GiB as a budget:\n%s", out)
 	}
 	if r.ExitCode() != 0 {
 		t.Fatal("SKIP is not a failed measurement")
@@ -179,7 +179,7 @@ func TestSkipWhenWeightsUnknown(t *testing.T) {
 	if r.Tier != Skip {
 		t.Fatalf("tier = %s, want skip", r.Tier)
 	}
-	if strings.Contains(r.Why, "8.0 GB") && strings.Contains(r.Why, "needs") {
+	if strings.Contains(r.Why, "8.0 GiB") && strings.Contains(r.Why, "needs") {
 		t.Fatalf("must not size a model with no weights: %q", r.Why)
 	}
 }
@@ -232,8 +232,8 @@ func TestLowMemoryNamesFlagAndNumber(t *testing.T) {
 	if r.FitsGB != 8.0 {
 		t.Fatalf("fits_gb = %v, want 8.0", r.FitsGB)
 	}
-	if !strings.Contains(r.Remedy, "num_ctx=24576") || !strings.Contains(r.Remedy, "8.0 GB") {
-		t.Fatalf("remedy = %q, want flag and resulting GB", r.Remedy)
+	if !strings.Contains(r.Remedy, "num_ctx=24576") || !strings.Contains(r.Remedy, "8.0 GiB") {
+		t.Fatalf("remedy = %q, want flag and resulting GiB", r.Remedy)
 	}
 	var buf bytes.Buffer
 	Write(&buf, r)
@@ -778,8 +778,8 @@ func TestKVCacheRemedyKeepsTheRequestedWindowWhenItFits(t *testing.T) {
 	if !strings.Contains(r.KVRemedy, "keeps 32768 ctx") {
 		t.Fatalf("kv remedy = %q, want the requested window kept", r.KVRemedy)
 	}
-	if !strings.Contains(r.KVRemedy, "7.0 GB") {
-		t.Fatalf("kv remedy = %q, want the resulting 7.0 GB", r.KVRemedy)
+	if !strings.Contains(r.KVRemedy, "7.0 GiB") {
+		t.Fatalf("kv remedy = %q, want the resulting 7.0 GiB", r.KVRemedy)
 	}
 }
 
@@ -970,7 +970,7 @@ func TestExplicitBudgetOverridesAutomaticWholeSystemCapacity(t *testing.T) {
 		WeightsB: 5 * GiB, HaveGB: 8, HaveSrc: "--vram-gb 8",
 		Ctx: 8192, Arch: llama8B(), Backend: "ollama",
 	})
-	if r.Tier != Compatible || !strings.Contains(r.Why, "8.0 GB available") {
+	if r.Tier != Compatible || !strings.Contains(r.Why, "8.0 GiB available") {
 		t.Fatalf("declared planning budget = %+v, want compatible projection", r)
 	}
 }

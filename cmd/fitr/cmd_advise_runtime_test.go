@@ -16,6 +16,21 @@ import (
 
 const adviseTestModel = "model:latest"
 
+func TestAdviseMemoryUnitIsExplicit(t *testing.T) {
+	input := advise.Input{Model: adviseTestModel, WeightsB: 3_000_000_000,
+		HaveGB: 8, HaveSrc: "--vram-gb", ResidentB: 3_000_000_000}
+	plain, _, code := captureCommandOutput(t, func() int { return writeAdviseReport("plain", input) })
+	if code != exitOK || !strings.Contains(plain, "2.8 GiB") || !strings.Contains(plain, "8.0 GiB") {
+		t.Fatalf("plain advice mislabeled its units: %d\n%s", code, plain)
+	}
+	machine, _, code := captureCommandOutput(t, func() int { return writeAdviseReport("json", input) })
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(machine), &fields); err != nil || code != exitOK ||
+		fields["memory_unit"] != "GiB" || fields["weights_gb"] != 2.8 || fields["have_gb"] != 8.0 {
+		t.Fatalf("machine advice mislabeled or changed its values: %d, %v\n%s", code, err, machine)
+	}
+}
+
 func adviseOllamaServer(t *testing.T, showOK bool, resident *atomic.Bool, generateCalls *atomic.Int32) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

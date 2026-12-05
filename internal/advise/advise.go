@@ -11,7 +11,7 @@
 // weights and KV; the estimate does not and says so. A fitter result remains a
 // descriptive allocator projection until its effective context, placement,
 // version, and resource domains are captured. When a required input is
-// missing the verdict is SKIP, never a fabricated GB number. Decode-speed
+// missing the verdict is SKIP, never a fabricated GiB number. Decode-speed
 // class tracks *active* parameters, so a 30B MoE (~3B active) is not treated
 // as a 30B dense model.
 package advise
@@ -132,6 +132,7 @@ const ReportSchema = "fitr.advise.v1"
 
 type Report struct {
 	Schema         string    `json:"schema"`
+	MemoryUnit     string    `json:"memory_unit,omitempty"`
 	Tier           string    `json:"tier"`
 	Model          string    `json:"model,omitempty"`
 	Quant          string    `json:"quant,omitempty"`
@@ -263,7 +264,7 @@ func kvCacheRemedy(in Input, elem float64, ctx, fitCtx int, haveB float64) strin
 	// Does the window the user actually asked for fit once the cache shrinks?
 	if float64(ctx)*perTok <= room {
 		fits := (float64(in.WeightsB) + float64(ctx)*perTok + fixedB) / GiB
-		return fmt.Sprintf("%s=q8_0 keeps %d ctx -> fits in %s GB; changes the fingerprint, so re-measure",
+		return fmt.Sprintf("%s=q8_0 keeps %d ctx -> fits in %s GiB; changes the fingerprint, so re-measure",
 			flag, ctx, trim1(round1(fits)))
 	}
 	q8Ctx := (ctxTokens(room/perTok) / 256) * 256
@@ -271,7 +272,7 @@ func kvCacheRemedy(in Input, elem float64, ctx, fitCtx int, haveB float64) strin
 		return ""
 	}
 	fits := (float64(in.WeightsB) + float64(q8Ctx)*perTok + fixedB) / GiB
-	return fmt.Sprintf("%s=q8_0 raises the window to %d -> fits in %s GB; changes the fingerprint, so re-measure",
+	return fmt.Sprintf("%s=q8_0 raises the window to %d -> fits in %s GiB; changes the fingerprint, so re-measure",
 		flag, q8Ctx, trim1(round1(fits)))
 }
 
@@ -306,6 +307,7 @@ func kvElemBytes(in Input) (float64, string, bool) {
 func Evaluate(in Input) Report {
 	r := evaluateCore(in)
 	r.Schema = ReportSchema
+	r.MemoryUnit = "GiB"
 	r.FreeGB = in.FreeGB
 	r.Fit = ContextFit(in)
 	r.Configuration = configurationFrom(in)
@@ -318,7 +320,7 @@ func evaluateCore(in Input) Report {
 		r.Tier = Skip
 		r.Why = "GPU memory was not measured"
 		if r.ObservedGB > 0 {
-			r.Why = fmt.Sprintf("GPU memory was not measured; model is resident at %s GB", trim1(r.ObservedGB))
+			r.Why = fmt.Sprintf("GPU memory was not measured; model is resident at %s GiB", trim1(r.ObservedGB))
 		}
 		r.Hint = "pass --vram-gb N, or run where nvidia-smi / unified memory / drm sysfs is readable"
 		return r
@@ -403,7 +405,7 @@ func evaluateResident(in Input, haveB float64, r *Report) bool {
 		// The process is running. Calling that Incompatible would
 		// trust a budget reading over a live allocation.
 		r.Tier = Skip
-		r.Why = fmt.Sprintf("resident %s GB exceeds the %s GB budget reading; the process is running, so the budget is the suspect number",
+		r.Why = fmt.Sprintf("resident %s GiB exceeds the %s GiB budget reading; the process is running, so the budget is the suspect number",
 			trim1(r.ObservedGB), trim1(r.HaveGB))
 		r.Hint = "pass --vram-gb N if the card is larger than what fitr read"
 		r.Source = in.ResidentSrc
@@ -424,7 +426,7 @@ func evaluateResident(in Input, haveB float64, r *Report) bool {
 		r.Tier = Compatible
 		r.NeedGB = r.ObservedGB
 		r.Ctx = requested
-		r.Why = fmt.Sprintf("resident %s GB of %s GB available at the requested %d context (measured)",
+		r.Why = fmt.Sprintf("resident %s GiB of %s GiB available at the requested %d context (measured)",
 			trim1(r.ObservedGB), trim1(r.HaveGB), requested)
 		r.Source = residentSource(in)
 		r.Gaps = append(r.Gaps,
@@ -439,7 +441,7 @@ func evaluateResident(in Input, haveB float64, r *Report) bool {
 	if in.Ctx <= 0 || !in.Arch.KVReady() {
 		r.Tier = Compatible
 		r.NeedGB = r.ObservedGB
-		r.Why = fmt.Sprintf("resident %s GB of %s GB available (measured)", trim1(r.ObservedGB), trim1(r.HaveGB))
+		r.Why = fmt.Sprintf("resident %s GiB of %s GiB available (measured)", trim1(r.ObservedGB), trim1(r.HaveGB))
 		r.Source = residentSource(in)
 		r.Gaps = append(r.Gaps, "resident is total runtime allocation; its non-weight, non-KV remainder is derived")
 		if !in.Arch.KVReady() {
@@ -447,7 +449,7 @@ func evaluateResident(in Input, haveB float64, r *Report) bool {
 		}
 		return true
 	}
-	r.Gaps = append(r.Gaps, "current resident "+trim1(r.ObservedGB)+" GB (measured)")
+	r.Gaps = append(r.Gaps, "current resident "+trim1(r.ObservedGB)+" GiB (measured)")
 	return false
 }
 
@@ -460,11 +462,11 @@ func evaluateSharedMemoryResident(in Input, r *Report) bool {
 	r.Tier = Compatible
 	r.NeedGB = r.ObservedGB
 	r.Ctx = in.ResidentCtx
-	capacity := fmt.Sprintf("the %s GB declared planning budget", trim1(r.HaveGB))
+	capacity := fmt.Sprintf("the %s GiB declared planning budget", trim1(r.HaveGB))
 	if automaticSharedMemoryCapacity(in) {
-		capacity = fmt.Sprintf("the %s GB addressable shared pool", trim1(r.HaveGB))
+		capacity = fmt.Sprintf("the %s GiB addressable shared pool", trim1(r.HaveGB))
 	}
-	r.Why = fmt.Sprintf("resident %s GB within %s at the requested %d context (measured)",
+	r.Why = fmt.Sprintf("resident %s GiB within %s at the requested %d context (measured)",
 		trim1(r.ObservedGB), capacity, in.ResidentCtx)
 	r.Source = residentSource(in)
 	r.Gaps = append(r.Gaps,
@@ -529,7 +531,7 @@ func evaluateAutomaticSharedMemoryHybrid(in Input, haveB float64, r Report) Repo
 	if in.WeightsB > 0 && float64(in.WeightsB) > haveB {
 		r.Tier = Skip
 		r.NeedGB = r.WeightsGB
-		r.Why = fmt.Sprintf("artifact bytes are %s GB, above the %s GB addressable shared pool, but mmap, paging, and partial placement were not measured",
+		r.Why = fmt.Sprintf("artifact bytes are %s GiB, above the %s GiB addressable shared pool, but mmap, paging, and partial placement were not measured",
 			trim1(r.WeightsGB), trim1(r.HaveGB))
 		r.Hint = "try a smaller quant, or verify a runtime-supported mmap or partial-placement configuration outside this projection"
 		return r
@@ -546,19 +548,19 @@ func constrainAutomaticSharedMemoryClaim(r Report) Report {
 	switch r.Tier {
 	case Compatible:
 		r.Tier = Skip
-		r.Why = fmt.Sprintf("%d ctx has a %s GB weights-plus-KV projection within the %s GB addressable pool, but safe available shared memory was not measured",
+		r.Why = fmt.Sprintf("%d ctx has a %s GiB weights-plus-KV projection within the %s GiB addressable pool, but safe available shared memory was not measured",
 			r.Ctx, trim1(r.NeedGB), trim1(r.HaveGB))
 		r.Hint = "use --load at the requested context to observe runtime allocation, or pass --vram-gb N as a declared planning budget"
 	case LowMemory:
 		r.Tier = Skip
-		r.Why = fmt.Sprintf("%d ctx projects %s GB of artifact bytes plus KV, above the %s GB addressable pool, but mmap, paging, partial placement, and safe availability were not measured",
+		r.Why = fmt.Sprintf("%d ctx projects %s GiB of artifact bytes plus KV, above the %s GiB addressable pool, but mmap, paging, partial placement, and safe availability were not measured",
 			r.Ctx, trim1(r.NeedGB), trim1(r.HaveGB))
 		r.Hint = "try a smaller quant or shorter context, or verify a resolved runtime configuration with an exact-context load receipt"
 		r.Remedy = ""
 		clearShorterContextClaim(&r)
 	case Incompatible:
 		r.Tier = Skip
-		r.Why = fmt.Sprintf("the full-residency artifact projection is %s GB, above the %s GB addressable pool, but mmap, paging, partial placement, and safe availability were not measured",
+		r.Why = fmt.Sprintf("the full-residency artifact projection is %s GiB, above the %s GiB addressable pool, but mmap, paging, partial placement, and safe availability were not measured",
 			trim1(r.NeedGB), trim1(r.HaveGB))
 		r.Hint = "try a smaller quant or verify a resolved runtime configuration with an exact-context load receipt"
 		r.Remedy = ""
@@ -580,7 +582,7 @@ func evaluateFit(in Input, r Report) Report {
 		r.Source = in.FitSrc
 	}
 	r.Tier = Skip
-	r.Why = fmt.Sprintf("llama-fit-params projected %s GB of device memory, but its effective context and placement were not captured",
+	r.Why = fmt.Sprintf("llama-fit-params projected %s GiB of device memory, but its effective context and placement were not captured",
 		trim1(r.NeedGB))
 	r.Hint = "inspect allocation with --load for an installed Ollama model or --runtime-memory for a loaded llama-server router model; omit --fit for the weights-plus-KV projection"
 	r.Gaps = append(r.Gaps,
@@ -623,7 +625,7 @@ func prepareWeightsAndKV(in Input, haveB float64, r Report) (weightsAndKVEstimat
 
 	if float64(in.WeightsB) > haveB {
 		r.Tier = Incompatible
-		r.Why = fmt.Sprintf("weights alone are %s GB; %s GB available", trim1(r.WeightsGB), trim1(r.HaveGB))
+		r.Why = fmt.Sprintf("weights alone are %s GiB; %s GiB available", trim1(r.WeightsGB), trim1(r.HaveGB))
 		r.Remedy = "try a smaller quant, or runtime-supported partial/CPU placement; performance is a separate measurement and placement must match for comparison"
 		r.Gaps = append(r.Gaps, "other runtime allocation not included")
 		return weightsAndKVEstimate{report: r}, false
@@ -639,7 +641,7 @@ func prepareWeightsAndKV(in Input, haveB float64, r Report) (weightsAndKVEstimat
 	if !in.Arch.KVReady() {
 		note, hint := in.Arch.UnsizableReason()
 		r.Tier = Skip
-		r.Why = fmt.Sprintf("weights fit (%s GB of %s GB) but the KV cache was not sized",
+		r.Why = fmt.Sprintf("weights fit (%s GiB of %s GiB) but the KV cache was not sized",
 			trim1(r.WeightsGB), trim1(r.HaveGB))
 		r.Hint = hint
 		r.Gaps = append(r.Gaps, note)
@@ -690,7 +692,7 @@ func evaluateKVContext(in Input, haveB float64, prepared weightsAndKVEstimate) R
 	flag := ContextFlag(in.Backend)
 	if needB <= haveB {
 		r.Tier = Compatible
-		r.Why = fmt.Sprintf("%d ctx needs %s GB; %s GB available", ctx, trim1(r.NeedGB), trim1(r.HaveGB))
+		r.Why = fmt.Sprintf("%d ctx needs %s GiB; %s GiB available", ctx, trim1(r.NeedGB), trim1(r.HaveGB))
 		return r
 	}
 
@@ -704,7 +706,7 @@ func evaluateKVContext(in Input, haveB float64, prepared weightsAndKVEstimate) R
 	fitCtx = (fitCtx / 256) * 256
 	if fitCtx < 512 {
 		r.Tier = Incompatible
-		r.Why = fmt.Sprintf("%d ctx needs %s GB; %s GB available", ctx, trim1(r.NeedGB), trim1(r.HaveGB))
+		r.Why = fmt.Sprintf("%d ctx needs %s GiB; %s GiB available", ctx, trim1(r.NeedGB), trim1(r.HaveGB))
 		r.Remedy = "try a smaller quant; even a 512-token window does not fit next to the weights"
 		r.KVRemedy = kvCacheRemedy(in, elem, ctx, fitCtx, haveB)
 		return r
@@ -714,7 +716,7 @@ func evaluateKVContext(in Input, haveB float64, prepared weightsAndKVEstimate) R
 	r.Flag = flag
 	r.FlagValue = fitCtx
 	r.FitsGB = round1(fitB / GiB)
-	r.Why = fmt.Sprintf("%d ctx needs %s GB; %s GB available", ctx, trim1(r.NeedGB), trim1(r.HaveGB))
+	r.Why = fmt.Sprintf("%d ctx needs %s GiB; %s GiB available", ctx, trim1(r.NeedGB), trim1(r.HaveGB))
 	r.Remedy = remedyLine(flag, fitCtx, r.FitsGB)
 	r.KVRemedy = kvCacheRemedy(in, elem, ctx, fitCtx, haveB)
 	return r
@@ -723,9 +725,9 @@ func evaluateKVContext(in Input, haveB float64, prepared weightsAndKVEstimate) R
 func remedyLine(flag string, ctx int, fits float64) string {
 	n := trim1(fits)
 	if flag == "" {
-		return fmt.Sprintf("try a shorter context (%d) -> fits in %s GB", ctx, n)
+		return fmt.Sprintf("try a shorter context (%d) -> fits in %s GiB", ctx, n)
 	}
-	return fmt.Sprintf("try %s=%d -> fits in %s GB", flag, ctx, n)
+	return fmt.Sprintf("try %s=%d -> fits in %s GiB", flag, ctx, n)
 }
 
 // ctxTokens turns a token budget into a count. The quotient comes from
@@ -744,7 +746,7 @@ func ctxTokens(tokens float64) int {
 
 // round1 rounds to one decimal for display. Converting a float64 outside
 // int64's range is undefined in Go and in practice yields the most negative
-// int64, so an oversized GB figure printed as a large negative number. Values
+// int64, so an oversized GiB figure printed as a large negative number. Values
 // that cannot survive the conversion are returned unrounded: a wrong-looking
 // big number is a visible fault, a negative one reads as a real measurement.
 func round1(v float64) float64 {
@@ -764,7 +766,7 @@ func trim1(v float64) string {
 // so every value in the block starts in the same column.
 const adviseLabelWidth = 17
 
-// Write prints the human report. SKIP never prints a 0.0 GB budget as if it
+// Write prints the human report. SKIP never prints a 0.0 GiB budget as if it
 // were a measurement.
 func Write(w io.Writer, r Report) {
 	width := render.Width()
@@ -815,14 +817,14 @@ func Write(w io.Writer, r Report) {
 	}
 	if r.HaveSource != "" && r.Tier != Skip {
 		render.Field(w, "  memory", adviseLabelWidth,
-			fmt.Sprintf("%s GB (%s)", trim1(r.HaveGB), render.SingleLine(r.HaveSource)), width)
+			fmt.Sprintf("%s GiB (%s)", trim1(r.HaveGB), render.SingleLine(r.HaveSource)), width)
 		// The verdict above is computed against the whole card, which is the
 		// right question only on a machine doing nothing else. Say what is
 		// actually free when that is a materially different number, because
 		// "compatible" is cold comfort if the model cannot load right now.
 		if r.FreeGB > 0 && r.WeightsGB > 0 && r.FreeGB < r.WeightsGB {
 			render.Field(w, "  ! free now", adviseLabelWidth, fmt.Sprintf(
-				"%s GB, less than this model's %s GB of weights. The verdict above "+
+				"%s GiB, less than this model's %s GiB of weights. The verdict above "+
 					"assumes the card is yours; right now it is not",
 				trim1(r.FreeGB), trim1(r.WeightsGB)), width)
 		}
@@ -981,7 +983,7 @@ func WriteApply(w io.Writer, p ApplyPlan) {
 // an untrusted file: a corrupt or hostile one declaring a block count near
 // 2^62 overflowed the KV arithmetic to a NEGATIVE bytes-per-token, and advise
 // then reported "compatible" for a model that does not fit, with a negative
-// GB figure printed next to it. Wrong in the direction that matters.
+// GiB figure printed next to it. Wrong in the direction that matters.
 const maxArchDim = 1 << 20
 
 func asString(v any) string {

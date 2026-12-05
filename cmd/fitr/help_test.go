@@ -45,7 +45,8 @@ func TestBadRunFlagDoesNotDumpHelp(t *testing.T) {
 func TestDecisionCommandHelpNamesPositionalInputs(t *testing.T) {
 	t.Setenv("FITR_WIDTH", "80")
 	for _, tc := range []struct{ command, usage string }{
-		{"advise", "fitr advise [model|file.gguf]"},
+		{"advise", "fitr advise <model|file.gguf>"},
+		{"doctor", "fitr doctor <model> [-n N]"},
 		{"view", "fitr view [model|result.json]"},
 		{"export", "fitr export <model>"},
 	} {
