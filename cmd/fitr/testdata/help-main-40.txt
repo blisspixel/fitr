@@ -18,7 +18,8 @@ usage:
       evidence holds
 
 measure:
-  fitr advise [model] [--vram-gb N]
+  fitr advise
+  fitr advise <model> [--vram-gb N]
     [--ctx N] [--load] [--fit]
   fitr advise <router-model-id>
     --runtime-memory [--ctx N]

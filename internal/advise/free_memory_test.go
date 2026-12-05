@@ -8,8 +8,8 @@ import (
 
 // A fit verdict is computed against the whole card, which is the right
 // question only on a machine doing nothing else. Nobody uses a machine only
-// for inference, so a box reporting 24 GB total with 0.7 GB free will not load
-// a 17 GB model whatever the arithmetic says. The verdict stays, because the
+// for inference, so a box reporting 24 GiB total with 0.7 GiB free will not load
+// a 17 GiB model whatever the arithmetic says. The verdict stays, because the
 // card is still capable; the caveat says the card is currently busy.
 func TestAdviseSaysWhenTheCardIsNotActuallyFree(t *testing.T) {
 	in := Input{
@@ -21,7 +21,7 @@ func TestAdviseSaysWhenTheCardIsNotActuallyFree(t *testing.T) {
 	Write(&buf, Evaluate(in))
 	out := buf.String()
 	if !strings.Contains(out, "free now") {
-		t.Fatalf("no caveat when only 0.7 GB of 24 GB is free:\n%s", out)
+		t.Fatalf("no caveat when only 0.7 GiB of 24 GiB is free:\n%s", out)
 	}
 	if !strings.Contains(out, "0.7") || !strings.Contains(out, "17.0") {
 		t.Fatalf("caveat does not compare free memory to the weights:\n%s", out)
@@ -50,7 +50,7 @@ func TestFreeMemoryCaveatStaysQuietWhenThereIsRoom(t *testing.T) {
 			var buf bytes.Buffer
 			Write(&buf, Evaluate(in))
 			if strings.Contains(buf.String(), "free now") {
-				t.Fatalf("caveat fired with %v GB free against 4 GB of weights", tc.free)
+				t.Fatalf("caveat fired with %v GiB free against 4 GiB of weights", tc.free)
 			}
 		})
 	}

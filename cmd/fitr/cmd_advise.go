@@ -69,7 +69,7 @@ type adviseCommand struct {
 
 func parseAdviseCommand(args []string) (adviseCommand, int, bool) {
 	fs := commandFlags("advise")
-	vram := fs.Float64("vram-gb", -1, "GPU or unified-memory planning budget in GB")
+	vram := fs.Float64("vram-gb", -1, "GPU or unified-memory planning budget in GiB")
 	ctxSize := fs.Int("ctx", 0, "requested context length (default: model's max)")
 	backend := fs.String("backend", "auto", "auto|ollama|llama-server|openai")
 	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
@@ -103,7 +103,7 @@ func parseAdviseCommand(args []string) (adviseCommand, int, bool) {
 	}
 	if fs.NArg() < 1 {
 		if *loadFlag || *fitFlag || *pullFlag || *runtimeMemory || *ctxSize != 0 || *vram >= 0 {
-			errPrint("missing model", "fit/load/ctx flags need a model", "fitr advise <model>  or  fitr advise ./model.gguf")
+			errPrint("missing model", "memory, context, fit, pull and load options need a model", "fitr advise <model>  or  fitr advise ./model.gguf")
 			return adviseCommand{}, exitUsage, false
 		}
 		return adviseCommand{backend: *backend, mode: *mode}, exitOK, true

@@ -107,6 +107,26 @@ do not close native Phoenix/ROCm model-loading or performance acceptance.
 
 ## Immediate build order
 
+### Delivery waves
+
+Land one bounded change at a time, then check the exact merged revision before
+starting the next wave. Record fixture coverage separately from native
+measurements. A release follows a useful shipped checkpoint with its own
+tagged and native checks.
+
+| Wave | Work | Exit evidence |
+| --- | --- | --- |
+| CLI clarity | [#167](https://github.com/blisspixel/fitr/issues/167), [#168](https://github.com/blisspixel/fitr/issues/168) | One explicit GiB unit in advise, preserved JSON values and flag names, and help that distinguishes inventory from named advice. |
+| Shared staging | [#172](https://github.com/blisspixel/fitr/issues/172), then the staging portions of [#149](https://github.com/blisspixel/fitr/issues/149) | Reproduce counter windows on the pinned engine, distinguish resets and unmatched series, then qualify one direct GPU endpoint with client timing and a verifier. See [team endpoint qualification](#team-endpoint-qualification). |
+| Runtime and memory provenance | [#143](https://github.com/blisspixel/fitr/issues/143), [#144](https://github.com/blisspixel/fitr/issues/144), [#145](https://github.com/blisspixel/fitr/issues/145), [#146](https://github.com/blisspixel/fitr/issues/146), [#148](https://github.com/blisspixel/fitr/issues/148), [#114](https://github.com/blisspixel/fitr/issues/114) | Establish runtime/build, device pool and loaded-worker identity first. Validate allocation, residency and paging independently on the hardware and runtime used for each claim. |
+| Confirmed workload and long context | [#53](https://github.com/blisspixel/fitr/issues/53), [#52](https://github.com/blisspixel/fitr/issues/52), [#147](https://github.com/blisspixel/fitr/issues/147), [#150](https://github.com/blisspixel/fitr/issues/150), [#38](https://github.com/blisspixel/fitr/issues/38) | Confirm one real qualifying winner and keep effective-token and outcome evidence together. Add depth, tool behavior and external reference cases behind independent verifiers. |
+| Guided workflow and host acceptance | [#2](https://github.com/blisspixel/fitr/issues/2), [#3](https://github.com/blisspixel/fitr/issues/3), [#27](https://github.com/blisspixel/fitr/issues/27), [#88](https://github.com/blisspixel/fitr/issues/88) | Live first-run and named-host receipts precede broader claims. Ownership evidence precedes any cleanup action that changes disk state. |
+
+Release trust runs alongside these waves. [#155](https://github.com/blisspixel/fitr/issues/155)
+needs verified signing and rotation policy. [#151](https://github.com/blisspixel/fitr/issues/151)
+needs vendor classification of the historic sample. Checksums and current
+Defender scans remain separate release observations.
+
 0.10.0 establishes the decision substrate and three demanding vertical probes:
 context treatment, configuration choice with fresh confirmation, and bounded
 validated work. The work below deepens that center rather than adding parallel
@@ -1552,6 +1572,15 @@ request-bound observations.
    staging endpoint before implementing the SGLang counterpart. Use the
    [vLLM metrics](https://docs.vllm.ai/en/latest/serving/metrics/) contract and
    compare the same traffic with [vLLM bench serve](https://docs.vllm.ai/en/latest/cli/bench/serve/).
+   [#172](https://github.com/blisspixel/fitr/issues/172) starts with the
+   isolated v0.34.0 CPU fixture recorded for fitr 0.11.23. Match exact metric
+   identities across scrape windows. Keep decreases, missing series and
+   changed label sets visible. A nondecreasing counter alone cannot exclude
+   a reset between scrapes. Use the
+   [Prometheus counter contract](https://prometheus.io/docs/concepts/metric_types/#counter).
+   For per-request timing, verify support for vLLM's
+   [opt-in response metrics](https://docs.vllm.ai/en/latest/features/per_request_metrics/)
+   on the selected build and measure the overhead separately.
 3. **Compare two deployable configurations.** Interleave a baseline and
    challenger at identical offered rates and workload mixes. Report offered
    and achieved request rates, client and observed server queueing, TTFT,
