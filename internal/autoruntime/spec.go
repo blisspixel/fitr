@@ -20,6 +20,7 @@ const (
 	MaxRuntimeFiles       = 4096
 	MaxRuntimeBytes int64 = 8 << 30
 	MaxFileBytes    int64 = 2 << 30
+	maxOwnedContext       = 1 << 20
 )
 
 var digestPattern = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
@@ -51,7 +52,7 @@ func (s Spec) Validate() error {
 	if err := validatePath(s.ModelStore); err != nil {
 		return fmt.Errorf("model store: %w", err)
 	}
-	if s.NumCtx < 512 || s.NumCtx > 1<<20 || s.ReserveBytes < 0 || s.ReserveBytes > 1<<40 {
+	if s.NumCtx < 512 || s.NumCtx > maxOwnedContext || s.ReserveBytes < 0 || s.ReserveBytes > 1<<40 {
 		return errors.New("runtime context must be 512..1048576 tokens and reserve 0..1 TiB")
 	}
 	if s.KVCacheType != "f16" && s.KVCacheType != "q8_0" && s.KVCacheType != "q4_0" {

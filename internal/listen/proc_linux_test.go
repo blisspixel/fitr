@@ -8,8 +8,60 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 )
+
+func TestListenerEnvironmentRejectsPIDReuseAndSocketReplacement(t *testing.T) {
+	const port = "0100007F:2CB6"
+	root := t.TempDir()
+	writeProcNet(t, root, port, "194818")
+	writeProcNet6(t, root, "00000000000000000000000000000000:0000", "1")
+	pidDir := filepath.Join(root, "10")
+	if err := os.MkdirAll(filepath.Join(pidDir, "fd"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("socket:[194818]", filepath.Join(pidDir, "fd", "3")); err != nil {
+		t.Fatal(err)
+	}
+	statPath := filepath.Join(pidDir, "stat")
+	writeStart := func(number string) {
+		t.Helper()
+		if err := os.WriteFile(statPath, []byte("10 (runner ) test) S "+strings.Repeat("0 ", 18)+number+" 0\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeStart("500")
+	ep := Endpoint{Host: "127.0.0.1", Port: 0x2CB6, Local: true}
+	read := func(string, int) (map[string]string, error) { return map[string]string{"KNOWN": "yes"}, nil }
+	if env, err := listenerEnviron(root, ep, read); err != nil || env["KNOWN"] != "yes" {
+		t.Fatalf("stable listener not observed: %v, %v", env, err)
+	}
+	if env, err := listenerEnviron(root, ep, func(root string, pid int) (map[string]string, error) {
+		writeStart("600")
+		return read(root, pid)
+	}); env != nil || !errors.Is(err, ErrUnobserved) {
+		t.Fatalf("recycled PID returned %v, %v", env, err)
+	}
+	if env, err := listenerEnviron(root, ep, func(root string, pid int) (map[string]string, error) {
+		writeProcNet(t, root, port, "194819")
+		return read(root, pid)
+	}); env != nil || !errors.Is(err, ErrUnobserved) {
+		t.Fatalf("replaced socket returned %v, %v", env, err)
+	}
+}
+
+func FuzzProcessStartTicks(f *testing.F) {
+	f.Add("10 (runner ) test) S " + strings.Repeat("0 ", 18) + "500 0\n")
+	f.Add("10 (zombie) Z " + strings.Repeat("0 ", 18) + "500 0\n")
+	f.Add("11 (other) S " + strings.Repeat("0 ", 18) + "500 0\n")
+	f.Fuzz(func(t *testing.T, data string) {
+		_, err := parseProcessStartTicks(data, 10)
+		if err == nil && !strings.HasPrefix(data, "10 (") {
+			t.Fatal("accepted a different PID")
+		}
+	})
+}
 
 func TestLookupBindsTheSocketOwnerAndNotAnotherProcess(t *testing.T) {
 	root := t.TempDir()
@@ -104,6 +156,9 @@ func TestListeningPIDMatchesThisProcess(t *testing.T) {
 	pid, err := ListeningPID(Endpoint{Host: "127.0.0.1", Port: port, Local: true})
 	if err != nil || pid != os.Getpid() {
 		t.Fatalf("live pid = %d, want %d, err %v", pid, os.Getpid(), err)
+	}
+	if env, err := ListenerEnviron(Endpoint{Host: "127.0.0.1", Port: port, Local: true}); err != nil || env == nil {
+		t.Fatalf("live listener environment = %v", err)
 	}
 	wild, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {

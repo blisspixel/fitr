@@ -136,6 +136,14 @@ The owned configuration digest binds the prompt renderer when Ollama reports
 An unrecognized value stops the owned run. Earlier responses without the
 field keep their original digest.
 
+[Ollama 0.40.21](https://github.com/ollama/ollama/blob/v0.40.21/api/types.go)
+can also return `licenses`, with one string per license layer. The owned
+runtime validates that shape and excludes it from the behavior digest,
+along with the earlier joined `license` string.
+The same version can report `serving_context_length`, a configured limit
+known before loading. The digest binds that declaration when present. A
+zero is unknown, and an effective context still requires a load-time probe.
+
 The compute backend becomes observed after the owned load probe confirms
 the requested context and approved memory domain. The initial inventory can
 leave it unknown while the runtime is still empty.
