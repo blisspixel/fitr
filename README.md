@@ -105,7 +105,7 @@ supported. The skill helps an agent turn a workload, memory reserve and target
 context into a shortlist and one local test. See the [Claude Code plugin](docs/agent-interop.md#use-the-skill-in-claude-code)
 or the [portable skill and hosted handoff](docs/agent-interop.md#use-fitr-from-a-shell).
 
-<img src="docs/assets/inventory.svg?v=0.11.24" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.25" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Start with something you heard about
 

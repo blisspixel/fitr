@@ -92,7 +92,7 @@ func ModelConfigurationSHA256(data []byte) (string, error) {
 	if err := validateShowFields(fields); err != nil {
 		return "", err
 	}
-	for _, ignored := range []string{"license", "modified_at", "name", "size", "digest"} {
+	for _, ignored := range []string{"license", "licenses", "modified_at", "name", "size", "digest"} {
 		delete(fields, ignored)
 	}
 	return sealJSON("fitr.autoruntime.model-configuration.v1", fields), nil
@@ -116,9 +116,9 @@ func validateShowFields(fields map[string]any) error {
 
 func validateShowArray(key string, values []any) error {
 	for _, value := range values {
-		if key == "capabilities" {
+		if key == "capabilities" || key == "licenses" {
 			if _, ok := value.(string); !ok {
-				return errors.New("model capabilities must contain strings")
+				return fmt.Errorf("model Show %s entries must be strings", key)
 			}
 			continue
 		}
@@ -197,7 +197,9 @@ func validateShowField(key string, value any) error {
 		if key == "projector_info" && len(object) > 0 {
 			return errors.New("owned text runtime does not support projector dependencies")
 		}
-	case "messages", "tensors", "capabilities":
+	case "messages", "tensors", "capabilities", "licenses":
+		// Ollama v0.40.21 api.ShowResponse carries one string per license
+		// layer. Like the earlier joined license, it is metadata only.
 		values, ok := value.([]any)
 		if !ok || len(values) > 4096 {
 			return fmt.Errorf("model Show %s must be a bounded array", key)
@@ -213,6 +215,17 @@ func validateShowField(key string, value any) error {
 		n, err := number.Int64()
 		if err != nil || n < 0 {
 			return errors.New("model Show size must be nonnegative")
+		}
+	case "serving_context_length":
+		// v0.40.21's localServingContextLength reports a configured limit,
+		// with zero meaning unknown. Effective context still needs the probe.
+		number, ok := value.(json.Number)
+		if !ok {
+			return errors.New("model Show serving_context_length must be an integer")
+		}
+		n, err := number.Int64()
+		if err != nil || (n != 0 && (n < 4 || n > maxOwnedContext)) {
+			return errors.New("model Show serving_context_length is outside the owned context range")
 		}
 	default:
 		return fmt.Errorf("unsupported model Show field %q requires explicit review", key)
