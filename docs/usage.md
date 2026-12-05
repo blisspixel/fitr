@@ -1145,6 +1145,40 @@ A recorded run of the pinned Pi process, and a recorded native local-model
 trial of this session, are still open. The adapter does not establish Pi
 compatibility, general checkpoint recovery, or arbitrary workflow quality.
 
+### Staging endpoint probes
+
+Preview a small, synthetic check of one explicit OpenAI-compatible chat
+endpoint. Pass the base URL before `/v1`. HTTPS is supported for shared
+endpoints. Use a numeric loopback address for local HTTP.
+
+```bash
+fitr experiment endpoint my-model --endpoint https://staging.example.net -n 3 --timeout 10
+fitr experiment endpoint my-model --endpoint https://staging.example.net -n 3 --timeout 10 --plan <preview-sha256> --display json
+```
+
+The preview makes no HTTP requests. The plan digest binds the endpoint,
+model, request count, deadline and synthetic protocol. For an authenticated
+route, set its dedicated `FITR_OPENAI_API_KEY` in the local environment.
+The approved command issues one chat request per case with redirects
+disabled. Its limits are 20 sequential requests, 30 seconds per request,
+120 seconds of declared deadlines in total, and 32 requested output tokens
+per request. Repeating an approved command sends a fresh sequence.
+
+Every case asks for a different marker and checks the returned text after
+trimming surrounding whitespace. Duration is measured by the client from
+dispatch to completed response. Exit 0 means every marker matched, exit 3
+means a completed case differed, and exit 4 means at least one request was
+unresolved because of an error, refusal, timeout or incomplete response.
+The JSON preview is local and names the target. The approved JSON report
+omits the target address, model identifier, prompts, responses, credentials
+and provider error bodies. Its plan digest lets the operator associate it
+with the preview they approved.
+
+This check covers exact-marker responses and client request timing. Load
+capacity, task suitability and backing-engine identity require separate
+evidence. The probe uses the same chat protocol as compatible servers such as
+[vLLM](https://docs.vllm.ai/en/latest/serving/online_serving/).
+
 ### Serving experiments
 
 `fitr experiment serving <model>` measures concurrency behavior under a declared

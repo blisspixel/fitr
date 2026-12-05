@@ -1,0 +1,119 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/blisspixel/fitr/internal/experiment"
+	"github.com/blisspixel/fitr/internal/openaicompat"
+	"github.com/blisspixel/fitr/internal/render"
+)
+
+func cmdExperimentEndpoint(ctx context.Context, args []string) int {
+	fs := commandFlags("experiment endpoint")
+	endpoint := fs.String("endpoint", "", "explicit HTTPS base URL or loopback HTTP base URL")
+	approval := fs.String("plan", "", "approve the exact preview SHA-256 and send the synthetic requests")
+	requests := fs.Int("n", 3, "number of sequential synthetic requests")
+	timeout := fs.Int("timeout", 10, "request deadline in seconds")
+	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
+	if code, ok := parseCommandFlags(fs, args); !ok {
+		return code
+	}
+	if fs.NArg() != 1 || *endpoint == "" || !render.ValidMode(*mode) {
+		errPrint("endpoint experiment needs one model and an explicit --endpoint", "", "fitr experiment endpoint --help")
+		return exitUsage
+	}
+	model := fs.Arg(0)
+	if strings.TrimSpace(model) == "" || len(model) > 256 || terminalText(model) != model {
+		errPrint("invalid endpoint model identifier", "", "use the exact served model identifier")
+		return exitUsage
+	}
+	client, err := openaicompat.NewEndpointProbe(*endpoint)
+	if err != nil {
+		errPrint("invalid endpoint configuration", "", "use HTTPS or loopback HTTP without credentials in the URL")
+		return exitUsage
+	}
+	plan, err := experiment.NewEndpointPlan(client.URL(), model, *requests, *timeout)
+	if err != nil {
+		errPrint("invalid endpoint plan", err.Error(), "fitr experiment endpoint --help")
+		return exitUsage
+	}
+	if *approval == "" {
+		return writeEndpointPreview(plan, client.URL(), model, render.Resolve(*mode))
+	}
+	if *approval != plan.Digest {
+		errPrint("endpoint plan did not match", "", "preview the same endpoint, model, request count and deadline")
+		return exitUsage
+	}
+	return runEndpointProbe(ctx, client, model, plan, render.Resolve(*mode))
+}
+
+func runEndpointProbe(ctx context.Context, client *openaicompat.Client, model string, plan experiment.EndpointPlan, mode string) int {
+	report, err := experiment.ProbeEndpoint(ctx, client, model, plan)
+	if err != nil {
+		if ctx.Err() != nil {
+			errPrint("endpoint experiment interrupted", "partial observations were discarded", "")
+			return exitInterrupt
+		}
+		errPrint("could not measure endpoint", err.Error(), "")
+		return exitError
+	}
+	if code := writeEndpointReport(report, mode); code != exitOK {
+		return code
+	}
+	switch report.Disposition {
+	case "failed":
+		return exitGates
+	case "unresolved":
+		return exitUnresolved
+	}
+	return exitOK
+}
+
+func writeEndpointPreview(plan experiment.EndpointPlan, endpoint, model, mode string) int {
+	switch mode {
+	case "none":
+	case "json":
+		return writeEndpointJSON(struct {
+			experiment.EndpointPlan
+			Endpoint string `json:"endpoint"`
+			Model    string `json:"model"`
+		}{plan, endpoint, model})
+	default:
+		fmt.Fprintf(os.Stdout, "Endpoint preview (no network requests)\n  endpoint  %s\n  model     %s\n",
+			terminalText(endpoint), terminalText(model))
+		fmt.Fprintf(os.Stdout, "  traffic   %d sequential synthetic requests, %ds each, at most %d requested output tokens each\n", plan.Requests, plan.TimeoutSeconds, plan.OutputCap)
+		fmt.Fprintf(os.Stdout, "  approve   repeat these arguments with --plan %s\n", plan.Digest)
+	}
+	return exitOK
+}
+
+func writeEndpointReport(report experiment.EndpointReport, mode string) int {
+	switch mode {
+	case "none":
+	case "json":
+		return writeEndpointJSON(report)
+	default:
+		fmt.Fprintf(os.Stdout, "Endpoint exact-marker probe   %s\n", report.Disposition)
+		fmt.Fprintln(os.Stdout, "  Dispatch-to-response duration measured at the client")
+		for _, obs := range report.Observations {
+			fmt.Fprintf(os.Stdout, "  request %2d  %6d ms  %s", obs.Request, obs.DurationMS, obs.Outcome)
+			if obs.HTTPStatus != 0 {
+				fmt.Fprintf(os.Stdout, " (HTTP %d)", obs.HTTPStatus)
+			}
+			fmt.Fprintln(os.Stdout)
+		}
+	}
+	return exitOK
+}
+
+func writeEndpointJSON(value any) int {
+	if err := json.NewEncoder(os.Stdout).Encode(value); err != nil {
+		errPrint("could not write endpoint JSON", "", "")
+		return exitError
+	}
+	return exitOK
+}

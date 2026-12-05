@@ -106,6 +106,28 @@ func newAtWithHTTP(baseURL string, credentialMode CredentialMode, httpClient *ht
 	}, nil
 }
 
+// NewEndpointProbe binds one explicit staging route and uses only its scoped
+// key. A protocol probe does not consume the model pin for local measurements.
+func NewEndpointProbe(baseURL string) (*Client, error) {
+	u, canonical, err := parseBaseURL(baseURL)
+	if err != nil {
+		return nil, err
+	}
+	if !bearerTransportSafe(u) || u.Scheme == "http" && u.Hostname() == "localhost" {
+		return nil, errors.New("endpoint probes require HTTPS or numeric loopback HTTP")
+	}
+	rawKey := os.Getenv("FITR_OPENAI_API_KEY")
+	if strings.ContainsAny(rawKey, "\r\n") {
+		return nil, errors.New("openai-compat API key contains a line break")
+	}
+	key := strings.TrimSpace(rawKey)
+	origin := urlOrigin(u)
+	client := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	return &Client{baseURL: canonical, origin: origin, http: cloneHTTPClient(client, origin, key != ""), apiKey: key}, nil
+}
+
 func (c *Client) Name() string { return "openai" }
 func (c *Client) URL() string  { return c.baseURL }
 
@@ -508,12 +530,13 @@ func (c *Client) Chat(ctx context.Context, model string, msgs []ollama.Message, 
 		return ollama.Message{}, ollama.Metrics{}, errors.New("openai-compat: response contains negative token usage")
 	}
 	m := ollama.Metrics{
-		WallSeconds:   round(time.Since(start).Seconds(), 2),
-		EvalCount:     r.Usage.CompletionTokens,
-		PromptTokens:  r.Usage.PromptTokens,
-		DoneReason:    r.Choices[0].FinishReason,
-		Truncated:     r.Choices[0].FinishReason == "length",
-		ClientDerived: true,
+		WallSeconds:     round(time.Since(start).Seconds(), 2),
+		EvalCount:       r.Usage.CompletionTokens,
+		PromptTokens:    r.Usage.PromptTokens,
+		DoneReason:      r.Choices[0].FinishReason,
+		ExplicitRefusal: r.Choices[0].Message.Refusal != "",
+		Truncated:       r.Choices[0].FinishReason == "length",
+		ClientDerived:   true,
 	}
 	return oai.ToMessage(r.Choices[0].Message), m, nil
 }

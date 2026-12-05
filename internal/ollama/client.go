@@ -115,6 +115,9 @@ func Deterministic(numPredict, numCtx int) Sampling {
 
 // Metrics are the timing facts for one generation.
 type Metrics struct {
+	// ExplicitRefusal preserves the compatible chat protocol's refusal field
+	// independently of its legacy text projection.
+	ExplicitRefusal bool `json:"-"`
 	// InferenceElapsed is transient client timing for hook-enabled attempts:
 	// after admission through HTTP, parsing and body close, before observation.
 	// It excludes both hooks but remains inside the caller's wall/deadline.
