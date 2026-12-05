@@ -6,12 +6,13 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/blisspixel/fitr/internal/boundedio"
 )
 
 const (
@@ -20,6 +21,7 @@ const (
 	maxFDsPerProcess = 256
 	maxOpenLogs      = 8
 	maxEnvironBytes  = 1 << 20
+	maxProcStatBytes = 4096
 )
 
 var socketInodePattern = regexp.MustCompile(`^socket:\[(\d+)\]$`)
@@ -70,10 +72,63 @@ func Lookup(root string, ep Endpoint) (int, error) {
 	return SelectPID(selected, ep.Host, ep.Port)
 }
 
-// Environ reads the initial environment of pid. A later setenv in that
-// process is not visible here, and a permission failure is unobserved.
-func Environ(pid int) (map[string]string, error) {
-	return readEnviron(procRoot, pid)
+// ListenerEnviron samples the environment between two observations of the
+// same listening process. A recycled PID cannot carry configuration across
+// the boundary.
+func ListenerEnviron(ep Endpoint) (map[string]string, error) {
+	return listenerEnviron(procRoot, ep, readEnviron)
+}
+
+func listenerEnviron(root string, ep Endpoint, read func(string, int) (map[string]string, error)) (map[string]string, error) {
+	pid, err := Lookup(root, ep)
+	if err != nil {
+		return nil, err
+	}
+	start, err := processStartTicks(root, pid)
+	if err != nil {
+		return nil, err
+	}
+	env, err := read(root, pid)
+	if err != nil {
+		return nil, err
+	}
+	if current, err := Lookup(root, ep); err != nil || current != pid {
+		return nil, ErrUnobserved
+	}
+	if current, err := processStartTicks(root, pid); err != nil || current != start {
+		return nil, ErrUnobserved
+	}
+	return env, nil
+}
+
+func processStartTicks(root string, pid int) (uint64, error) {
+	data, err := boundedio.ReadFile(filepath.Join(root, strconv.Itoa(pid), "stat"), maxProcStatBytes)
+	if err != nil {
+		return 0, ErrUnobserved
+	}
+	return parseProcessStartTicks(string(data), pid)
+}
+
+func parseProcessStartTicks(data string, pid int) (uint64, error) {
+	// proc_pid_stat(5) names starttime as field 22. The parenthesized
+	// command in field 2 can contain whitespace and closing parentheses.
+	tail, ok := strings.CutPrefix(data, strconv.Itoa(pid)+" (")
+	if !ok {
+		return 0, ErrUnobserved
+	}
+	end := strings.LastIndex(tail, ") ")
+	if end < 0 {
+		return 0, ErrUnobserved
+	}
+	fields := strings.Fields(tail[end+2:])
+	if len(fields) <= 19 || len(fields[0]) != 1 || strings.IndexByte("RSDTtWKPI", fields[0][0]) < 0 {
+		return 0, ErrUnobserved
+	}
+	ticks, err := strconv.ParseUint(fields[19], 10, 64)
+	if err != nil {
+		return 0, ErrUnobserved
+	}
+	return ticks, nil
 }
 
 // OpenLogs returns regular *.log files pid currently has open. The default
@@ -173,16 +228,8 @@ func readEnviron(root string, pid int) (map[string]string, error) {
 	if pid <= 0 {
 		return nil, ErrUnobserved
 	}
-	f, err := os.Open(filepath.Join(root, strconv.Itoa(pid), "environ"))
+	b, err := boundedio.ReadFile(filepath.Join(root, strconv.Itoa(pid), "environ"), maxEnvironBytes)
 	if err != nil {
-		return nil, ErrUnobserved
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxEnvironBytes+1))
-	if err != nil {
-		return nil, ErrUnobserved
-	}
-	if len(b) > maxEnvironBytes {
 		return nil, ErrUnobserved
 	}
 	return parseEnviron(b), nil

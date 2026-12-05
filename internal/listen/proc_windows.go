@@ -32,11 +32,11 @@ func ListeningPID(ep Endpoint) (int, error) {
 	return SelectPID(append(rows4, rows6...), ep.Host, ep.Port)
 }
 
-// Environ and OpenLogs stay unobserved on Windows. The listener PID is a
+// ListenerEnviron and OpenLogs stay unobserved on Windows. The listener PID is a
 // table fact. This process cannot read another process's initial environment
 // or open-file list without a proven, tested mechanism, and the unbound
 // default log is not a substitute.
-func Environ(int) (map[string]string, error) { return nil, ErrUnobserved }
+func ListenerEnviron(Endpoint) (map[string]string, error) { return nil, ErrUnobserved }
 
 func OpenLogs(int) ([]string, error) { return nil, ErrUnobserved }
 

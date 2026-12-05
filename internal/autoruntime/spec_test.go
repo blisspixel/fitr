@@ -122,6 +122,40 @@ func TestModelConfigurationBindsTemplateSource(t *testing.T) {
 	}
 }
 
+func TestModelConfigurationAcceptsLicensedLayersWithoutChangingDigest(t *testing.T) {
+	const digest = "sha256:10cadc2719b5caf4fad771788209a5a5773ac4582289c2ee77218246dbcdc056"
+	for _, fields := range []string{`"licenses":["layer one","layer two"]`, `"license":"combined","licenses":[]`} {
+		data := []byte(`{"model_info":{"a":1},` + fields + `}`)
+		if got, err := ModelConfigurationSHA256(data); err != nil || got != digest {
+			t.Fatalf("license metadata affected the configuration: %q, %v", got, err)
+		}
+	}
+	for _, invalid := range []string{`"one"`, `null`, `[1]`, `[{}]`, `[null]`} {
+		data := []byte(`{"model_info":{"a":1},"licenses":` + invalid + `}`)
+		if _, err := ModelConfigurationSHA256(data); err == nil {
+			t.Fatalf("accepted malformed licenses: %s", invalid)
+		}
+	}
+}
+
+func TestModelConfigurationBindsDeclaredServingContext(t *testing.T) {
+	previous := ""
+	for _, value := range []string{`0`, `4096`, `8192`} {
+		data := []byte(`{"model_info":{"a":1},"serving_context_length":` + value + `}`)
+		got, err := ModelConfigurationSHA256(data)
+		if err != nil || got == "" || got == previous {
+			t.Fatalf("context declaration %s was not bound: %q, %v", value, got, err)
+		}
+		previous = got
+	}
+	for _, value := range []string{`3`, `-1`, `4096.5`, `1048577`, `"4096"`, `null`} {
+		data := []byte(`{"model_info":{"a":1},"serving_context_length":` + value + `}`)
+		if _, err := ModelConfigurationSHA256(data); err == nil {
+			t.Fatalf("accepted malformed serving context: %s", value)
+		}
+	}
+}
+
 func TestModelConfigurationBindsBehaviorWithoutQualityClaim(t *testing.T) {
 	base := `{"model_info":{"general.architecture":"llama"},"template":"{{.Prompt}}","system":"test","parameters":"temperature 0","messages":[{"role":"user","content":"fixture"}],"parser":"test","renderer":"test","capabilities":["completion"]}`
 	hash, err := ModelConfigurationSHA256([]byte(base))
