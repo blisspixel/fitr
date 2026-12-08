@@ -23,62 +23,108 @@ func objectiveMetric(spec decision.DecisionSpec) string {
 // loadConfirmationNoise checks a timed confirmation before any runtime
 // connection. A missing declared gap or an unclaimable noise file is
 // unresolved. Flags on an exact byte or behavior objective are a usage error.
-func loadConfirmationNoise(spec decision.DecisionSpec, command confirmationCommand) (float64, *record.Record, int, bool) {
+func loadConfirmationNoise(spec decision.DecisionSpec, command confirmationCommand) (float64, *record.Record, *record.Record, int, bool) {
 	metric := objectiveMetric(spec)
 	if !experiment.TimedObjective(metric) {
-		if command.minGap != "" || command.noiseFrom != "" {
+		if command.minGap != "" || command.noiseFrom != "" || command.noiseFromB != "" {
 			errPrint("min-gap and noise-from apply only to a timed confirmation objective", metric,
 				"remove them, or set the objective to decode, prefill, or TTFT")
-			return 0, nil, exitUsage, false
+			return 0, nil, nil, exitUsage, false
 		}
-		return 0, nil, exitOK, true
+		return 0, nil, nil, exitOK, true
 	}
 	if command.minGap == "" || command.noiseFrom == "" {
 		errPrint("this confirmation budget is unresolved",
 			"a timed objective needs the relative gap to resolve and a sealed noise observation from this device and context",
 			"pass --min-gap 0.08 --noise-from result.json")
-		return 0, nil, exitUnresolved, false
+		return 0, nil, nil, exitUnresolved, false
 	}
 	gap, err := parseRelativeGap(command.minGap)
 	if err != nil {
 		errPrint("invalid relative gap", err.Error(), "use 0.08 for an eight percent gap")
-		return 0, nil, exitUsage, false
+		return 0, nil, nil, exitUsage, false
 	}
-	noise, err := record.NewStore(resultsDir()).Read(command.noiseFrom)
+	noiseA, code, ok := readNoiseRecord(command.noiseFrom, metric, command.ctx)
+	if !ok {
+		return 0, nil, nil, code, false
+	}
+	var noiseB *record.Record
+	if command.noiseFromB != "" {
+		noiseB, code, ok = readNoiseRecord(command.noiseFromB, metric, command.ctx)
+		if !ok {
+			return 0, nil, nil, code, false
+		}
+	}
+	return gap, noiseA, noiseB, exitOK, true
+}
+
+func readNoiseRecord(path, metric string, requestedCtx int) (*record.Record, int, bool) {
+	noise, err := record.NewStore(resultsDir()).Read(path)
 	if err != nil {
-		errPrint("could not read noise observation: "+err.Error(), command.noiseFrom,
+		errPrint("could not read noise observation: "+err.Error(), path,
 			"pass a sealed fitr result from this device and context")
-		return 0, nil, exitError, false
+		return nil, exitError, false
 	}
-	if _, err = experiment.ClaimableVariation(noise, metric); err != nil {
+	if _, err = experiment.ClaimableVariationSummary(noise, metric); err != nil {
 		errPrint("noise observation cannot set the confirmation budget", err.Error(),
 			"pass a claimable result for this metric from this device and context")
-		return 0, nil, exitUnresolved, false
+		return nil, exitUnresolved, false
 	}
-	if err = experiment.NoiseContext(noise, command.ctx); err != nil {
+	if err = experiment.NoiseContext(noise, requestedCtx); err != nil {
 		errPrint("noise observation is not this confirmation context", err.Error(),
 			"measure the variation at the context this confirmation will request")
-		return 0, nil, exitUnresolved, false
+		return nil, exitUnresolved, false
 	}
-	return gap, noise, exitOK, true
+	return noise, exitOK, true
 }
 
 func applyConfirmationBudget(metric string, gap float64, noise *record.Record, live device.Fingerprint, repeats int) (int, bool) {
-	if noise == nil {
-		return exitOK, true
+	_, code, ok := evaluateConfirmationBudget(metric, gap, noise, nil, live, repeats)
+	return code, ok
+}
+
+func evaluateConfirmationBudget(metric string, gap float64, noiseA, noiseB *record.Record, live device.Fingerprint, repeats int) (*experiment.ConfirmationBudget, int, bool) {
+	if noiseA == nil {
+		return nil, exitOK, true
 	}
-	if err := experiment.NoiseDevice(live, noise); err != nil {
+	if err := experiment.NoiseDevice(live, noiseA); err != nil {
 		errPrint("noise observation is not this confirmation device", err.Error(),
 			"measure the variation on the device that will run the confirmation")
-		return exitUnresolved, false
+		return nil, exitUnresolved, false
 	}
-	cv, err := experiment.ClaimableVariation(noise, metric)
+	primary, err := experiment.ClaimableVariationSummary(noiseA, metric)
 	if err != nil {
 		errPrint("noise observation cannot set the confirmation budget", err.Error(),
 			"pass a claimable result for this metric from this device and context")
-		return exitUnresolved, false
+		return nil, exitUnresolved, false
 	}
-	return refuseInseparableBudget(cv, gap, repeats)
+	var secondary *experiment.VariationEvidence
+	if noiseB != nil {
+		if err := experiment.NoiseDevice(live, noiseB); err != nil {
+			errPrint("second noise observation is not this confirmation device", err.Error(),
+				"measure the variation on the device that will run the confirmation")
+			return nil, exitUnresolved, false
+		}
+		sec, secErr := experiment.ClaimableVariationSummary(noiseB, metric)
+		if secErr != nil {
+			errPrint("second noise observation cannot set the confirmation budget", secErr.Error(),
+				"pass a claimable result for this metric from this device and context")
+			return nil, exitUnresolved, false
+		}
+		secondary = &sec
+	}
+	sep, budget, err := experiment.EvaluateConfirmationBudget(metric, gap, repeats, primary, secondary)
+	if err != nil {
+		errPrint("confirmation budget is unresolved", err.Error(),
+			"declare a finite gap above zero and a measured variation")
+		return nil, exitUnresolved, false
+	}
+	if sep.Separable {
+		return &budget, exitOK, true
+	}
+	note, hint := budgetRefusalWithSensitivity(sep, gap)
+	errPrint("this repeat budget cannot separate the declared gap at the target power", note, hint)
+	return nil, exitUnresolved, false
 }
 
 func refuseInseparableBudget(cv, gap float64, repeats int) (int, bool) {
@@ -91,19 +137,34 @@ func refuseInseparableBudget(cv, gap float64, repeats int) (int, bool) {
 	if separation.Separable {
 		return exitOK, true
 	}
-	note, hint := budgetRefusal(separation, cv, gap)
-	errPrint("this repeat budget cannot separate the declared gap", note, hint)
+	note, hint := budgetRefusalWithSensitivity(separation, gap)
+	errPrint("this repeat budget cannot separate the declared gap at the target power", note, hint)
 	return exitUnresolved, false
 }
 
-func budgetRefusal(separation stats.MeanSeparation, cv, gap float64) (string, string) {
+func budgetRefusalWithSensitivity(separation stats.MeanSeparation, gap float64) (string, string) {
+	cvText := fmt.Sprintf("%.2f%% CV (equal noise assumed across routes)", separation.CV*100)
+	if !separation.EqualCVAssumed && separation.OtherCV > 0 {
+		cvText = fmt.Sprintf("%.2f%% / %.2f%% route CVs", separation.CV*100, separation.OtherCV*100)
+	}
+	sensitivity := ""
+	if separation.UpperCV > 0 {
+		sensitivity += fmt.Sprintf("; at 95%% upper SD bound %.2f%% (fixed mean), P=%.0f%%",
+			separation.UpperCV*100, separation.UpperProbability*100)
+	}
+	if separation.EqualCVAssumed && separation.AdverseOtherCV > 0 {
+		sensitivity += fmt.Sprintf("; adverse unequal %.2f%%/%.2f%% CV gives P=%.0f%%",
+			separation.CV*100, separation.AdverseOtherCV*100, separation.AdverseProbability*100)
+	}
 	if separation.RequiredRepeats == 0 {
-		return fmt.Sprintf("measured variation is %.2f%%; no repeat count from %d to %d separates a %.2f%% gap",
-				cv*100, stats.MinimumComparisonRepeats, stats.MaximumComparisonRepeats, gap*100),
+		return fmt.Sprintf("-k %d at %s has separation probability %.1f%% (target %.0f%%)%s; no repeat count from %d to %d reaches %.0f%% power for a %.2f%% gap",
+				separation.Repeats, cvText, separation.Probability*100, separation.TargetPower*100, sensitivity,
+				stats.MinimumComparisonRepeats, stats.MaximumComparisonRepeats, separation.TargetPower*100, gap*100),
 			"declare a larger gap or leave the comparison unresolved"
 	}
-	return fmt.Sprintf("-k %d at %.2f%% variation has a %.2f%% relative 95%% half-width; a %.2f%% gap needs -k %d",
-			separation.Repeats, cv*100, separation.HalfWidth*100, gap*100, separation.RequiredRepeats),
+	return fmt.Sprintf("-k %d at %s has separation probability %.1f%% (target %.0f%%)%s; a %.2f%% gap needs -k %d",
+			separation.Repeats, cvText, separation.Probability*100, separation.TargetPower*100, sensitivity,
+			gap*100, separation.RequiredRepeats),
 		fmt.Sprintf("rerun with -k %d, or declare a larger gap", separation.RequiredRepeats)
 }
 

@@ -33,6 +33,7 @@ type ConfirmationPlan struct {
 	RequestedContext   int                    `json:"requested_context"`
 	Repeats            int                    `json:"repeats"`
 	Level              string                 `json:"level"`
+	Budget             *ConfirmationBudget    `json:"budget,omitempty"`
 }
 
 type ConfirmationBundle struct {
@@ -45,6 +46,11 @@ type ConfirmationBundle struct {
 
 func NewConfirmationPlan(candidates []record.ModelIdentity, deviceKey string,
 	spec decision.DecisionSpec, requestedContext, repeats int) (ConfirmationPlan, error) {
+	return NewConfirmationPlanWithBudget(candidates, deviceKey, spec, requestedContext, repeats, nil)
+}
+
+func NewConfirmationPlanWithBudget(candidates []record.ModelIdentity, deviceKey string,
+	spec decision.DecisionSpec, requestedContext, repeats int, budget *ConfirmationBudget) (ConfirmationPlan, error) {
 	seedBytes := make([]byte, 16)
 	if _, err := rand.Read(seedBytes); err != nil {
 		return ConfirmationPlan{}, fmt.Errorf("create confirmation seed set: %w", err)
@@ -52,7 +58,7 @@ func NewConfirmationPlan(candidates []record.ModelIdentity, deviceKey string,
 	plan := ConfirmationPlan{
 		Schema: ConfirmationPlanSchema, Candidates: append([]record.ModelIdentity(nil), candidates...),
 		DeviceKey: strings.TrimSpace(deviceKey), SeedSet: "confirm-" + hex.EncodeToString(seedBytes),
-		RequestedContext: requestedContext, Repeats: repeats, Level: "full",
+		RequestedContext: requestedContext, Repeats: repeats, Level: "full", Budget: budget,
 	}
 	specDigest, err := factorDigest("confirmation_decision_spec", spec)
 	if err != nil {
@@ -107,7 +113,28 @@ func (plan ConfirmationPlan) validateWithoutDigest(spec decision.DecisionSpec) e
 		plan.Repeats < 3 || plan.Repeats > 20 {
 		return errors.New("confirmation context or repeat count is outside the supported bounds")
 	}
+	if err := validateConfirmationBudget(plan.Budget); err != nil {
+		return err
+	}
 	return validateConfirmationCandidates(plan.Candidates)
+}
+
+func validateConfirmationBudget(budget *ConfirmationBudget) error {
+	if budget == nil {
+		return nil
+	}
+	if !TimedObjective(budget.Metric) || !positiveCV(budget.DeclaredGap) ||
+		budget.TargetPower <= 0 || budget.TargetPower >= 1 ||
+		budget.SeparationProbability < 0 || budget.SeparationProbability > 1 ||
+		len(budget.Sources) == 0 || len(budget.Sources) > 2 {
+		return errors.New("confirmation budget preflight fields are invalid")
+	}
+	for _, src := range budget.Sources {
+		if !positiveCV(src.CV) || src.SampleCount < 2 {
+			return errors.New("confirmation budget variation source is invalid")
+		}
+	}
+	return nil
 }
 
 func validateConfirmationCandidates(candidates []record.ModelIdentity) error {

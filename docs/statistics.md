@@ -186,34 +186,44 @@ an interval, and any numbers printed from it would be fiction. fitr reports
 "no interval" and shows the bare ratio unclaimed. The old quadrature
 propagation (hyperfine's method) survives only as that fallback display.
 
-## 5a. A confirmation budget that cannot separate
+## 5a. Confirmation budget separation-power preflight
 
 A timed `fitr experiment confirm` objective is decided by non-overlapping
-95% Student-t intervals, the rule in `establishedBetter`. That rule is
-stricter than a 5% test of the difference, and it used to be discovered
-only after the repeats were spent.
+95% Student-t intervals, the rule in `establishedBetter`. Checking only
+whether the *expected* intervals fail to overlap approves budgets that separate
+a true gap of the declared size only about half the time (for example, at 5%
+CV and an 8% gap, `-k 9` separates roughly 54% of the time).
 
-Before inference, a decode, prefill, or TTFT objective now requires the
-relative gap the operator wants the budget to be able to separate and one
-claimable sealed result for the coefficient of variation. The variation has
-to come from that metric, on the same device fingerprint, at the same
-requested and verified effective context. Prefill variation has to be an
-uncached observation. Loaded TTFT variation has to be a loaded uncached
-observation. A display-only result cannot supply it. The 1.6 percent
-figure elsewhere in the roadmap is one device's observation and is not a
-default.
+Before inference, a decode, prefill, or TTFT objective requires the relative
+gap the operator wants the budget to resolve and at least one claimable sealed
+result for the coefficient of variation (`--noise-from`, with optional second
+route-matched `--noise-from-b` for unequal noise). Each noise source must come
+from that metric, on the same device fingerprint, at the same requested and
+verified effective context. Prefill variation must be an uncached observation;
+loaded TTFT variation must be a loaded uncached observation. Display-only
+results are refused. The 1.6 percent figure elsewhere in the roadmap is one
+device's observation and is not a default.
 
-The relative half-width is `t_{n-1} * cv / sqrt(n)`. Expected intervals
-separate only when that half-width is below 1 and the declared ratio exceeds
-`(1+half)/(1-half)`. Twice the half-width is a slightly easier bar and is
-not the rule. At 1.6 percent variation, three repeats have about a four
-percent half-width, and an eight percent gap still overlaps; four repeats
-is the smallest supported budget that separates it. When no count from 3 to
-20 separates the gap, the command says so and does not invent a larger plan.
+The preflight computes the exact separation probability of the non-overlapping
+95% Student-t interval rule under independent normal samples (a deterministic
+2D integral over two independent chi distributions of the normal tail) and
+approves a repeat count `k` in `3..20` only when that probability reaches the
+sealed target power (default `0.80`). When refused, the message prints the
+computed probability, the target, the CV(s) used, and the smallest `-k` in
+`3..20` that reaches `0.80` (for example, `-k 14` at 5% equal CV and an 8% gap),
+or states that no count in `3..20` reaches the target. When only one prior
+noise observation is supplied, the equal-CV assumption is labeled alongside an
+illustrative adverse unequal-noise sensitivity (`1.6x` CV on the second route).
+When the prior sample count is known, the preflight also reports sensitivity at
+the one-sided 95% upper confidence bound on SD (`s * sqrt(df / chi2_{0.05, df})`)
+with the prior mean held fixed (explicitly labeled as a fixed-mean sensitivity,
+not an exact confidence bound on CV). New plans seal the budget target,
+probability, and sources; historical sealed plans without a budget block replay
+unchanged.
 
-The refusal does not say the gap was measured. It does not randomize point
-order, and it does not replace the cached-token rule on an uncached timing
-claim. `fitr compare` still uses Fieller for a ratio of means.
+The refusal does not say the gap was measured, does not randomize point order,
+and does not replace the cached-token rule on an uncached timing claim.
+`fitr compare` still uses Fieller for a ratio of means.
 
 ## 6. Fixed denominators and sealed schedules
 

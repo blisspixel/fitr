@@ -26,17 +26,19 @@ type Candidate struct {
 }
 
 type ReviewReport struct {
-	Schema      string                 `json:"schema"`
-	Role        string                 `json:"role"`
-	Revision    string                 `json:"revision"`
-	Scope       string                 `json:"scope"`
-	State       string                 `json:"state"`
-	Candidates  []Candidate            `json:"candidates"`
-	Comparison  *experiment.Comparison `json:"comparison,omitempty"`
-	Lead        string                 `json:"exploration_lead,omitempty"`
-	Gaps        []string               `json:"gaps,omitempty"`
-	Next        string                 `json:"next"`
-	EvaluatedAt string                 `json:"evaluated_at"`
+	Schema             string                    `json:"schema"`
+	Role               string                    `json:"role"`
+	Revision           string                    `json:"revision"`
+	Scope              string                    `json:"scope"`
+	State              string                    `json:"state"`
+	Candidates         []Candidate               `json:"candidates"`
+	Comparison         *experiment.Comparison    `json:"comparison,omitempty"`
+	Lead               string                    `json:"exploration_lead,omitempty"`
+	WeightTolerance    *WeightTolerance          `json:"weight_tolerance,omitempty"`
+	PairwiseTolerances []PairwiseWeightTolerance `json:"pairwise_weight_tolerances,omitempty"`
+	Gaps               []string                  `json:"gaps,omitempty"`
+	Next               string                    `json:"next"`
+	EvaluatedAt        string                    `json:"evaluated_at"`
 }
 
 // Review reloads canonical evidence on every call. Attachments pin evidence,
@@ -162,16 +164,18 @@ func compareCandidates(report *ReviewReport, spec Spec, qualified []*record.Reco
 	if !comparison.Comparison.Ready {
 		report.Gaps = append(report.Gaps, comparison.Comparison.Missing...)
 		report.Next = "Align the qualified candidates' runtime, device, context and measurement protocol."
+		attachReviewWeightTolerance(report, spec)
 		return
 	}
 	for _, candidate := range report.Candidates {
 		if candidate.State == "eligible" && candidate.Preference == nil {
 			report.Gaps = append(report.Gaps, "A qualified candidate is missing preference measurements or uncertainty bounds.")
+			attachReviewWeightTolerance(report, spec)
 			return
 		}
 	}
 	report.State = "tradeoff"
-	report.Next = "Preference bounds overlap or weight sensitivity changes the choice; collect evidence that resolves the tradeoff."
+	report.Next = "Preference bounds overlap or a guaranteed lead does not hold across the checked weight sensitivity; collect evidence that resolves the tradeoff."
 	for _, candidate := range report.Candidates {
 		if candidate.State != "eligible" {
 			continue
@@ -186,9 +190,11 @@ func compareCandidates(report *ReviewReport, spec Spec, qualified []*record.Reco
 		if leads {
 			report.State, report.Lead = "exploration-lead", candidate.ID
 			report.Next = "Collect fresh confirmation under a sealed role preference policy before adoption. Exploration does not authorize a model switch."
+			attachReviewWeightTolerance(report, spec)
 			return
 		}
 	}
+	attachReviewWeightTolerance(report, spec)
 }
 
 // AttachRecord checks storage reconciliation before persisting the reference.

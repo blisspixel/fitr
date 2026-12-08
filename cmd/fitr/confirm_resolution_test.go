@@ -154,10 +154,10 @@ func TestClaimableNoiseSetsTheBudgetBeforeARuntime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gap, noise, code, ok := loadConfirmationNoise(spec, confirmationCommand{
+	gap, noise, noiseB, code, ok := loadConfirmationNoise(spec, confirmationCommand{
 		minGap: "0.08", noiseFrom: saved, ctx: eval.NumCtx,
 	})
-	if !ok || code != exitOK || gap != 0.08 || noise == nil || noise.EvidenceIntegrityIssue() != "" {
+	if !ok || code != exitOK || gap != 0.08 || noise == nil || noiseB != nil || noise.EvidenceIntegrityIssue() != "" {
 		t.Fatalf("claimable noise code=%d ok=%v gap=%v issue=%v err path %s", code, ok, gap, noise, saved)
 	}
 	cv, err := experiment.ClaimableVariation(noise, "decode_tps")
@@ -168,7 +168,7 @@ func TestClaimableNoiseSetsTheBudgetBeforeARuntime(t *testing.T) {
 	if err != nil || separation.Separable || separation.RequiredRepeats < 4 {
 		t.Fatalf("fixture no longer refuses three repeats: %+v %v", separation, err)
 	}
-	_, _, code, ok = loadConfirmationNoise(spec, confirmationCommand{
+	_, _, _, code, ok = loadConfirmationNoise(spec, confirmationCommand{
 		minGap: "0.08", noiseFrom: saved, ctx: eval.NumCtx - 1,
 	})
 	if ok || code != exitUnresolved {
@@ -181,8 +181,15 @@ func TestClaimableNoiseSetsTheBudgetBeforeARuntime(t *testing.T) {
 	if code != exitUnresolved || !strings.Contains(stderr, "-k "+strconv.Itoa(separation.RequiredRepeats)) {
 		t.Fatalf("matching device exit=%d stderr=%q", code, stderr)
 	}
-	if code, ok = applyConfirmationBudget("decode_tps", gap, noise, noise.DeviceV2.Device, separation.RequiredRepeats); !ok || code != exitOK {
-		t.Fatalf("separable budget = %d %v", code, ok)
+	if !strings.Contains(stderr, "equal noise assumed") || !strings.Contains(stderr, "upper SD bound") {
+		t.Fatalf("refusal missing assumption and sensitivity labels: %q", stderr)
+	}
+	budget, code, ok := evaluateConfirmationBudget("decode_tps", gap, noise, nil, noise.DeviceV2.Device, separation.RequiredRepeats)
+	if !ok || code != exitOK || budget == nil || !budget.EqualCVAssumed || budget.TargetPower != stats.DefaultSeparationPowerTarget {
+		t.Fatalf("separable budget = %+v %d %v", budget, code, ok)
+	}
+	if budget.UpperCV95 == nil || budget.AdverseOtherCV == nil {
+		t.Fatalf("single-source budget missing sensitivity fields: %+v", budget)
 	}
 }
 
@@ -200,8 +207,53 @@ func TestUntimedConfirmationKeepsTheExistingPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, code, ok := loadConfirmationNoise(spec, confirmationCommand{}); !ok || code != exitOK {
+	if _, _, _, code, ok := loadConfirmationNoise(spec, confirmationCommand{}); !ok || code != exitOK {
 		t.Fatalf("byte objective without a gap = %d %v", code, ok)
+	}
+}
+
+func TestUnequalCVPreflightSeparatesFromEqualNoiseAssumption(t *testing.T) {
+	machineErrors = false
+	t.Cleanup(func() { machineErrors = false })
+	t.Setenv("FITR_RESULTS", t.TempDir())
+	// Construct two claimable sealed results on the same device and context
+	// with ~5% CV (samples around 100) and ~8% CV (samples around 108).
+	lowPath, err := save(mockResult("route-a", 100, 5.0, 200, 0, 1, 1, 1, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lowSaved, err := record.NewStore(resultsDir()).Read(lowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	highPath, err := save(mockResult("route-b", 108, 8.64, 200, 0, 1, 1, 1, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	highSaved, err := record.NewStore(resultsDir()).Read(highPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Under equal 5% CV assumption, -k 14 approves an 8% gap (P ~ 83.9%).
+	eqBudget, code, ok := evaluateConfirmationBudget("decode_tps", 0.08, lowSaved, nil, lowSaved.DeviceV2.Device, 14)
+	if !ok || code != exitOK || eqBudget == nil || !eqBudget.EqualCVAssumed {
+		t.Fatalf("equal 5%% CV at k=14 should approve: budget=%+v code=%d ok=%v", eqBudget, code, ok)
+	}
+	// With both route CVs supplied (5% and 8%), -k 14 is refused (P ~ 53.8%)
+	// and must report route CVs rather than assuming equal noise.
+	stderr, code := captureTopStderr(t, func() int {
+		_, code, _ := evaluateConfirmationBudget("decode_tps", 0.08, lowSaved, highSaved, lowSaved.DeviceV2.Device, 14)
+		return code
+	})
+	if code != exitUnresolved || !strings.Contains(stderr, "route CVs") || strings.Contains(stderr, "equal noise assumed") {
+		t.Fatalf("unequal 5%%/8%% CV at k=14 exit=%d stderr=%q", code, stderr)
+	}
+	// With a wider gap (20%), both route CVs approve and seal equal_cv_assumed=false with 2 sources.
+	uneqBudget, code, ok := evaluateConfirmationBudget("decode_tps", 0.20, lowSaved, highSaved, lowSaved.DeviceV2.Device, 14)
+	if !ok || code != exitOK || uneqBudget == nil || uneqBudget.EqualCVAssumed || len(uneqBudget.Sources) != 2 {
+		t.Fatalf("unequal 5%%/8%% CV at 20%% gap k=14: budget=%+v code=%d ok=%v", uneqBudget, code, ok)
 	}
 }
 

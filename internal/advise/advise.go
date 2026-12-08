@@ -226,7 +226,8 @@ func KVCacheFlag(backend string) string {
 }
 
 // kvCacheRemedy offers a quantized KV cache when the cache, not the weights,
-// is what overflowed. q8_0 halves bytes per element against f16, so it buys
+// is what overflowed. q8_0 uses 34/32 bytes per element (1.0625, saving 46.9%
+// against f16 once ggml's 32-element block fp16 scale is counted), so it buys
 // back context that dtype was spending -- the third remedy next to "shorter
 // window" and "smaller quant". It is only offered when it actually beats the
 // f16 outcome, and it always says that the dtype is part of the device
@@ -236,7 +237,7 @@ func KVCacheFlag(backend string) string {
 // elem is the current bytes per KV element and fitCtx is the window that fits
 // at that dtype. A zero return means no honest improvement to offer.
 func kvCacheRemedy(in Input, elem float64, ctx, fitCtx int, haveB float64) string {
-	const q8Elem = 1.0
+	const q8Elem = kvQ8_0ElemBytes
 	flag := KVCacheFlag(in.Backend)
 	if flag == "" || elem <= q8Elem || in.WeightsB <= 0 {
 		return ""
@@ -276,7 +277,57 @@ func kvCacheRemedy(in Input, elem float64, ctx, fitCtx int, haveB float64) strin
 		flag, q8Ctx, trim1(round1(fits)))
 }
 
-// KVElemBytes maps a cache dtype name onto bytes per element. Unknown
+// ggml block geometry from llama.cpp 4a89937354190cef5a97baf8eeb17336105eb72d
+// (ggml/src/ggml-common.h:194-256, src/llama-kv-cache.cpp:1280-1282).
+// Each quantized KV type stores 32 elements per block plus fp16 scale metadata:
+//   - q4_0: 2-byte fp16 scale + 16 packed bytes = 18 bytes / 32 elements (0.5625 B/elem)
+//   - q4_1: two 2-byte fp16 values + 16 packed bytes = 20 bytes / 32 elements (0.625 B/elem)
+//   - q8_0: 2-byte fp16 scale + 32 int8 bytes = 34 bytes / 32 elements (1.0625 B/elem)
+//
+// All three ratios have denominator 32, so they are exact in float64.
+const (
+	ggmlQuantBlockSize = 32
+	kvQ8_0ElemBytes    = 34.0 / 32.0
+	kvQ4_0ElemBytes    = 18.0 / 32.0
+	kvQ4_1ElemBytes    = 20.0 / 32.0
+)
+
+// KVRowBytes returns the exact ggml_row_size in bytes for one row of elements
+// at dtype, matching llama.cpp 4a89937354190cef5a97baf8eeb17336105eb72d.
+// Quantized block types require elements to be a positive multiple of 32.
+func KVRowBytes(dtype string, elements int) (int64, bool) {
+	if elements <= 0 {
+		return 0, false
+	}
+	blockSize, typeSize, ok := kvBlockLayout(dtype)
+	if !ok || elements%blockSize != 0 {
+		return 0, false
+	}
+	blocks := int64(elements / blockSize)
+	if blocks > math.MaxInt64/typeSize {
+		return 0, false
+	}
+	return blocks * typeSize, true
+}
+
+func kvBlockLayout(dtype string) (blockSize int, typeSize int64, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(dtype)) {
+	case "f16", "float16", "fp16", "bf16", "bfloat16":
+		return 1, 2, true
+	case "f32", "float32", "fp32":
+		return 1, 4, true
+	case "q8_0", "q8":
+		return ggmlQuantBlockSize, 34, true
+	case "q4_0":
+		return ggmlQuantBlockSize, 18, true
+	case "q4_1":
+		return ggmlQuantBlockSize, 20, true
+	}
+	return 0, 0, false
+}
+
+// KVElemBytes maps a cache dtype name onto bytes per element, including
+// ggml's 32-element block scale metadata for quantized types. Unknown
 // names return ok=false so the caller assumes f16 and says so, rather
 // than inventing a packing.
 func KVElemBytes(dtype string) (float64, bool) {
@@ -286,9 +337,11 @@ func KVElemBytes(dtype string) (float64, bool) {
 	case "f32", "float32", "fp32":
 		return 4, true
 	case "q8_0", "q8":
-		return 1, true
-	case "q4_0", "q4_1":
-		return 0.5, true
+		return kvQ8_0ElemBytes, true
+	case "q4_0":
+		return kvQ4_0ElemBytes, true
+	case "q4_1":
+		return kvQ4_1ElemBytes, true
 	}
 	return 0, false
 }

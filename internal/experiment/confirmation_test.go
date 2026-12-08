@@ -106,3 +106,47 @@ func confirmationBinding(plan ConfirmationPlan, index int) *record.ExperimentBin
 	binding := ConfirmationPlanBinding(plan, index)
 	return &binding
 }
+
+func TestConfirmationPlanSealsBudgetAndPreservesHistoricalPlans(t *testing.T) {
+	first := sealedExperimentRecord(t, 8192, nil, "2026-08-31T10:00:00Z", quantDigestA, "Q8_0", 18)
+	second := sealedExperimentRecord(t, 8192, nil, "2026-08-31T11:00:00Z", quantDigestB, "Q4_K_M", 24)
+	spec := quantDecisionSpec()
+	spec.Evidence = decision.EvidenceConfirm
+	identities := []record.ModelIdentity{first.Manifest.Model, second.Manifest.Model}
+
+	// Historical plan without budget block validates cleanly.
+	legacy, err := NewConfirmationPlan(identities, first.Device.Key(), spec, 8192, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if legacy.Budget != nil {
+		t.Fatalf("legacy plan unexpectedly carried budget: %+v", legacy.Budget)
+	}
+	if err := legacy.Validate(spec); err != nil {
+		t.Fatalf("legacy plan failed validation: %v", err)
+	}
+
+	// New plan seals the power budget into PlanSHA256; tampering fails Validate.
+	budget := &ConfirmationBudget{
+		Metric:                "decode_tps",
+		DeclaredGap:           0.08,
+		TargetPower:           0.80,
+		SeparationProbability: 0.8387,
+		EqualCVAssumed:        true,
+		Sources:               []VariationEvidence{{Metric: "decode_tps", CV: 0.05, SampleCount: 5}},
+	}
+	sealed, err := NewConfirmationPlanWithBudget(identities, first.Device.Key(), spec, 8192, 14, budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sealed.Validate(spec); err != nil {
+		t.Fatalf("sealed budget plan failed validation: %v", err)
+	}
+	tampered := sealed
+	tamperedBudget := *sealed.Budget
+	tamperedBudget.TargetPower = 0.50
+	tampered.Budget = &tamperedBudget
+	if err := tampered.Validate(spec); err == nil {
+		t.Fatal("tampered target power unexpectedly validated")
+	}
+}
