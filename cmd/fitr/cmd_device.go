@@ -86,6 +86,26 @@ func writeDeviceIdentity(ctx context.Context, fp device.Fingerprint) {
 	for _, conflict := range fp.IdentityConflicts() {
 		fmt.Printf("  ! identity         %s\n", terminalText(conflict))
 	}
+	writeDeviceUnifiedPool(fp.UnifiedPool)
+}
+
+func writeDeviceUnifiedPool(pool *device.UnifiedPoolAccount) {
+	if pool == nil {
+		return
+	}
+	fmt.Printf("  gtt_limit_source   %s\n", terminalText(pool.GTTLimitSource))
+	if pool.GTTTotalBytes != nil {
+		fmt.Printf("  gtt_total_bytes    %d\n", *pool.GTTTotalBytes)
+	}
+	if pool.UMACarveoutBytes != nil {
+		fmt.Printf("  uma_carveout_bytes %d\n", *pool.UMACarveoutBytes)
+	}
+	if pool.CrashkernelReservedBytes != nil && *pool.CrashkernelReservedBytes > 0 {
+		fmt.Printf("  crashkernel_bytes  %d\n", *pool.CrashkernelReservedBytes)
+	}
+	if pool.GTTExceedsRAMReason != "" {
+		fmt.Printf("  ! unified_pool     %s\n", terminalText(pool.GTTExceedsRAMReason))
+	}
 }
 
 func formatGPUDriver(version, date string) string {

@@ -27,6 +27,9 @@ func cmdAdvise(ctx context.Context, args []string) int {
 	if !ok {
 		return code
 	}
+	if command.serverLog != "" {
+		return adviseServerLog(command.serverLog, command.mode)
+	}
 	if command.raw == "" {
 		return cmdStatus(ctx, []string{"--display", command.mode, "--backend", command.backend})
 	}
@@ -65,6 +68,7 @@ type adviseCommand struct {
 	load          bool
 	fit           bool
 	runtimeMemory bool
+	serverLog     string
 }
 
 func parseAdviseCommand(args []string) (adviseCommand, int, bool) {
@@ -77,6 +81,7 @@ func parseAdviseCommand(args []string) (adviseCommand, int, bool) {
 	loadFlag := fs.Bool("load", false, "load the model on Ollama and observe its runtime allocation")
 	fitFlag := fs.Bool("fit", false, "report llama-fit-params device projection for a GGUF (non-verdict)")
 	runtimeMemory := fs.Bool("runtime-memory", false, "read allocation for an already loaded llama-server router model")
+	serverLog := fs.String("server-log", "", "parse a recorded llama.cpp load log into a runtime buffer receipt (read-only)")
 	if code, ok := parseCommandFlags(fs, args); !ok {
 		return adviseCommand{}, code, false
 	}
@@ -89,39 +94,49 @@ func parseAdviseCommand(args []string) (adviseCommand, int, bool) {
 		errPrint("invalid backend", *backend, "use auto, ollama, llama-server, or openai")
 		return adviseCommand{}, exitUsage, false
 	}
-	if *ctxSize < 0 {
+	cmd := adviseCommand{
+		backend: *backend, mode: *mode, vram: *vram, ctxSize: *ctxSize,
+		pull: *pullFlag, load: *loadFlag, fit: *fitFlag, runtimeMemory: *runtimeMemory,
+		serverLog: strings.TrimSpace(*serverLog),
+	}
+	return validateAdviseCommand(cmd, kind, fs.Args())
+}
+
+func validateAdviseCommand(cmd adviseCommand, kind string, positional []string) (adviseCommand, int, bool) {
+	if cmd.ctxSize < 0 {
 		errPrint("invalid context size", "--ctx cannot be negative", "omit --ctx for the model default, or pass a positive token count")
 		return adviseCommand{}, exitUsage, false
 	}
-	if *vram < -1 {
+	if cmd.vram < -1 {
 		errPrint("invalid VRAM size", "--vram-gb cannot be negative", "omit --vram-gb for automatic detection, or pass a non-negative size")
 		return adviseCommand{}, exitUsage, false
 	}
-	if fs.NArg() > 1 {
+	if len(positional) > 1 {
 		errPrint("too many arguments", "advise accepts at most one model", "fitr advise [model] [flags]")
 		return adviseCommand{}, exitUsage, false
 	}
-	if fs.NArg() < 1 {
-		if *loadFlag || *fitFlag || *pullFlag || *runtimeMemory || *ctxSize != 0 || *vram >= 0 {
+	if len(positional) < 1 {
+		if cmd.serverLog != "" {
+			return adviseCommand{mode: cmd.mode, serverLog: cmd.serverLog}, exitOK, true
+		}
+		if cmd.load || cmd.fit || cmd.pull || cmd.runtimeMemory || cmd.ctxSize != 0 || cmd.vram >= 0 {
 			errPrint("missing model", "memory, context, fit, pull and load options need a model", "fitr advise <model>  or  fitr advise ./model.gguf")
 			return adviseCommand{}, exitUsage, false
 		}
-		return adviseCommand{backend: *backend, mode: *mode}, exitOK, true
+		return adviseCommand{backend: cmd.backend, mode: cmd.mode}, exitOK, true
 	}
-	if *runtimeMemory && (*loadFlag || *fitFlag || *pullFlag || *vram >= 0 || (kind != "auto" && kind != "" && kind != "llama-server")) {
+	if cmd.runtimeMemory && (cmd.load || cmd.fit || cmd.pull || cmd.vram >= 0 || (kind != "auto" && kind != "" && kind != "llama-server")) {
 		errPrint("--runtime-memory needs a llama-server router", "it cannot be combined with --load, --fit, --pull, or --vram-gb", "fitr advise <router-model-id> --runtime-memory")
 		return adviseCommand{}, exitUsage, false
 	}
-	if *loadFlag && *ctxSize <= 0 {
+	if cmd.load && cmd.ctxSize <= 0 {
 		errPrint("--load needs an explicit context", "the runtime receipt must be bound to the requested point",
 			"fitr advise <model> --load --ctx 8192")
 		return adviseCommand{}, exitUsage, false
 	}
-	raw := fs.Arg(0)
-	return adviseCommand{
-		raw: raw, model: normalizeModelRef(raw), backend: *backend, mode: *mode,
-		vram: *vram, ctxSize: *ctxSize, pull: *pullFlag, load: *loadFlag, fit: *fitFlag, runtimeMemory: *runtimeMemory,
-	}, exitOK, true
+	cmd.raw = positional[0]
+	cmd.model = normalizeModelRef(cmd.raw)
+	return cmd, exitOK, true
 }
 
 func initialAdviseInput(ctx context.Context, command adviseCommand) (advise.Input, device.Fingerprint) {

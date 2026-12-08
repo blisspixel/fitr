@@ -93,8 +93,14 @@ set -eu
 # and sealed-record requalification (#2) add 27,648 bytes in local Go 1.27.4
 # Windows amd64 builds (17,267,712 -> 17,295,360). The envelope moves by the
 # measured delta, retaining 7,080 bytes of headroom. No dependency was added.
+# CLI wiring for --server-log (#145), experiment depth (#147), experiment ab
+# (#149), AMD APU unified_pool_account and transient reserve (#144), Linux
+# listener argv merging (#148), and Linux owned runtime (#185) add 49,152 bytes
+# in local Go 1.27.4 Windows amd64 builds (17,295,360 -> 17,344,512). The
+# envelope moves by the measured delta, retaining 7,080 bytes of headroom. No
+# dependency was added.
 # CI and releases use this single measured gate.
-max_bytes=17302440
+max_bytes=17351592
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

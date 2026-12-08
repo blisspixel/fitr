@@ -42,6 +42,8 @@ const experimentUsage = `usage:
   fitr experiment modelset plan --members members.json --runtime ollama --device-key KEY --out plan.json
   fitr experiment modelset classify --plan plan.json --observation observation.json --out bundle.json
   fitr experiment modelset <modelset-bundle.json>
+  fitr experiment depth <model> --targets 2048,32768 [--content PATH] [--step-time-limit 3h] [--plan-out PATH]
+  fitr experiment ab --a LABEL --b LABEL --digest-a SHA256 --digest-b SHA256 --depths 0,32768 --rounds 4 --seed 7 [--plan-out PATH]
 
 Context analysis is exploratory. Every input must be a sealed fitr result.
 Requested context is the treatment; artifact, backend/runtime, device
@@ -77,6 +79,10 @@ func cmdExperiment(ctx context.Context, args []string) int {
 		return cmdExperimentReference(args[1:])
 	case "modelset":
 		return cmdExperimentModelSet(args[1:])
+	case "depth":
+		return cmdExperimentDepth(args[1:])
+	case "ab":
+		return cmdExperimentAB(args[1:])
 	default:
 		errPrint("unknown experiment", args[0], "fitr experiment context --help")
 		return exitUsage

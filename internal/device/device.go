@@ -197,9 +197,10 @@ type Fingerprint struct {
 	// pool, and an operator budget are not interchangeable. Zero with an empty
 	// source means it was not measured; callers must SKIP rather than invent a
 	// card-from-name number.
-	VRAMGb     float64           `json:"vram_gb,omitempty"`
-	VRAMSource string            `json:"vram_source,omitempty"`
-	Config     map[string]string `json:"config"`
+	VRAMGb      float64             `json:"vram_gb,omitempty"`
+	VRAMSource  string              `json:"vram_source,omitempty"`
+	UnifiedPool *UnifiedPoolAccount `json:"unified_pool_account,omitempty"`
+	Config      map[string]string   `json:"config"`
 	// ConfigSource says how Config was obtained. Empty is historical: records
 	// sealed before provenance existed. server-log is the serving runtime's
 	// own startup log. owned-launch is an explicitly sealed child environment.
@@ -423,9 +424,17 @@ func Detect(ctx context.Context, b llm.Backend) Fingerprint {
 		Host: host, OS: runtime.GOOS, CPU: cpu, RAMGb: ram,
 		GPU: gpu, GPUDriver: drv, GPUDriverDate: date,
 		Runtime: version, InferenceDevice: placement,
-		GPUBackend: accel, AccelSource: accelSource, VRAMGb: vram, VRAMSource: vsrc, Config: cfg,
+		GPUBackend: accel, AccelSource: accelSource, VRAMGb: vram, VRAMSource: vsrc,
+		UnifiedPool: detectUnifiedPoolAccount(vsrc), Config: cfg,
 		ConfigSource: configSource,
 	}
+}
+
+func detectUnifiedPoolAccount(vramSource string) *UnifiedPoolAccount {
+	if runtime.GOOS == "linux" && vramSource == AMDGTTMappingSource {
+		return ReadUnifiedPoolAccountAt("/proc", "/sys", "/sys/class/drm")
+	}
+	return nil
 }
 
 // FormatCPU is display-only. Logical CPU count is not part of Fingerprint.Key:

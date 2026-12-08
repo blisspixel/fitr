@@ -179,6 +179,19 @@ func TestAPUGTTPlanKeepsHostAvailabilityOutOfMappingDomain(t *testing.T) {
 	if err := run.prepareCapacityPlan(); err == nil || !strings.Contains(err.Error(), "current memory reading") {
 		t.Fatalf("GTT reserve without allocation headroom = %v", err)
 	}
+
+	// With both GTT headroom and host MemAvailable observed, --capacity-reserve-gb seals a transient plan.
+	u64 := func(v uint64) *uint64 { return &v }
+	fp.UnifiedPool = &device.UnifiedPoolAccount{
+		MemTotalBytes:  u64(60 * advise.GiB),
+		GTTTotalBytes:  u64(30 * advise.GiB),
+		GTTUsedBytes:   u64(6 * advise.GiB),
+		GTTLimitSource: "ttm.pages_limit",
+	}
+	run.result.Device = fp
+	if got := availableObservation(context.Background(), fp, capacity.DomainUnified, time.Unix(1, 0)); got == nil || !strings.Contains(got.Source, "transient") {
+		t.Fatalf("expected transient APU availability observation when UnifiedPool is populated, got %+v", got)
+	}
 }
 
 func TestAPUOverrideStillRequiresResidentContext(t *testing.T) {
