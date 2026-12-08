@@ -83,10 +83,13 @@ func addressableObservation(fp device.Fingerprint, domain capacity.ResourceDomai
 	}
 }
 
+var detectAPUPoolAccount = device.DetectUnifiedPoolAccount
+
 func availableObservation(ctx context.Context, fp device.Fingerprint, domain capacity.ResourceDomain,
 	observedAt time.Time) *capacity.MemoryObservation {
 	if domain == capacity.DomainUnified && fp.VRAMSource == device.AMDGTTMappingSource {
-		if fp.UnifiedPool == nil {
+		pool := detectAPUPoolAccount(fp)
+		if pool == nil {
 			// Host MemAvailable can exceed the GPU mapping limit. Neither it nor
 			// unused GTT mappings alone measure shared-pool allocation headroom.
 			return nil
@@ -96,7 +99,7 @@ func availableObservation(ctx context.Context, fp device.Fingerprint, domain cap
 			return nil
 		}
 		memU64 := uint64(memAvail)
-		obs, err := device.ComputeAPUTransientAvailability(fp.UnifiedPool, &memU64, observedAt, observedAt)
+		obs, err := device.ComputeAPUTransientAvailability(pool, &memU64, observedAt, observedAt)
 		if err != nil || obs == nil || obs.AvailableBytes == 0 || obs.AvailableBytes > uint64(1<<62) {
 			return nil
 		}

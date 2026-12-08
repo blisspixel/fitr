@@ -197,10 +197,9 @@ type Fingerprint struct {
 	// pool, and an operator budget are not interchangeable. Zero with an empty
 	// source means it was not measured; callers must SKIP rather than invent a
 	// card-from-name number.
-	VRAMGb      float64             `json:"vram_gb,omitempty"`
-	VRAMSource  string              `json:"vram_source,omitempty"`
-	UnifiedPool *UnifiedPoolAccount `json:"unified_pool_account,omitempty"`
-	Config      map[string]string   `json:"config"`
+	VRAMGb     float64           `json:"vram_gb,omitempty"`
+	VRAMSource string            `json:"vram_source,omitempty"`
+	Config     map[string]string `json:"config"`
 	// ConfigSource says how Config was obtained. Empty is historical: records
 	// sealed before provenance existed. server-log is the serving runtime's
 	// own startup log. owned-launch is an explicitly sealed child environment.
@@ -425,13 +424,16 @@ func Detect(ctx context.Context, b llm.Backend) Fingerprint {
 		GPU: gpu, GPUDriver: drv, GPUDriverDate: date,
 		Runtime: version, InferenceDevice: placement,
 		GPUBackend: accel, AccelSource: accelSource, VRAMGb: vram, VRAMSource: vsrc,
-		UnifiedPool: detectUnifiedPoolAccount(vsrc), Config: cfg,
+		Config:       cfg,
 		ConfigSource: configSource,
 	}
 }
 
-func detectUnifiedPoolAccount(vramSource string) *UnifiedPoolAccount {
-	if runtime.GOOS == "linux" && vramSource == AMDGTTMappingSource {
+// DetectUnifiedPoolAccount reads the Linux AMD APU host-configuration account
+// when fp uses the DRM GTT mapping domain. Kept outside Fingerprint so the
+// sealed 15-field Fingerprint schema stays frozen.
+func DetectUnifiedPoolAccount(fp Fingerprint) *UnifiedPoolAccount {
+	if runtime.GOOS == "linux" && fp.VRAMSource == AMDGTTMappingSource {
 		return ReadUnifiedPoolAccountAt("/proc", "/sys", "/sys/class/drm")
 	}
 	return nil

@@ -95,12 +95,12 @@ set -eu
 # measured delta, retaining 7,080 bytes of headroom. No dependency was added.
 # CLI wiring for --server-log (#145), experiment depth (#147), experiment ab
 # (#149), AMD APU unified_pool_account and transient reserve (#144), Linux
-# listener argv merging (#148), and Linux owned runtime (#185) add 49,152 bytes
-# in local Go 1.27.4 Windows amd64 builds (17,295,360 -> 17,344,512). The
+# listener argv merging (#148), and Linux owned runtime (#185) add 50,176 bytes
+# in local Go 1.27.4 Windows amd64 builds (17,295,360 -> 17,345,536). The
 # envelope moves by the measured delta, retaining 7,080 bytes of headroom. No
 # dependency was added.
 # CI and releases use this single measured gate.
-max_bytes=17351592
+max_bytes=17352616
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

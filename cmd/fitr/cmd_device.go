@@ -50,9 +50,13 @@ func writeDeviceReport(ctx context.Context, mode string, fp device.Fingerprint, 
 	case "json":
 		encoder := json.NewEncoder(os.Stdout)
 		encoder.SetIndent("", "  ")
-		if err := encoder.Encode(map[string]any{
+		payload := map[string]any{
 			"fingerprint": fp, "key": fp.Key(), "profile": prof.Name,
-		}); err != nil {
+		}
+		if pool := detectAPUPoolAccount(fp); pool != nil {
+			payload["unified_pool_account"] = pool
+		}
+		if err := encoder.Encode(payload); err != nil {
 			errPrint("could not render device: "+err.Error(), "", "")
 			return exitError
 		}
@@ -86,7 +90,7 @@ func writeDeviceIdentity(ctx context.Context, fp device.Fingerprint) {
 	for _, conflict := range fp.IdentityConflicts() {
 		fmt.Printf("  ! identity         %s\n", terminalText(conflict))
 	}
-	writeDeviceUnifiedPool(fp.UnifiedPool)
+	writeDeviceUnifiedPool(detectAPUPoolAccount(fp))
 }
 
 func writeDeviceUnifiedPool(pool *device.UnifiedPoolAccount) {
