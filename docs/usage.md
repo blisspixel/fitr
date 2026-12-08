@@ -270,8 +270,8 @@ of installed RAM as an unconditional model budget.
 | `fitr advise <model> [--vram-gb N] [--ctx N] [--load] [--fit]` | Check model fit and show the next step |
 | `fitr advise <router-model-id> --runtime-memory [--ctx N]` | show the loaded llama-server router allocation per pool; optional context checks the allocation across slots |
 | `fitr suggest [model] [--size-gb N] [--ceiling-gb N]` | project one fixed reviewed library set; shared or unmeasured memory is not a fit; `--ceiling-gb` is an operator ceiling, not a measured resident budget; a pull line is a recipe |
-| `fitr apply [model] [--ctx N]` | print how to persist a measured context; never restarts the server |
-| `fitr tune [a b]` | print request and start-time knobs; a start-time difference is a restart boundary and names whether each side was measured, historical, or unobserved, and which reading a measured value came from; fitr does not restart the server or restore a value |
+| `fitr apply [model] [--ctx N] [--no-mutate]` | print how to persist a measured context; print-only contract (`--no-mutate=false` is refused) |
+| `fitr tune [a b] [--ownership] [--endpoint URL] [--no-mutate]` | print request and start-time knobs, diff restart boundaries, or emit a read-only serving-process ownership and socket-scope report (`--ownership`); print-only contract |
 | `fitr export <model> [--out PATH] [--retonr]` | HTML scorecard, and/or opt-in evidence for [retonr](retonr.md) |
 | `fitr view [model\|result.json] [--display MODE] [--full]` | reopen a saved result; `--full` emits the complete sealed record only with JSON display |
 | `fitr board [--current] [--display MODE] [--full]` | compare by device; `--full` emits complete sealed records only with JSON display |
@@ -1166,9 +1166,17 @@ The preview makes no HTTP requests. The plan digest binds the endpoint,
 model, request count, deadline and synthetic protocol. For an authenticated
 route, set its dedicated `FITR_OPENAI_API_KEY` in the local environment.
 The approved command issues one chat request per case with redirects
-disabled. Its limits are 20 sequential requests, 30 seconds per request,
-120 seconds of declared deadlines in total, and 32 requested output tokens
-per request. Repeating an approved command sends a fresh sequence.
+disabled. Its limits stay 20 requests, 30 seconds per request, 120 seconds of
+declared deadlines in total, and 32 requested output tokens per request by
+default. Optional `--size-class` (`small|medium|large|mixed`),
+`--arrival-ms`, `--schedule-seed`, `--schedule-tolerance-ms`,
+`--target-latency-ms`, and `--target-ttft-ms` seal a bounded arrival schedule,
+synthetic prompt sizes, and client latency targets into the preview digest.
+Offered and dispatched offsets are recorded separately; a schedule the client
+cannot hold within tolerance yields `missed_schedule` (exit 4) with no capacity
+claim. Completions, latency targets met, and verified exact-marker matches are
+reported as three separate counts. Repeating an approved command sends a fresh
+sequence.
 
 Every case asks for a different marker and checks the returned text after
 trimming surrounding whitespace. Duration is measured by the client from
@@ -1201,9 +1209,14 @@ fitr experiment vllm-counters before.prom after.prom --model my-model \
 The bounded profile reads completion counts by finish reason and the count
 of TTFT, queue and end-to-end latency observations. Matching requires the
 full series identity. Drops, decreases and missing rows stay visible.
-Arithmetic changes carry unverified deployment continuity. A restart
-between scrapes can remain invisible, and an increase can include unrelated
-traffic. The report carries no raw labels, local paths or request content.
+Pass `--endpoint-report PATH` (and optional `--endpoint-plan sha256:...`) to
+run a one-directional foreign-traffic check when the scrape window brackets the
+probe: excess engine completions report `foreign_traffic_observed`, while
+matching totals stay `unknown` and per-request attribution remains
+`unresolved`. Arithmetic changes carry unverified deployment continuity. A
+restart between scrapes can remain invisible, and an increase can include
+unrelated traffic. The report carries no raw labels, local paths or request
+content.
 
 ### Serving experiments
 
@@ -1229,9 +1242,19 @@ The measurement enforces four strict evidence rules:
    nonempty completion abandons the experiment before evaluation. The bundle
    retains successful warm-up observations outside evaluated aggregates.
    Historical plans without a warm-up policy can have overlapping phases.
-4. **Tail percentile thresholds**: A percentile is a claim about a distribution's
-   tail. p95 requires at least 20 evaluated samples and is withheld when sample
-   size is below 20. p50 requires at least 3 samples.
+4. **Tail percentile thresholds and bounds**: A percentile is a claim about a
+   distribution's tail. p95 point estimates (`interpolated_point_estimate`)
+   require at least 20 timed observations (and state timed vs evaluated
+   denominators); a distribution-free 95% order-statistic upper bound for p95
+   requires at least 59 independent timed observations. p50 requires at least 3
+   samples.
+5. **Output-digest agreement**: Pass `--control-requests N` to run a sequential
+   control phase alongside concurrent load, and `--declared-engine-flags` to
+   record operator-declared flags (recorded as declared, never observed). fitr
+   hashes outputs as SHA-256 digests only (never storing raw text), separates
+   `runtime_nondeterminism` from `concurrent_divergence`, records `cache_n`
+   where reported, and reports the exact `1 - 0.05^(1/N)` zero-divergence upper
+   bound without claiming determinism.
 
 Nonempty completions count requests that returned text without an error.
 JSON v1 records that count under `accepted_work` and records the per-request
@@ -1275,8 +1298,11 @@ eviction receipt remains open.
 
 ## Apply
 
-`fitr apply [model] [--ctx N]` prints the command to persist a measured
-context on whatever is serving. It never restarts or mutates the process.
+`fitr apply [model] [--ctx N] [--no-mutate]` prints the command to persist a
+measured context on whatever is serving. It never restarts or mutates the
+process, and `--no-mutate=false` is refused. Run `fitr tune --ownership` to
+print a read-only report naming whether the serving listener is a user session
+process or a supervised service and whether its socket is loopback-only.
 When a live process reports `context_length`, apply names that serving
 window. Matching the measured ctx is not "already persisted for next
 launch" - llama-server and Ollama derived tags still need the printout.

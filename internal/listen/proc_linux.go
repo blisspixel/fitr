@@ -79,6 +79,52 @@ func ListenerEnviron(ep Endpoint) (map[string]string, error) {
 	return listenerEnviron(procRoot, ep, readEnviron)
 }
 
+// ListenerCmdline samples /proc/PID/cmdline (bounded to 64 KiB) between two
+// observations of the same listening PID and start ticks so a recycled PID
+// cannot leak launch arguments across the boundary.
+func ListenerCmdline(ep Endpoint) ([]string, error) {
+	return listenerCmdline(procRoot, ep)
+}
+
+const maxCmdlineBytes = 64 << 10
+
+func listenerCmdline(root string, ep Endpoint) ([]string, error) {
+	pid, err := Lookup(root, ep)
+	if err != nil {
+		return nil, err
+	}
+	start, err := processStartTicks(root, pid)
+	if err != nil {
+		return nil, err
+	}
+	data, err := boundedio.ReadFile(filepath.Join(root, strconv.Itoa(pid), "cmdline"), maxCmdlineBytes)
+	if err != nil {
+		return nil, ErrUnobserved
+	}
+	if current, err := Lookup(root, ep); err != nil || current != pid {
+		return nil, ErrUnobserved
+	}
+	if current, err := processStartTicks(root, pid); err != nil || current != start {
+		return nil, ErrUnobserved
+	}
+	return parseProcCmdline(data), nil
+}
+
+func parseProcCmdline(data []byte) []string {
+	if len(data) == 0 {
+		return nil
+	}
+	parts := bytes.Split(data, []byte{0})
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if len(p) == 0 {
+			continue
+		}
+		out = append(out, string(p))
+	}
+	return out
+}
+
 func listenerEnviron(root string, ep Endpoint, read func(string, int) (map[string]string, error)) (map[string]string, error) {
 	pid, err := Lookup(root, ep)
 	if err != nil {

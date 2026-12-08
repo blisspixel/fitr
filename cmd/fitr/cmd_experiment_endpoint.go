@@ -106,7 +106,14 @@ func writeEndpointPreview(plan experiment.EndpointPlan, endpoint, model, mode st
 			fmt.Fprintf(os.Stdout, "  schedule  %d ms spacing, tolerance %d ms\n", plan.ArrivalIntervalMS, plan.ScheduleToleranceMS)
 		}
 		if plan.TargetLatencyMS > 0 || plan.TargetTTFTMS > 0 {
-			fmt.Fprintf(os.Stdout, "  targets   latency<=%dms ttft<=%dms\n", plan.TargetLatencyMS, plan.TargetTTFTMS)
+			var parts []string
+			if plan.TargetLatencyMS > 0 {
+				parts = append(parts, fmt.Sprintf("latency<=%dms", plan.TargetLatencyMS))
+			}
+			if plan.TargetTTFTMS > 0 {
+				parts = append(parts, fmt.Sprintf("ttft<=%dms", plan.TargetTTFTMS))
+			}
+			fmt.Fprintf(os.Stdout, "  targets   %s\n", strings.Join(parts, " "))
 		}
 		fmt.Fprintf(os.Stdout, "  approve   repeat these arguments with --plan %s\n", plan.Digest)
 	}

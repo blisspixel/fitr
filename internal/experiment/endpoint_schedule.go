@@ -38,6 +38,9 @@ func NewScheduledEndpointPlan(endpoint, model string, requests, timeoutSeconds i
 	if opts.ArrivalIntervalMS < 0 || opts.ScheduleToleranceMS < 0 || opts.TargetTTFTMS < 0 || opts.TargetLatencyMS < 0 {
 		return EndpointPlan{}, errors.New("schedule intervals, tolerances, and latency targets must be non-negative")
 	}
+	if opts.ArrivalIntervalMS > maxEndpointWallBudgetMS {
+		return EndpointPlan{}, errors.New("arrival interval exceeds 120 seconds total budget")
+	}
 	if opts.ArrivalIntervalMS == 0 && opts.ScheduleToleranceMS > 0 {
 		return EndpointPlan{}, errors.New("schedule tolerance requires a positive arrival interval")
 	}

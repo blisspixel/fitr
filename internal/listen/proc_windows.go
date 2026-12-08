@@ -38,6 +38,8 @@ func ListeningPID(ep Endpoint) (int, error) {
 // default log is not a substitute.
 func ListenerEnviron(Endpoint) (map[string]string, error) { return nil, ErrUnobserved }
 
+func ListenerCmdline(Endpoint) ([]string, error) { return nil, ErrUnobserved }
+
 func OpenLogs(int) ([]string, error) { return nil, ErrUnobserved }
 
 func inspectOwnershipOS(ep Endpoint) OwnershipInput {

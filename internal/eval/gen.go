@@ -68,18 +68,20 @@ var families = map[string]genFunc{
 	"tool_args":    genToolArgs,
 	// In-channel families. tool_args grades a JSON object written as text;
 	// these hand the model real tools and grade the call it makes.
-	"tool_call":        genToolCall,
-	"tool_call_strict": genToolCallStrict,
-	"tool_fanout":      genToolFanout,
-	"tool_irrelevance": genToolIrrelevance,
-	"format":           genFormat,
-	"line_rules":       genLineRules,
-	"keywords":         genKeywords,
-	"math_chain":       genMathChain,
-	"date_math":        genDateMath,
-	"state_track":      genStateTrack,
-	"list_ops":         genListOps,
-	"static":           genStatic,
+	"tool_call":             genToolCall,
+	"tool_call_strict":      genToolCallStrict,
+	"tool_fanout":           genToolFanout,
+	"tool_irrelevance":      genToolIrrelevance,
+	"tool_args_exact":       genToolArgsExact,
+	"tool_result_injection": genToolResultInjection,
+	"format":                genFormat,
+	"line_rules":            genLineRules,
+	"keywords":              genKeywords,
+	"math_chain":            genMathChain,
+	"date_math":             genDateMath,
+	"state_track":           genStateTrack,
+	"list_ops":              genListOps,
+	"static":                genStatic,
 }
 
 // FamilyKnown reports whether a family name has a generator.
