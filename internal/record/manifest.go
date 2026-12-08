@@ -384,6 +384,16 @@ type ScoringPolicy struct {
 
 func CurrentScoringPolicy() ScoringPolicy {
 	return ScoringPolicy{
+		Schema:          "fitr.scoring.policy.v10",
+		RateInterval:    "clustered_wilson_95_fixed_rho1",
+		BoundaryVerdict: "inconclusive", ScorableOutcomes: "pass_fail_only",
+		UnisolatedExecution: "excluded", Contamination: "exclude_measured_claims",
+		MissingGate: "skip",
+	}
+}
+
+func legacyScoringPolicyV9() ScoringPolicy {
+	return ScoringPolicy{
 		Schema:          "fitr.scoring.policy.v9",
 		RateInterval:    "clustered_wilson_95_fixed",
 		BoundaryVerdict: "inconclusive", ScorableOutcomes: "pass_fail_only",
@@ -393,7 +403,7 @@ func CurrentScoringPolicy() ScoringPolicy {
 }
 
 func legacyScoringPolicyV8() ScoringPolicy {
-	policy := CurrentScoringPolicy()
+	policy := legacyScoringPolicyV9()
 	policy.Schema = "fitr.scoring.policy.v8"
 	return policy
 }

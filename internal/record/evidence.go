@@ -194,6 +194,7 @@ func scorecardForPolicy(got string, measured score.Measured, profile device.Prof
 		score  func(score.Measured, device.Profile) score.Scorecard
 	}{
 		{CurrentScoringPolicy(), score.Score},
+		{legacyScoringPolicyV9(), score.ScoreLegacyV9},
 		{legacyScoringPolicyV8(), score.ScoreLegacyV8},
 		{legacyScoringPolicyV7(), score.ScoreLegacyV7},
 		{legacyScoringPolicyV6(), score.ScoreLegacyV6},
@@ -211,6 +212,31 @@ func scorecardForPolicy(got string, measured score.Measured, profile device.Prof
 		}
 	}
 	return score.Scorecard{}, errors.New("persisted scorecard uses an unsupported scoring policy")
+}
+
+// IsLegacyANOVAScoringPolicy reports whether policyHash identifies one of the
+// pre-v10 scoring policies (v3 through v9) that used the run-estimated ANOVA
+// intra-cluster correlation. Decision evaluation replays those sealed records
+// with their original interval while policy v10 uses fixed rho = 1.
+func IsLegacyANOVAScoringPolicy(policyHash string) bool {
+	if policyHash == "" {
+		return false
+	}
+	for _, policy := range []ScoringPolicy{
+		legacyScoringPolicyV9(),
+		legacyScoringPolicyV8(),
+		legacyScoringPolicyV7(),
+		legacyScoringPolicyV6(),
+		legacyScoringPolicyV5(),
+		legacyScoringPolicyV4(),
+		legacyScoringPolicyV3(),
+	} {
+		hash, err := canonicalJSONDigest("fitr.scoring-policy.v1", policy)
+		if err == nil && hash == policyHash {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Record) completedEvidenceJSON(profile device.Profile) ([]byte, error) {

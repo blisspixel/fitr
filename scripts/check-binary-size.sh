@@ -77,8 +77,13 @@ set -eu
 # add 46,080 bytes in local Go 1.27.4 Windows amd64 builds
 # (17,135,104 -> 17,181,184). The envelope moves by the measured delta,
 # retaining 7,080 bytes of headroom. No dependency was added.
+# Monotone scoring policy v10 (#189), family-ceiling notices (#191), named
+# latency estimands and serving tail bounds (#192), and actionable auto budget
+# refusals (#182) add 29,184 bytes in local Go 1.27.4 Windows amd64 builds
+# (17,181,184 -> 17,210,368). The envelope moves by the measured delta,
+# retaining 7,080 bytes of headroom. No dependency was added.
 # CI and releases use this single measured gate.
-max_bytes=17188264
+max_bytes=17217448
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

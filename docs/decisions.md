@@ -174,9 +174,17 @@ quality zero, and the requirement is blocked. An unknown cache receipt stays
 unresolved instead. `request_ttft_seconds` does not claim to be uncached.
 Loaded TTFT also requires the gated request's residency support claim. A fast
 request with unknown residency remains visible but cannot establish loaded
-responsiveness. When repeated measurements carry a standard deviation, the
-95 percent t interval must clear the bound. A point estimate on the preferred
-side of the threshold is unresolved when its interval crosses that threshold.
+responsiveness. When repeated measurements carry a standard deviation, the 95 percent
+Student-t interval for the **mean** (`estimand: "mean"`, the default) must
+clear the bound. A mean requirement says where the repeat-mean sits; individual
+requests can still exceed an `at_most` threshold while the mean clears it.
+Every performance requirement result names the estimand (`mean` or
+`next_request`). Setting optional `estimand: "next_request"` seals a 95
+percent Student-t prediction interval (`mean +/- t_{n-1, 0.975} * s * sqrt(1 + 1/n)`)
+for one future observation under the independent normal-repeat model, and
+requires at least two repeats with finite spread. Specs omitting `estimand`
+evaluate unchanged as `mean`. A point estimate on the preferred side of the
+threshold is unresolved when its interval crosses that threshold.
 
 ### Capacity
 

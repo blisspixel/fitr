@@ -539,8 +539,12 @@ func (plan Plan) validateLimits() error {
 	if plan.PointRequests < 1 || plan.PointRequests > 4096 || plan.PointRequestedOutputTokens < 1 || plan.PointRequestedOutputTokens > 1e9 || limits.MaxRequests < 1 || limits.MaxRequests > 4096 || limits.MaxRequestedOutputTokens < 1 || limits.MaxRequestedOutputTokens > 1e9 {
 		return errors.New("auto request limits exceed supported bounds")
 	}
-	if limits.MaxPoints < 2*int(n) || limits.MaxPoints > 16 || limits.MaxRequests < 2*n*plan.PointRequests || limits.MaxRequestedOutputTokens < 2*n*plan.PointRequestedOutputTokens {
-		return errors.New("auto limits must fund the complete exploration and confirmation schedules before inference")
+	minPoints := 2 * int(n)
+	minRequests := 2 * n * plan.PointRequests
+	minTokens := 2 * n * plan.PointRequestedOutputTokens
+	if limits.MaxPoints < minPoints || limits.MaxPoints > 16 || limits.MaxRequests < minRequests || limits.MaxRequestedOutputTokens < minTokens {
+		return fmt.Errorf("auto limits must fund the complete exploration and confirmation schedules before inference; this %d-candidate plan needs at least --max-points %d --max-requests %d --max-requested-output-tokens %d (%s)",
+			n, minPoints, minRequests, minTokens, largestFundedShortlist(limits, plan.PointRequests, plan.PointRequestedOutputTokens))
 	}
 	if limits.WallSeconds < 2 || limits.WallSeconds > 86400 || limits.ConfirmationWallSeconds < 1 || limits.ConfirmationWallSeconds >= limits.WallSeconds {
 		return errors.New("auto needs a wall limit up to 24 hours and a protected confirmation time allowance")

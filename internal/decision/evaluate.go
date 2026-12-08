@@ -242,6 +242,10 @@ func evaluateBehaviorRate(result *record.Record, id string, requirement Behavior
 			[]string{"scorable observations"}, behaviorAction(requirement.Need))
 	}
 	interval := pool.Interval()
+	if result.Manifest != nil && result.Manifest.Provenance != nil &&
+		record.IsLegacyANOVAScoringPolicy(result.Manifest.Provenance.ScoringPolicySHA256) {
+		interval = pool.IntervalLegacyANOVA()
+	}
 	independent := pool.IndependentFamilies()
 	outcome := RequirementResult{
 		ID: id, Observed: float64Pointer(observed), Unit: analysis.UnitFraction,
@@ -411,10 +415,12 @@ func evaluatePerformance(report analysis.Report, id string, requirement Performa
 		return unresolvedRequirement(id, "the observation does not support the requested latency or throughput state",
 			[]string{string(claim)}, performanceAction(requirement.Metric))
 	}
-	if low, high, ok := performanceInterval(observation); ok {
-		state, reason := compareInterval(low, high, requirement.AtLeast, requirement.AtMost)
-		outcome := RequirementResult{ID: id, State: state, Observed: cloneFloat64(observation.Estimate),
-			Unit: observation.Unit, IntervalLow: &low, IntervalHigh: &high, Reason: reason,
+	estimand := requirement.resolvedEstimand()
+	if low, high, ok := performanceIntervalForEstimand(observation, estimand); ok {
+		state, reason := compareInterval(requirement.Metric, estimand, low, high, requirement.AtLeast, requirement.AtMost)
+		outcome := RequirementResult{ID: id, State: state, Estimand: estimand,
+			Observed: cloneFloat64(observation.Estimate),
+			Unit:     observation.Unit, IntervalLow: &low, IntervalHigh: &high, Reason: reason,
 			EvidenceRefs: []string{"analysis.performance." + string(requirement.Metric)}}
 		if state == RequirementUnresolved {
 			outcome.Missing = []string{"enough performance evidence to resolve the declared bound"}
@@ -422,45 +428,75 @@ func evaluatePerformance(report analysis.Report, id string, requirement Performa
 		}
 		return outcome
 	}
-	state, reason := compareBound(*observation.Estimate, requirement.AtLeast, requirement.AtMost)
-	return RequirementResult{ID: id, State: state, Observed: cloneFloat64(observation.Estimate),
+	if estimand == EstimandNextRequest {
+		return RequirementResult{
+			ID: id, State: RequirementUnresolved, Estimand: estimand,
+			Observed: cloneFloat64(observation.Estimate), Unit: observation.Unit,
+			Reason:       fmt.Sprintf("next-request %s prediction interval requires at least 2 repeated observations with finite spread", requirement.Metric),
+			EvidenceRefs: []string{"analysis.performance." + string(requirement.Metric)},
+			Missing:      []string{"at least 2 repeated performance observations"},
+			NextAction:   performanceAction(requirement.Metric),
+		}
+	}
+	state, reason := compareMeanPointBound(requirement.Metric, *observation.Estimate, requirement.AtLeast, requirement.AtMost)
+	return RequirementResult{ID: id, State: state, Estimand: estimand, Observed: cloneFloat64(observation.Estimate),
 		Unit: observation.Unit, Reason: reason,
 		EvidenceRefs: []string{"analysis.performance." + string(requirement.Metric)}}
 }
 
-func performanceInterval(observation analysis.PerformanceObservation) (float64, float64, bool) {
+func performanceIntervalForEstimand(observation analysis.PerformanceObservation, estimand PerformanceEstimand) (float64, float64, bool) {
 	if observation.Estimate == nil || observation.SD == nil || observation.SampleCount < 2 {
 		return 0, 0, false
 	}
-	margin := stats.TCrit975(float64(observation.SampleCount-1)) * *observation.SD /
-		math.Sqrt(float64(observation.SampleCount))
+	n := float64(observation.SampleCount)
+	tCrit := stats.TCrit975(n - 1)
+	var scale float64
+	if estimand == EstimandNextRequest {
+		scale = math.Sqrt(1 + 1/n)
+	} else {
+		scale = 1 / math.Sqrt(n)
+	}
+	margin := tCrit * *observation.SD * scale
 	return math.Max(0, *observation.Estimate-margin), *observation.Estimate + margin, true
 }
 
-func compareInterval(low, high float64, atLeast, atMost *float64) (RequirementState, string) {
+func estimandLabel(metric PerformanceMetric, estimand PerformanceEstimand) string {
+	if estimand == EstimandNextRequest {
+		return fmt.Sprintf("next-request %s prediction", metric)
+	}
+	return fmt.Sprintf("mean %s", metric)
+}
+
+func compareMeanPointBound(metric PerformanceMetric, observed float64, atLeast, atMost *float64) (RequirementState, string) {
+	state, base := compareBound(observed, atLeast, atMost)
+	return state, fmt.Sprintf("mean %s, %s", metric, base)
+}
+
+func compareInterval(metric PerformanceMetric, estimand PerformanceEstimand, low, high float64, atLeast, atMost *float64) (RequirementState, string) {
+	prefix := estimandLabel(metric, estimand)
 	if atLeast != nil {
 		switch {
 		case low >= *atLeast:
 			return RequirementEstablished,
-				fmt.Sprintf("95%% lower bound %.4g clears minimum %.4g", low, *atLeast)
+				fmt.Sprintf("%s, 95%% lower bound %.4g clears minimum %.4g", prefix, low, *atLeast)
 		case high < *atLeast:
 			return RequirementDisproven,
-				fmt.Sprintf("95%% upper bound %.4g is below minimum %.4g", high, *atLeast)
+				fmt.Sprintf("%s, 95%% upper bound %.4g is below minimum %.4g", prefix, high, *atLeast)
 		default:
 			return RequirementUnresolved,
-				fmt.Sprintf("95%% interval [%.4g, %.4g] crosses minimum %.4g", low, high, *atLeast)
+				fmt.Sprintf("%s, 95%% interval [%.4g, %.4g] crosses minimum %.4g", prefix, low, high, *atLeast)
 		}
 	}
 	switch {
 	case high <= *atMost:
 		return RequirementEstablished,
-			fmt.Sprintf("95%% upper bound %.4g is within maximum %.4g", high, *atMost)
+			fmt.Sprintf("%s, 95%% upper bound %.4g is within maximum %.4g", prefix, high, *atMost)
 	case low > *atMost:
 		return RequirementDisproven,
-			fmt.Sprintf("95%% lower bound %.4g exceeds maximum %.4g", low, *atMost)
+			fmt.Sprintf("%s, 95%% lower bound %.4g exceeds maximum %.4g", prefix, low, *atMost)
 	default:
 		return RequirementUnresolved,
-			fmt.Sprintf("95%% interval [%.4g, %.4g] crosses maximum %.4g", low, high, *atMost)
+			fmt.Sprintf("%s, 95%% interval [%.4g, %.4g] crosses maximum %.4g", prefix, low, high, *atMost)
 	}
 }
 

@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/blisspixel/fitr/internal/decision"
+	"github.com/blisspixel/fitr/internal/eval"
 	"github.com/blisspixel/fitr/internal/record"
 	"github.com/blisspixel/fitr/internal/render"
 	"github.com/blisspixel/fitr/internal/role"
@@ -91,6 +93,11 @@ func parseRoleOptions(action string, args []string) (roleOptions, []string, int)
 		if err := spec.Validate(); err != nil {
 			errPrint(err.Error(), "", "provide a quality need, positive memory budget and supported context")
 			return options, nil, exitUsage
+		}
+		if count, known := eval.NeedFamilyCounts()[options.quality]; known {
+			if notice := eval.NeedFamilyCeilingNotice(options.quality, count); notice != "" {
+				fmt.Fprintf(os.Stderr, "note: %s\n", notice)
+			}
 		}
 	}
 	return options, append([]string{}, fs.Args()...), exitOK

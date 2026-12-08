@@ -119,6 +119,49 @@ func ClusteredWilson(clusters []Cluster) Interval {
 	return Interval{Point: round(p, 4), Lo: round(lo, 4), Hi: round(hi, 4), N: summary.n}
 }
 
+// ClusteredWilsonFixedRho evaluates the same Rao-Scott cluster-adjusted Wilson
+// interval as ClusteredWilson, but fixes the intra-cluster correlation rho
+// before the run rather than estimating it from the outcomes being judged.
+//
+// Because n_eff then depends solely on the predeclared cluster sizes, Lo and
+// Hi are strictly monotone in passes: converting a FAIL to a PASS can never
+// lower Lo or turn a PASS into INCONCLUSIVE. With rho = 1.0 (policy v10),
+// each family contributes at most one effective unit (Kish's n^2 / sum(n_i^2)),
+// matching what an all-pass run already receives under ClusteredWilson.
+func ClusteredWilsonFixedRho(clusters []Cluster, rho float64) Interval {
+	summary := summarizeClusters(clusters)
+	if summary.n <= 0 {
+		return Wilson(0, 0)
+	}
+	if math.IsNaN(rho) || rho < 0 {
+		rho = 0
+	}
+	if rho > 1 {
+		rho = 1
+	}
+	p := float64(summary.passes) / float64(summary.n)
+	iid := Wilson(summary.passes, summary.n)
+	if summary.equalSingletons {
+		return iid
+	}
+	if summary.groups == 1 {
+		lo, hi := wilsonRate(p, 1)
+		return Interval{Point: round(p, 4), Lo: round(min(lo, iid.Lo), 4),
+			Hi: round(max(hi, iid.Hi), 4), N: summary.n}
+	}
+	meanSize := float64(summary.n) / float64(summary.groups)
+	sizeCV2 := clusterSizeCV2(clusters, summary.groups, meanSize)
+	nEff := effectiveClusterN(summary.n, meanSize, sizeCV2, rho)
+	lo, hi := wilsonRate(p, nEff)
+	if lo > iid.Lo {
+		lo = iid.Lo
+	}
+	if hi < iid.Hi {
+		hi = iid.Hi
+	}
+	return Interval{Point: round(p, 4), Lo: round(lo, 4), Hi: round(hi, 4), N: summary.n}
+}
+
 type clusterSummary struct {
 	passes, n, groups int
 	equalSingletons   bool

@@ -370,14 +370,7 @@ func writeServingExperimentText(report experiment.ServingReport) {
 		"request duration mean", report.ServerTiming.MeanMillis,
 		formatServingDuration(report.ServerTiming.P50Millis),
 		formatServingDuration(report.ServerTiming.P95Millis), report.ServerTiming.MaxMillis)
-	if report.TTFT != nil {
-		fmt.Fprintf(os.Stdout, "  %-24s %.2f ms (p50: %s, p95: %s)\n",
-			"request TTFT mean", report.TTFT.MeanMillis,
-			formatServingDuration(report.TTFT.P50Millis),
-			formatServingDuration(report.TTFT.P95Millis))
-	} else {
-		fmt.Fprintf(os.Stdout, "  %-24s unobserved\n", "request TTFT")
-	}
+	writeServingTTFTSummary(report)
 
 	fmt.Fprintln(os.Stdout, "\nREQUEST OUTCOMES")
 	fmt.Fprintf(os.Stdout, "  %-24s %d/%d (%.1f%%, %.2f/min)\n",
@@ -403,6 +396,31 @@ func formatServingDuration(ms *float64) string {
 		return "withheld"
 	}
 	return fmt.Sprintf("%.2f ms", *ms)
+}
+
+func writeServingTTFTSummary(report experiment.ServingReport) {
+	if report.TTFT == nil {
+		fmt.Fprintf(os.Stdout, "  %-24s unobserved\n", "request TTFT")
+		return
+	}
+	denom := ""
+	if report.TTFT.EvaluatedCount > 0 {
+		denom = fmt.Sprintf(", %d timed of %d evaluated", report.TTFT.SampleSize, report.TTFT.EvaluatedCount)
+	}
+	fmt.Fprintf(os.Stdout, "  %-24s %.2f ms (p50: %s, observed p95 est: %s%s)\n",
+		"request TTFT mean", report.TTFT.MeanMillis,
+		formatServingDuration(report.TTFT.P50Millis),
+		formatServingDuration(report.TTFT.P95Millis), denom)
+	if report.TTFT.P95UpperBound95Millis != nil {
+		fmt.Fprintf(os.Stdout, "  %-24s %.2f ms (order-statistic sample max, independent timed population)\n",
+			"request TTFT p95 95% UB", *report.TTFT.P95UpperBound95Millis)
+	} else if report.TTFT.P95Millis != nil {
+		fmt.Fprintf(os.Stdout, "  %-24s withheld (needs >=%d independent timed observations)\n",
+			"request TTFT p95 bound", experiment.MinSampleSizeP95Bound)
+	}
+	if report.TTFTDeadline != nil {
+		fmt.Fprintf(os.Stdout, "  %-24s %s\n", "first-token deadline", terminalText(report.TTFTDeadline.Summary))
+	}
 }
 
 func formatServingRate(rate *float64) string {

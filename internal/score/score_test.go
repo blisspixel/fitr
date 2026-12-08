@@ -498,7 +498,7 @@ func TestPoolVerdictDeadFamilyRemainsConservative(t *testing.T) {
 		{Family: "strong", Passes: 18, N: 18},
 		{Family: "dead", Passes: 0, N: 2},
 	}}
-	if verdict := poolVerdict(pooled, profile, "structured_output", "valid"); verdict.State == Pass {
+	if verdict := poolVerdict(pooled, profile, "structured_output", "valid", true); verdict.State == Pass {
 		t.Fatalf("thin pooled evidence passed unexpectedly: %+v", verdict)
 	}
 }
