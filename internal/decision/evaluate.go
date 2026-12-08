@@ -514,6 +514,18 @@ func performanceObservation(performance analysis.Performance, metric Performance
 }
 
 func evaluateCapacity(report analysis.Report, id string, requirement CapacityRequirement) RequirementResult {
+	if report.Capacity.Paged && !requirement.AllowPaged {
+		detail := "configuration relies on paging weights from storage; set allow_paged to permit paged execution"
+		if report.Capacity.PagingReason != "" {
+			detail = "configuration relies on paging (" + report.Capacity.PagingReason + "); set allow_paged to permit paged execution"
+		}
+		return RequirementResult{
+			ID:           id,
+			State:        RequirementDisproven,
+			Reason:       detail,
+			EvidenceRefs: []string{"analysis.capacity.paged"},
+		}
+	}
 	resident := report.Capacity.Resident
 	if resident == nil || resident.Estimate == nil {
 		return unresolvedRequirement(id, "exact-context resident allocation is unavailable",

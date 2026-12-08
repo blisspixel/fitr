@@ -120,6 +120,7 @@ type CapacityRequirement struct {
 	MaximumResidentBytes int64   `json:"maximum_resident_bytes,omitempty"`
 	MaximumResidentGB    float64 `json:"maximum_resident_gb,omitempty"`
 	RequestedContext     int     `json:"requested_context,omitempty"`
+	AllowPaged           bool    `json:"allow_paged,omitempty"`
 }
 
 func (s DecisionSpec) Validate() error {

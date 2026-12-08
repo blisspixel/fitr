@@ -1,0 +1,288 @@
+package experiment
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/blisspixel/fitr/internal/record"
+)
+
+const (
+	DepthPlanSchema    = "fitr.experiment.depth.plan.v1"
+	DepthReportSchema  = "fitr.experiment.depth.report.v1"
+	maxDepthTargets    = 16
+	maxDepthContentLen = 32 << 20
+	maxDepthDirFiles   = 1024
+)
+
+// SealedContentDescriptor commits to operator-supplied content via SHA-256 and
+// byte length without ever storing or exporting raw text (#147, #150).
+type SealedContentDescriptor struct {
+	Kind       string `json:"kind"` // "real" | "synthetic"
+	SHA256     string `json:"sha256,omitempty"`
+	ByteLength int64  `json:"byte_length,omitempty"`
+}
+
+// SealPrivateContent hashes a regular file or sorted regular files inside a
+// directory up to maxDepthContentLen bytes. Never retains or returns raw text
+// in the descriptor. Symlinks and non-regular files are refused.
+func SealPrivateContent(path string) (SealedContentDescriptor, error) {
+	if strings.TrimSpace(path) == "" {
+		return SealedContentDescriptor{Kind: "synthetic"}, nil
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return SealedContentDescriptor{}, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return SealedContentDescriptor{}, errors.New("content path must not be a symlink")
+	}
+	h := sha256.New()
+	var total int64
+	if info.Mode().IsRegular() {
+		n, err := hashBoundedRegularFile(path, h, maxDepthContentLen)
+		if err != nil {
+			return SealedContentDescriptor{}, err
+		}
+		total = n
+	} else if info.IsDir() {
+		n, err := hashBoundedDir(path, h, maxDepthContentLen)
+		if err != nil {
+			return SealedContentDescriptor{}, err
+		}
+		total = n
+	} else {
+		return SealedContentDescriptor{}, errors.New("content path must be a regular file or directory")
+	}
+	if total == 0 {
+		return SealedContentDescriptor{}, errors.New("content is empty")
+	}
+	return SealedContentDescriptor{
+		Kind:       "real",
+		SHA256:     "sha256:" + hex.EncodeToString(h.Sum(nil)),
+		ByteLength: total,
+	}, nil
+}
+
+func hashBoundedDir(dir string, h io.Writer, budget int64) (int64, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.IsDir() || e.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		names = append(names, e.Name())
+	}
+	sort.Strings(names)
+	if len(names) > maxDepthDirFiles {
+		return 0, fmt.Errorf("content directory exceeds %d files", maxDepthDirFiles)
+	}
+	var total int64
+	for _, name := range names {
+		p := filepath.Join(dir, name)
+		n, err := hashBoundedRegularFile(p, h, budget-total)
+		if err != nil {
+			return 0, err
+		}
+		total += n
+	}
+	return total, nil
+}
+
+func hashBoundedRegularFile(path string, dst io.Writer, remaining int64) (int64, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return 0, fmt.Errorf("content entry %s is not a regular file", filepath.Base(path))
+	}
+	if info.Size() > remaining {
+		return 0, fmt.Errorf("content exceeds %d byte limit", maxDepthContentLen)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	n, err := io.Copy(dst, io.LimitReader(f, remaining+1))
+	if err != nil {
+		return 0, err
+	}
+	if n > remaining {
+		return 0, fmt.Errorf("content exceeds %d byte limit", maxDepthContentLen)
+	}
+	return n, nil
+}
+
+type DepthPlan struct {
+	Schema               string                  `json:"schema"`
+	PlanSHA256           string                  `json:"plan_sha256"`
+	Model                record.ModelIdentity    `json:"model"`
+	DeviceKey            string                  `json:"device_key"`
+	Targets              []int                   `json:"targets"`
+	Content              SealedContentDescriptor `json:"content"`
+	StepTimeLimitSeconds int64                   `json:"step_time_limit_seconds,omitempty"`
+}
+
+func NewDepthPlan(model record.ModelIdentity, deviceKey string, targets []int, content SealedContentDescriptor, stepTimeLimitSec int64) (DepthPlan, error) {
+	if strings.TrimSpace(model.Resolved) == "" || strings.TrimSpace(deviceKey) == "" {
+		return DepthPlan{}, errors.New("depth plan requires model and device key")
+	}
+	if len(targets) == 0 || len(targets) > maxDepthTargets {
+		return DepthPlan{}, fmt.Errorf("depth plan requires 1 to %d ascending token targets", maxDepthTargets)
+	}
+	prev := 0
+	for _, t := range targets {
+		if t <= prev || t > maximumContextTokens {
+			return DepthPlan{}, errors.New("depth targets must be strictly ascending positive token counts")
+		}
+		prev = t
+	}
+	if content.Kind == "" {
+		content.Kind = "synthetic"
+	}
+	if content.Kind != "real" && content.Kind != "synthetic" {
+		return DepthPlan{}, fmt.Errorf("unsupported content kind %q", content.Kind)
+	}
+	if stepTimeLimitSec < 0 {
+		return DepthPlan{}, errors.New("step time limit must be non-negative")
+	}
+	plan := DepthPlan{
+		Schema:               DepthPlanSchema,
+		Model:                model,
+		DeviceKey:            strings.TrimSpace(deviceKey),
+		Targets:              append([]int(nil), targets...),
+		Content:              content,
+		StepTimeLimitSeconds: stepTimeLimitSec,
+	}
+	digest, err := factorDigest("depth_plan", plan)
+	if err != nil {
+		return DepthPlan{}, err
+	}
+	plan.PlanSHA256 = digest
+	return plan, nil
+}
+
+type DepthStepObservation struct {
+	TargetTokens            int      `json:"target_tokens"`
+	Outcome                 string   `json:"outcome"` // "measured" | "skipped_projected_over_limit" | "cache_invalid" | "unavailable"
+	PromptTokens            int      `json:"prompt_tokens,omitempty"`
+	PrefillSeconds          float64  `json:"prefill_seconds,omitempty"`
+	PrefillTPS              float64  `json:"prefill_tps,omitempty"`
+	DecodeTPS               float64  `json:"decode_tps,omitempty"`
+	CachedTokens            *int     `json:"cached_tokens,omitempty"`
+	CacheKnown              bool     `json:"cache_known,omitempty"`
+	ProjectedPrefillSeconds *float64 `json:"projected_prefill_seconds,omitempty"`
+	Paged                   bool     `json:"paged,omitempty"`
+	Reason                  string   `json:"reason,omitempty"`
+}
+
+// ProjectColdPrefillSeconds estimates cold prefill duration at targetTokens
+// from prior measured cold steps. Uses the worst-case (highest sec/token) slope
+// between the last two measured depths (or single-point linear scaling if only
+// one point exists) so slowdown at longer depths is not understated.
+func ProjectColdPrefillSeconds(measured []DepthStepObservation, targetTokens int) (float64, bool) {
+	var valid []DepthStepObservation
+	for _, s := range measured {
+		if s.Outcome == "measured" && s.PromptTokens > 0 && s.PrefillSeconds > 0 &&
+			!math.IsNaN(s.PrefillSeconds) && !math.IsInf(s.PrefillSeconds, 0) && isColdCacheValid(s) {
+			valid = append(valid, s)
+		}
+	}
+	if len(valid) == 0 || targetTokens <= 0 {
+		return 0, false
+	}
+	last := valid[len(valid)-1]
+	linear := last.PrefillSeconds * (float64(targetTokens) / float64(last.PromptTokens))
+	if len(valid) == 1 || targetTokens <= last.PromptTokens {
+		return linear, true
+	}
+	prev := valid[len(valid)-2]
+	if last.PromptTokens > prev.PromptTokens && last.PrefillSeconds > prev.PrefillSeconds {
+		marginalSlope := (last.PrefillSeconds - prev.PrefillSeconds) / float64(last.PromptTokens-prev.PromptTokens)
+		extrap := last.PrefillSeconds + marginalSlope*float64(targetTokens-last.PromptTokens)
+		return math.Max(linear, extrap), true
+	}
+	return linear, true
+}
+
+func isColdCacheValid(s DepthStepObservation) bool {
+	return s.CacheKnown && s.CachedTokens != nil && *s.CachedTokens == 0
+}
+
+type DepthReport struct {
+	Schema  string                 `json:"schema"`
+	Plan    DepthPlan              `json:"plan"`
+	Steps   []DepthStepObservation `json:"steps"`
+	Summary string                 `json:"summary"`
+}
+
+// AnalyzeDepth enforces cold-prefill cache validity and separates skipped-over-
+// limit steps from failures or zeros.
+func AnalyzeDepth(plan DepthPlan, steps []DepthStepObservation) DepthReport {
+	out := make([]DepthStepObservation, 0, len(steps))
+	measuredCount, skippedCount, invalidCount := 0, 0, 0
+	for _, s := range steps {
+		cp := s
+		if cp.Outcome == "measured" && !isColdCacheValid(cp) {
+			cp.Outcome = "cache_invalid"
+			cp.Reason = "cold prefill requires cache_known=true and cached_tokens=0"
+			invalidCount++
+		} else {
+			switch cp.Outcome {
+			case "measured":
+				measuredCount++
+			case "skipped_projected_over_limit":
+				skippedCount++
+			default:
+				invalidCount++
+			}
+		}
+		out = append(out, cp)
+	}
+	return DepthReport{
+		Schema: DepthReportSchema,
+		Plan:   plan,
+		Steps:  out,
+		Summary: fmt.Sprintf("content=%s measured=%d skipped_over_limit=%d invalid_or_unavailable=%d",
+			plan.Content.Kind, measuredCount, skippedCount, invalidCount),
+	}
+}
+
+// SatisfiesColdPrefillRequirement evaluates whether a depth report satisfies
+// a cold_prefill_seconds_at threshold, enforcing real-content gating and
+// refusing skipped/cached/synthetic shortcuts.
+func (r DepthReport) SatisfiesColdPrefillRequirement(targetTokens int, maxSeconds float64, requireRealContent bool) (state, reason string) {
+	if requireRealContent && r.Plan.Content.Kind != "real" {
+		return "unresolved", "requirement demands real content, but depth plan used synthetic content"
+	}
+	for _, step := range r.Steps {
+		if step.TargetTokens != targetTokens {
+			continue
+		}
+		switch step.Outcome {
+		case "measured":
+			if step.PrefillSeconds <= maxSeconds {
+				return "established", fmt.Sprintf("cold prefill at %d tokens took %.2fs (<= %.2fs)", targetTokens, step.PrefillSeconds, maxSeconds)
+			}
+			return "disproven", fmt.Sprintf("cold prefill at %d tokens took %.2fs (> %.2fs)", targetTokens, step.PrefillSeconds, maxSeconds)
+		case "skipped_projected_over_limit":
+			return "disproven", fmt.Sprintf("step at %d tokens skipped because projected cold prefill exceeded limit", targetTokens)
+		default:
+			return "unresolved", fmt.Sprintf("step at %d tokens did not produce a valid cold prefill (%s)", targetTokens, step.Outcome)
+		}
+	}
+	return "unresolved", fmt.Sprintf("no depth observation recorded at %d tokens", targetTokens)
+}

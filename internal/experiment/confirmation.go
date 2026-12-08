@@ -34,6 +34,7 @@ type ConfirmationPlan struct {
 	Repeats            int                    `json:"repeats"`
 	Level              string                 `json:"level"`
 	Budget             *ConfirmationBudget    `json:"budget,omitempty"`
+	InterleavedOrder   []string               `json:"interleaved_order,omitempty"`
 }
 
 type ConfirmationBundle struct {
@@ -59,6 +60,17 @@ func NewConfirmationPlanWithBudget(candidates []record.ModelIdentity, deviceKey 
 		Schema: ConfirmationPlanSchema, Candidates: append([]record.ModelIdentity(nil), candidates...),
 		DeviceKey: strings.TrimSpace(deviceKey), SeedSet: "confirm-" + hex.EncodeToString(seedBytes),
 		RequestedContext: requestedContext, Repeats: repeats, Level: "full", Budget: budget,
+	}
+	if len(candidates) >= 2 && repeats >= 2 {
+		names := make([]string, len(candidates))
+		for i, c := range candidates {
+			names[i] = c.Resolved
+		}
+		var seed uint64
+		for i := range 8 {
+			seed = (seed << 8) | uint64(seedBytes[i])
+		}
+		plan.InterleavedOrder = CounterbalancedCandidateOrder(names, repeats, seed)
 	}
 	specDigest, err := factorDigest("confirmation_decision_spec", spec)
 	if err != nil {

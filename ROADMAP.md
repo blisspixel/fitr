@@ -1521,11 +1521,13 @@ nothing come before any restart code.
       restore. A copy of the listening process environment may not. An absent
       key does not inherit the map's reading. A value nobody observed stays
       unobserved. fitr does not restore a value and does not restart the server.
-- [ ] **A read-only ownership report.** Say whether the serving process is a
+- [x] **A read-only ownership report.** Say whether the serving process is a
       user session process or a supervised service, which supervisor holds it,
-      and whether its socket is loopback-only. Print it; change nothing.
-- [ ] **`--no-mutate`.** Establish the flag and its print-only contract before
-      anything can mutate, so the escape hatch predates the hazard.
+      and whether its socket is loopback-only. Print it (`fitr tune --ownership`);
+      change nothing.
+- [x] **`--no-mutate`.** Established on `fitr tune` and `fitr apply` with a
+      print-only contract (`--no-mutate=false` is refused) before anything can
+      mutate, so the escape hatch predates the hazard.
 - [ ] **`fitr tune --scratch`.** Sweep knobs on a fitr-owned instance. Cache
       dtype is already in the device key, so the sweep separates its own
       evidence with no new machinery, and the owned Windows launcher already
@@ -1557,9 +1559,12 @@ request-bound observations.
    before sending load. Keep client system identity, endpoint alias, and
    independently supplied deployment identity distinct. An opaque endpoint
    can still answer client latency and completion questions.
-   The first slice, `fitr experiment endpoint`, previews and approves a
-   bounded sequential exact-marker test. Arrival schedules, workload mixes,
-   latency targets and live validation on a direct vLLM endpoint remain open.
+   `fitr experiment endpoint` previews and approves bounded synthetic tests,
+   including optional arrival schedules, synthetic size classes, client latency
+   targets, offered vs dispatched timing, `missed_schedule` disposition, and
+   separate completion/target/verified counts while keeping defaults at 20
+   requests / 30s / 120s / 32 output tokens. Live validation on a direct GPU
+   vLLM endpoint remains open.
 2. **Add one native vLLM receipt.** Pin the engine release and image,
    artifact and tokenizer revisions, context cap, GPU topology and
    parallelism. Read a bounded allowlist of metrics under a read-only

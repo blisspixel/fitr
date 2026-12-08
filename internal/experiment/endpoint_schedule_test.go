@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"sync/atomic"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,50 +106,50 @@ func TestProbeEndpointMissedScheduleDisposition(t *testing.T) {
 	}
 }
 
-func TestProbeEndpointSeparatesCompletionsTargetsAndVerified(t *testing.T) {
-	var n atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		i := n.Add(1)
-		w.Header().Set("Content-Type", "application/json")
-		switch i {
-		case 1:
-			// Clean verified match on time.
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"choices": []map[string]any{{
-					"finish_reason": "stop",
-					"message":       map[string]any{"role": "assistant", "content": "FITR_CHECK_01"},
-				}},
-			})
-		case 2:
-			// Wrong answer on time: counts as completion + target met, NOT verified match.
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"choices": []map[string]any{{
-					"finish_reason": "stop",
-					"message":       map[string]any{"role": "assistant", "content": "WRONG_TEXT"},
-				}},
-			})
-		case 3:
-			// Refusal: not completion, not target met, not verified match.
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"choices": []map[string]any{{
-					"finish_reason": "content_filter",
-					"message":       map[string]any{"role": "assistant", "content": ""},
-				}},
-			})
-		default:
-			// Timeout.
-			time.Sleep(1500 * time.Millisecond)
+func endpointOutcomesTestHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Messages []struct {
+			Content string `json:"content"`
+		} `json:"messages"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	prompt := ""
+	if len(req.Messages) > 0 {
+		prompt = req.Messages[0].Content
+	}
+	w.Header().Set("Content-Type", "application/json")
+	switch {
+	case strings.Contains(prompt, "FITR_CHECK_01"):
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{"finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": "FITR_CHECK_01"}}},
+		})
+	case strings.Contains(prompt, "FITR_CHECK_02"):
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{"finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": "WRONG_TEXT"}}},
+		})
+	case strings.Contains(prompt, "FITR_CHECK_03"):
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{"finish_reason": "content_filter", "message": map[string]any{"role": "assistant", "content": ""}}},
+		})
+	default:
+		select {
+		case <-r.Context().Done():
+		case <-time.After(3 * time.Second):
 		}
-	}))
+	}
+}
+
+func TestProbeEndpointSeparatesCompletionsTargetsAndVerified(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(endpointOutcomesTestHandler))
 	defer srv.Close()
 
 	client, err := openaicompat.NewEndpointProbe(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := NewScheduledEndpointPlan(client.URL(), "demo", 4, 1, EndpointScheduleOptions{
+	plan, err := NewScheduledEndpointPlan(client.URL(), "demo", 4, 2, EndpointScheduleOptions{
 		SizeClass:       "small",
-		TargetLatencyMS: 900,
+		TargetLatencyMS: 1800,
 	})
 	if err != nil {
 		t.Fatal(err)

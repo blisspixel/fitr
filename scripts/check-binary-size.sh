@@ -88,8 +88,13 @@ set -eu
 # bytes in local Go 1.27.4 Windows amd64 builds (17,210,368 -> 17,267,712).
 # The envelope moves by the measured delta, retaining 7,080 bytes of headroom.
 # No dependency was added.
+# Runtime and memory provenance (#148, #145, #143, #144, #146), depth ladder
+# (#147), exact-arg and injection tool families (#150), interleaved A/B (#149),
+# and sealed-record requalification (#2) add 27,648 bytes in local Go 1.27.4
+# Windows amd64 builds (17,267,712 -> 17,295,360). The envelope moves by the
+# measured delta, retaining 7,080 bytes of headroom. No dependency was added.
 # CI and releases use this single measured gate.
-max_bytes=17274792
+max_bytes=17302440
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
