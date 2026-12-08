@@ -2,6 +2,7 @@ package automation
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"reflect"
 
@@ -146,10 +147,37 @@ func feasibleContextSchedule(spec role.Spec, context int, envelope eval.RequestE
 		return errors.New("context schedule reservation overflows")
 	}
 	n := int64(schedule.Candidates)
-	if schedule.Limits.MaxRequests < 2*n*pointRequests || schedule.Limits.MaxRequestedOutputTokens < 2*n*pointTokens {
-		return errors.New("auto limits must fund the battery and context schedule for exploration and confirmation")
+	minPoints := 2 * schedule.Candidates
+	minRequests := 2 * n * pointRequests
+	minTokens := 2 * n * pointTokens
+	if schedule.Limits.MaxRequests < minRequests || schedule.Limits.MaxRequestedOutputTokens < minTokens {
+		return fmt.Errorf("auto limits must fund the battery and context schedule for exploration and confirmation; this %d-candidate plan needs at least --max-points %d --max-requests %d --max-requested-output-tokens %d (%s)",
+			schedule.Candidates, minPoints, minRequests, minTokens, largestFundedShortlist(schedule.Limits, pointRequests, pointTokens))
 	}
 	return nil
+}
+
+func largestFundedShortlist(limits Limits, pointRequests, pointTokens int64) string {
+	maxC := 4
+	if limits.MaxPoints > 0 {
+		if byPoints := limits.MaxPoints / 2; byPoints < maxC {
+			maxC = byPoints
+		}
+	}
+	if pointRequests > 0 {
+		if byReq := int(limits.MaxRequests / (2 * pointRequests)); byReq < maxC {
+			maxC = byReq
+		}
+	}
+	if pointTokens > 0 {
+		if byTok := int(limits.MaxRequestedOutputTokens / (2 * pointTokens)); byTok < maxC {
+			maxC = byTok
+		}
+	}
+	if maxC < 2 {
+		return "current limits fund fewer than 2 candidates"
+	}
+	return fmt.Sprintf("current limits fund up to %d candidates", maxC)
 }
 
 func (plan Plan) matchesConfirmationContext(confirmation role.ConfirmationPlan, completed []Event) error {

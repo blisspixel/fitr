@@ -258,6 +258,8 @@ func takesValue(flagArg string) bool {
 		"wall-budget", "disk-budget", "required-disk", "prefill", "decode",
 		"prompt-tokens", "completion-tokens", "artifact", "artifact-release",
 		"quant", "runtime-build", "device-key", "plan", "verifier", "conditions",
+		"size-class", "arrival-ms", "schedule-seed", "schedule-tolerance-ms", "target-ttft-ms", "target-latency-ms",
+		"control-requests", "declared-engine-flags", "endpoint-report", "endpoint-plan",
 		"gpu-busy", "other-model", "served-context",
 		"members", "observation", "capacity-policy":
 		return true

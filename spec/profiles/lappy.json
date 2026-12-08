@@ -38,7 +38,7 @@
     },
     "tool_restraint": {
       "pass_rate_min": 0.7,
-      "why": "screening threshold for three clustered irrelevance families. Firing a tool on a question no tool can answer burns a turn, but a production restraint requirement must select an evidence plan with enough independent scenarios"
+      "why": "screening threshold for one irrelevance family today (see docs/statistics.md); three specs share the tool_irrelevance family, so this need stays inconclusive until additional independent restraint families exist"
     },
     "unattended_agentic": {
       "prefill_tps_min": 100.0,

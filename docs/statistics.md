@@ -65,11 +65,25 @@ dead family: 60/70 with one family at 0/10 looks like `[0.76, 0.93]`
 against a 0.75 gate.
 
 Need-level intervals therefore use a conservative cluster-adjusted Wilson
-approximation. Each family is a cluster. Intra-cluster correlation ρ̂ comes
-from the unequal-size one-way ANOVA estimator. The design effect is:
+approximation. Each family is a cluster. Starting in scoring policy v10
+(`fitr.scoring.policy.v10`), intra-cluster correlation is fixed at `rho = 1`
+before the run rather than estimated from the judged run's own outcomes:
 
-    deff = 1 + (((1 + CV_size^2) * mean_size) - 1) * ρ̂
-    n_eff = n / deff
+    deff = (1 + CV_size^2) * mean_size
+    n_eff = n / deff = n^2 / sum(n_i^2)
+
+Why fixed `rho = 1` instead of per-run ANOVA estimation: under the earlier
+ANOVA estimator (policies v3 through v9), an all-pass run produced `0/0` and
+fell back to `rho = 1` (`[0.537, 1.000]` on `structured_output`, INCONCLUSIVE
+against 0.75 at any `-k`), whereas a single failure collapsed `rho` near 0 and
+jumped the lower bound above 0.90 (PASS). Estimating the design effect from
+the outcomes being judged made the verdict non-monotone: more passes could
+weaken a verdict. Fixing `rho = 1` before the run gives every family at most
+one effective unit, matches what a perfect run already received, keeps the
+dead-family case (`60/70`, one family at `0/10`, `[0.402, 0.982]`) unchanged,
+and guarantees strict monotonicity in passes (0 violations across all pass
+configurations). Historical sealed scorecards from policies v3 through v9 still
+replay unchanged under their original policy.
 
 The Wilson interval is evaluated at `n_eff` and is never allowed to become
 narrower than iid Wilson. Singleton families reduce exactly to ordinary
@@ -77,6 +91,25 @@ Wilson. A single repeated family has one effective unit because between-family
 variation is not identifiable; it can establish behavior inside that family,
 not the broader need. Per-family counts remain on the explanation line so the
 interval is not the only disclosure.
+
+### Family design targets per need
+
+Because each family counts as at most one effective unit under `rho = 1` and
+contributes one direction to the paired sign test, resolution targets are
+properties of family count rather than `-k`:
+
+| Target | Minimum independent families | Current shipped counts |
+|---|---|---|
+| Establish a need-level rate floor (not single-family) | 2 | `structured_output` 5, `reasoning` 4, `instruction_precision` 3, `tool_calling` 3, `tool_restraint` 1 |
+| Paired exact sign test can reach `p < 0.05` (`2^(1-n)`) | 6 (`p = 0.03125`; at 5, min `p = 0.0625`) | No shipped need yet reaches 6 |
+| Perfect need clears `0.75` gate (equal families of 10) | 12 (`Lo = 0.7575`) | None yet |
+| Perfect need clears `0.90` gate (equal families of 10) | 35 (`Lo = 0.9011`) | None yet |
+
+`tool_restraint` currently has three specs that share one declared family
+(`tool_irrelevance`), so a rate requirement on `tool_restraint` stays
+unresolved/inconclusive until additional independent restraint families exist.
+`role init`, `compare`, and `experiment quant` disclose this family ceiling
+instead of inviting long `-k` runs that cannot separate.
 
 A family whose own Wilson interval lies entirely below the gate cannot
 let the need PASS. Reasoning checks observed while executable coding is

@@ -44,7 +44,17 @@ at `fitr doctor`. macOS and Windows say scoring generated code needs
 bubblewrap on Linux and that other results are unaffected. The progress note
 says the same thing, and it does not call that skip a default the operator
 forgot. Policy v6 cards keep the older sentence. Policy v7 keeps one generic
-unavailable sentence for every skip. New results use `fitr.scoring.policy.v9`.
+unavailable sentence for every skip. Policy v9 records coding extraction misses
+as INCONCLUSIVE while retaining the older ANOVA cluster estimator. New results
+use `fitr.scoring.policy.v10`, which fixes intra-cluster correlation at `rho = 1`
+before the run so need intervals stay monotone in passes.
+
+Shipped generated checks currently span 22 specs across 16 families:
+`structured_output` (5 families), `reasoning` (4), `instruction_precision` (3),
+`tool_calling` (3), and `tool_restraint` (1, shared across three irrelevance
+specs). Paired family sign tests need at least 6 families (`p = 0.03125`);
+clearing a 0.75 or 0.90 rate gate with perfect outcomes requires about 12 or
+35 equal families respectively (see `docs/statistics.md`).
 
 `--allow-unsafe-exec` is a separate path. It preflights the interpreter and
 requires a successful exit plus an exact final verifier receipt, but generated

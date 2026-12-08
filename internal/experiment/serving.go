@@ -32,6 +32,7 @@ const (
 	MinServingWarmup      = 0
 	MaxServingWarmup      = 50
 	MinSampleSizeP95      = 20
+	MinSampleSizeP95Bound = 59 // 1 - 0.95^59 = 0.9515 >= 0.95 (at 58: 0.9490)
 	MinSampleSizeP50      = 3
 	maximumServingContext = 16 * 1024 * 1024
 )
@@ -55,22 +56,47 @@ type ConcurrencyObservation struct {
 type ServingRequestObservation struct {
 	Index                int    `json:"index"`
 	IsWarmup             bool   `json:"is_warmup"`
+	IsSequentialControl  bool   `json:"is_sequential_control,omitempty"`
 	QueueDurationMillis  int64  `json:"queue_duration_millis"`
 	ServerDurationMillis int64  `json:"server_duration_millis"`
 	TTFTMillis           *int64 `json:"ttft_millis,omitempty"`
+	PreTokenTimeout      bool   `json:"pre_token_timeout,omitempty"`
+	TimingUnavailable    bool   `json:"timing_unavailable,omitempty"`
 	PromptTokens         int    `json:"prompt_tokens"`
 	CompletionTokens     int    `json:"completion_tokens"`
+	CachedTokens         *int   `json:"cached_tokens,omitempty"`
+	OutputSHA256         string `json:"output_sha256,omitempty"`
 	AcceptedOutcome      bool   `json:"accepted_outcome"`
 	RefusalOrFault       string `json:"refusal_or_fault,omitempty"`
 }
 
 type DistributionSummary struct {
-	SampleSize int      `json:"sample_size"`
-	MeanMillis float64  `json:"mean_millis"`
-	MinMillis  int64    `json:"min_millis"`
-	MaxMillis  int64    `json:"max_millis"`
-	P50Millis  *float64 `json:"p50_millis,omitempty"`
-	P95Millis  *float64 `json:"p95_millis,omitempty"`
+	SampleSize            int      `json:"sample_size"`
+	EvaluatedCount        int      `json:"evaluated_count,omitempty"`
+	MeanMillis            float64  `json:"mean_millis"`
+	MinMillis             int64    `json:"min_millis"`
+	MaxMillis             int64    `json:"max_millis"`
+	P50Millis             *float64 `json:"p50_millis,omitempty"`
+	P95Millis             *float64 `json:"p95_millis,omitempty"`
+	P95EstimateKind       string   `json:"p95_estimate_kind,omitempty"`
+	P95UpperBound95Millis *float64 `json:"p95_upper_bound_95_millis,omitempty"`
+	ScopeNote             string   `json:"scope_note,omitempty"`
+}
+
+// ServingDeadlineSummary keeps fixed-deadline first-token outcomes separate
+// from conditional observed-only tails and accepted-work outcomes.
+type ServingDeadlineSummary struct {
+	DeadlineMillis       int64   `json:"deadline_millis"`
+	EvaluatedCount       int     `json:"evaluated_count"`
+	TimedCount           int     `json:"timed_count"`
+	MetCount             int     `json:"met_count"`
+	MetRate              float64 `json:"met_rate"`
+	ConfirmedMissCount   int     `json:"confirmed_miss_count"`
+	PreTokenTimeoutCount int     `json:"pre_token_timeout_count"`
+	UnknownOutcomeCount  int     `json:"unknown_outcome_count"`
+	AcceptedCount        int     `json:"accepted_count"`
+	AcceptedRate         float64 `json:"accepted_rate"`
+	Summary              string  `json:"summary"`
 }
 
 type ServingThroughput struct {
@@ -101,36 +127,41 @@ type ServingWorkSummary struct {
 }
 
 type ServingPlan struct {
-	Schema           string               `json:"schema"`
-	PlanSHA256       string               `json:"plan_sha256"`
-	Model            record.ModelIdentity `json:"model"`
-	DeviceKey        string               `json:"device_key"`
-	Concurrency      int                  `json:"concurrency"`
-	Requests         int                  `json:"requests"`
-	WarmupRequests   int                  `json:"warmup_requests"`
-	WarmupPolicy     string               `json:"warmup_policy,omitempty"`
-	RequestedContext int                  `json:"requested_context"`
-	SeedSet          string               `json:"seedset"`
-	Level            string               `json:"level"`
+	Schema                    string               `json:"schema"`
+	PlanSHA256                string               `json:"plan_sha256"`
+	Model                     record.ModelIdentity `json:"model"`
+	DeviceKey                 string               `json:"device_key"`
+	Concurrency               int                  `json:"concurrency"`
+	Requests                  int                  `json:"requests"`
+	WarmupRequests            int                  `json:"warmup_requests"`
+	SequentialControlRequests int                  `json:"sequential_control_requests,omitempty"`
+	WarmupPolicy              string               `json:"warmup_policy,omitempty"`
+	RequestedContext          int                  `json:"requested_context"`
+	SeedSet                   string               `json:"seedset"`
+	Level                     string               `json:"level"`
+	TTFTDeadlineMillis        *int64               `json:"ttft_deadline_millis,omitempty"`
+	DeclaredEngineFlags       []string             `json:"declared_engine_flags,omitempty"`
 }
 
 type ServingReport struct {
-	Schema               string                 `json:"schema"`
-	Stage                Stage                  `json:"stage"`
-	Plan                 *ServingPlan           `json:"plan,omitempty"`
-	PlanSHA256           string                 `json:"plan_sha256,omitempty"`
-	Predeclared          bool                   `json:"predeclared"`
-	Model                record.ModelIdentity   `json:"model"`
-	Concurrency          ConcurrencyObservation `json:"concurrency"`
-	WarmupExcluded       int                    `json:"warmup_excluded"`
-	TotalThroughput      ServingThroughput      `json:"total_throughput"`
-	PerRequestThroughput PerRequestThroughput   `json:"per_request_throughput"`
-	ClientQueue          DistributionSummary    `json:"client_queue"`
-	ServerTiming         DistributionSummary    `json:"server_timing"`
-	TTFT                 *DistributionSummary   `json:"ttft,omitempty"`
-	AcceptedWork         ServingWorkSummary     `json:"accepted_work"`
-	Gaps                 []string               `json:"gaps,omitempty"`
-	NextAction           *Action                `json:"next_action,omitempty"`
+	Schema               string                  `json:"schema"`
+	Stage                Stage                   `json:"stage"`
+	Plan                 *ServingPlan            `json:"plan,omitempty"`
+	PlanSHA256           string                  `json:"plan_sha256,omitempty"`
+	Predeclared          bool                    `json:"predeclared"`
+	Model                record.ModelIdentity    `json:"model"`
+	Concurrency          ConcurrencyObservation  `json:"concurrency"`
+	WarmupExcluded       int                     `json:"warmup_excluded"`
+	TotalThroughput      ServingThroughput       `json:"total_throughput"`
+	PerRequestThroughput PerRequestThroughput    `json:"per_request_throughput"`
+	ClientQueue          DistributionSummary     `json:"client_queue"`
+	ServerTiming         DistributionSummary     `json:"server_timing"`
+	TTFT                 *DistributionSummary    `json:"ttft,omitempty"`
+	TTFTDeadline         *ServingDeadlineSummary `json:"ttft_deadline,omitempty"`
+	DigestAgreement      *ServingDigestAgreement `json:"digest_agreement,omitempty"`
+	AcceptedWork         ServingWorkSummary      `json:"accepted_work"`
+	Gaps                 []string                `json:"gaps,omitempty"`
+	NextAction           *Action                 `json:"next_action,omitempty"`
 }
 
 type ServingBundle struct {
@@ -202,6 +233,17 @@ func (plan ServingPlan) validateWithoutDigest() error {
 	if plan.WarmupRequests < MinServingWarmup || plan.WarmupRequests > MaxServingWarmup {
 		return fmt.Errorf("warmup requests must be between %d and %d", MinServingWarmup, MaxServingWarmup)
 	}
+	if plan.SequentialControlRequests < 0 || plan.SequentialControlRequests > MaxServingWarmup {
+		return fmt.Errorf("sequential control requests must be between 0 and %d", MaxServingWarmup)
+	}
+	if len(plan.DeclaredEngineFlags) > maxDeclaredEngineFlags {
+		return fmt.Errorf("declared engine flags exceed %d", maxDeclaredEngineFlags)
+	}
+	for _, flag := range plan.DeclaredEngineFlags {
+		if strings.TrimSpace(flag) == "" || len(flag) > maxDeclaredEngineFlagLen {
+			return errors.New("declared engine flag must be non-empty and at most 128 bytes")
+		}
+	}
 	if plan.WarmupPolicy != "" && (plan.WarmupPolicy != ServingWarmupCompleteFirst || plan.WarmupRequests == 0) {
 		return errors.New("unsupported serving warm-up policy")
 	}
@@ -268,7 +310,7 @@ func ObserveConcurrency(ctx context.Context, backend llm.Backend, declared int) 
 
 func AnalyzeServing(plan ServingPlan, concurrency ConcurrencyObservation,
 	requests []ServingRequestObservation, exposureWallMillis int64) (ServingReport, error) {
-	warmup, evaluated, err := splitServingRequests(requests, exposureWallMillis)
+	warmup, control, evaluated, err := splitServingRequests(requests, exposureWallMillis)
 	if err != nil {
 		return ServingReport{}, err
 	}
@@ -279,12 +321,14 @@ func AnalyzeServing(plan ServingPlan, concurrency ConcurrencyObservation,
 	perReqTP := summarizePerRequestThroughput(evaluated)
 	queueTiming := summarizeDistribution(extractDurations(evaluated, func(r ServingRequestObservation) int64 {
 		return r.QueueDurationMillis
-	}))
+	}), len(evaluated))
 	serverTiming := summarizeDistribution(extractDurations(evaluated, func(r ServingRequestObservation) int64 {
 		return r.ServerDurationMillis
-	}))
+	}), len(evaluated))
 	ttftTiming := summarizeTTFT(evaluated)
 	work := summarizeWork(evaluated, exposureWallMillis)
+	ttftDeadline := summarizeTTFTDeadline(plan.TTFTDeadlineMillis, evaluated, work)
+	digestAgreement := summarizeDigestAgreement(plan, control, evaluated)
 	gaps, nextAction := deriveServingGaps(concurrency, len(evaluated), ttftTiming, work)
 
 	return ServingReport{
@@ -301,6 +345,8 @@ func AnalyzeServing(plan ServingPlan, concurrency ConcurrencyObservation,
 		ClientQueue:          queueTiming,
 		ServerTiming:         serverTiming,
 		TTFT:                 ttftTiming,
+		TTFTDeadline:         ttftDeadline,
+		DigestAgreement:      digestAgreement,
 		AcceptedWork:         work,
 		Gaps:                 gaps,
 		NextAction:           nextAction,
@@ -308,24 +354,27 @@ func AnalyzeServing(plan ServingPlan, concurrency ConcurrencyObservation,
 }
 
 func splitServingRequests(requests []ServingRequestObservation, exposureWallMillis int64) (
-	warmup, evaluated []ServingRequestObservation, err error) {
+	warmup, control, evaluated []ServingRequestObservation, err error) {
 	if exposureWallMillis <= 0 {
-		return nil, nil, errors.New("exposure wall duration must be positive")
+		return nil, nil, nil, errors.New("exposure wall duration must be positive")
 	}
 	for _, req := range requests {
 		if req.QueueDurationMillis < 0 || req.ServerDurationMillis < 0 {
-			return nil, nil, errors.New("negative queue or server duration")
+			return nil, nil, nil, errors.New("negative queue or server duration")
 		}
-		if req.IsWarmup {
+		switch {
+		case req.IsWarmup:
 			warmup = append(warmup, req)
-		} else {
+		case req.IsSequentialControl:
+			control = append(control, req)
+		default:
 			evaluated = append(evaluated, req)
 		}
 	}
 	if len(evaluated) == 0 {
-		return nil, nil, errors.New("no evaluated requests; warm-up cannot constitute serving evidence")
+		return nil, nil, nil, errors.New("no evaluated requests; warm-up cannot constitute serving evidence")
 	}
-	return warmup, evaluated, nil
+	return warmup, control, evaluated, nil
 }
 
 func summarizeThroughput(evaluated []ServingRequestObservation, exposureWallMillis int64) (ServingThroughput, error) {
@@ -388,7 +437,7 @@ func extractDurations(requests []ServingRequestObservation, fn func(r ServingReq
 	return out
 }
 
-func summarizeDistribution(values []int64) DistributionSummary {
+func summarizeDistribution(values []int64, evaluatedCount int) DistributionSummary {
 	if len(values) == 0 {
 		return DistributionSummary{}
 	}
@@ -406,22 +455,44 @@ func summarizeDistribution(values []int64) DistributionSummary {
 		}
 	}
 	sort.Float64s(floats)
-	mean := sum / float64(len(values))
 	summary := DistributionSummary{
-		SampleSize: len(values),
-		MeanMillis: roundServing(mean, 2),
-		MinMillis:  minVal,
-		MaxMillis:  maxVal,
+		SampleSize:     len(values),
+		EvaluatedCount: evaluatedCount,
+		MeanMillis:     roundServing(sum/float64(len(values)), 2),
+		MinMillis:      minVal,
+		MaxMillis:      maxVal,
 	}
 	if len(floats) >= MinSampleSizeP50 {
 		p50 := roundServing(percentile(floats, 0.50), 2)
 		summary.P50Millis = &p50
 	}
-	if len(floats) >= MinSampleSizeP95 {
-		p95 := roundServing(percentile(floats, 0.95), 2)
-		summary.P95Millis = &p95
-	}
+	attachP95TailSummary(&summary, floats, maxVal, evaluatedCount)
 	return summary
+}
+
+func attachP95TailSummary(summary *DistributionSummary, sorted []float64, maxVal int64, evaluatedCount int) {
+	n := len(sorted)
+	if n >= MinSampleSizeP95 {
+		p95 := roundServing(percentile(sorted, 0.95), 2)
+		summary.P95Millis = &p95
+		summary.P95EstimateKind = "interpolated_point_estimate"
+	}
+	switch {
+	case n >= MinSampleSizeP95Bound:
+		bound := roundServing(float64(maxVal), 2)
+		summary.P95UpperBound95Millis = &bound
+		summary.ScopeNote = fmt.Sprintf(
+			"observed p95 point estimate over %d timed of %d evaluated requests; 95%% order-statistic upper bound equals sample max under independent observations from the timed population",
+			n, evaluatedCount)
+	case n >= MinSampleSizeP95:
+		summary.ScopeNote = fmt.Sprintf(
+			"observed p95 point estimate over %d timed of %d evaluated requests; a distribution-free 95%% upper bound for p95 requires at least %d independent timed observations",
+			n, evaluatedCount, MinSampleSizeP95Bound)
+	default:
+		summary.ScopeNote = fmt.Sprintf(
+			"p95 point estimate withheld below %d timed observations (%d timed of %d evaluated); 95%% upper bound requires %d independent timed observations",
+			MinSampleSizeP95, n, evaluatedCount, MinSampleSizeP95Bound)
+	}
 }
 
 func summarizeTTFT(evaluated []ServingRequestObservation) *DistributionSummary {
@@ -434,8 +505,49 @@ func summarizeTTFT(evaluated []ServingRequestObservation) *DistributionSummary {
 	if len(ttfts) == 0 {
 		return nil
 	}
-	summary := summarizeDistribution(ttfts)
+	summary := summarizeDistribution(ttfts, len(evaluated))
 	return &summary
+}
+
+func summarizeTTFTDeadline(deadlineMillis *int64, evaluated []ServingRequestObservation, work ServingWorkSummary) *ServingDeadlineSummary {
+	if deadlineMillis == nil || *deadlineMillis <= 0 || len(evaluated) == 0 {
+		return nil
+	}
+	limit := *deadlineMillis
+	var timed, met, confirmedMiss, preTokenTimeout, unknown int
+	for _, req := range evaluated {
+		switch {
+		case req.TTFTMillis != nil:
+			timed++
+			if *req.TTFTMillis <= limit {
+				met++
+			} else {
+				confirmedMiss++
+			}
+		case req.PreTokenTimeout:
+			preTokenTimeout++
+			confirmedMiss++
+		default:
+			unknown++
+		}
+	}
+	total := len(evaluated)
+	metRate := roundServing(float64(met)/float64(total), 4)
+	summary := fmt.Sprintf("%d/%d (%.2f%%) met %dms first-token deadline; %d confirmed miss(es) (%d pre-token timeout); %d unknown timing outcome(s); %d/%d (%.2f%%) accepted",
+		met, total, metRate*100, limit, confirmedMiss, preTokenTimeout, unknown, work.AcceptedCount, total, work.AcceptedRate*100)
+	return &ServingDeadlineSummary{
+		DeadlineMillis:       limit,
+		EvaluatedCount:       total,
+		TimedCount:           timed,
+		MetCount:             met,
+		MetRate:              metRate,
+		ConfirmedMissCount:   confirmedMiss,
+		PreTokenTimeoutCount: preTokenTimeout,
+		UnknownOutcomeCount:  unknown,
+		AcceptedCount:        work.AcceptedCount,
+		AcceptedRate:         work.AcceptedRate,
+		Summary:              summary,
+	}
 }
 
 func summarizeWork(evaluated []ServingRequestObservation, exposureWallMillis int64) ServingWorkSummary {

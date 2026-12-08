@@ -95,10 +95,25 @@ const (
 	MetricLoadedTTFT  PerformanceMetric = "loaded_ttft_seconds"
 )
 
+type PerformanceEstimand string
+
+const (
+	EstimandMean        PerformanceEstimand = "mean"
+	EstimandNextRequest PerformanceEstimand = "next_request"
+)
+
 type PerformanceRequirement struct {
-	Metric  PerformanceMetric `json:"metric"`
-	AtLeast *float64          `json:"at_least,omitempty"`
-	AtMost  *float64          `json:"at_most,omitempty"`
+	Metric   PerformanceMetric   `json:"metric"`
+	Estimand PerformanceEstimand `json:"estimand,omitempty"`
+	AtLeast  *float64            `json:"at_least,omitempty"`
+	AtMost   *float64            `json:"at_most,omitempty"`
+}
+
+func (r PerformanceRequirement) resolvedEstimand() PerformanceEstimand {
+	if r.Estimand == "" {
+		return EstimandMean
+	}
+	return r.Estimand
 }
 
 type CapacityRequirement struct {
@@ -301,6 +316,11 @@ func (r PerformanceRequirement) validate() error {
 		}
 		return fmt.Errorf("unsupported performance metric %q", r.Metric)
 	}
+	switch r.Estimand {
+	case "", EstimandMean, EstimandNextRequest:
+	default:
+		return fmt.Errorf("unsupported performance estimand %q", r.Estimand)
+	}
 	if (r.AtLeast == nil) == (r.AtMost == nil) {
 		return errors.New("performance requirement needs exactly one bound")
 	}
@@ -362,17 +382,18 @@ const (
 )
 
 type RequirementResult struct {
-	ID               string           `json:"id"`
-	State            RequirementState `json:"state"`
-	Observed         *float64         `json:"observed,omitempty"`
-	Unit             analysis.Unit    `json:"unit,omitempty"`
-	IntervalLow      *float64         `json:"interval_low,omitempty"`
-	IntervalHigh     *float64         `json:"interval_high,omitempty"`
-	IndependentUnits int              `json:"independent_units,omitempty"`
-	Reason           string           `json:"reason"`
-	EvidenceRefs     []string         `json:"evidence_refs,omitempty"`
-	Missing          []string         `json:"missing,omitempty"`
-	NextAction       *Action          `json:"next_action,omitempty"`
+	ID               string              `json:"id"`
+	State            RequirementState    `json:"state"`
+	Estimand         PerformanceEstimand `json:"estimand,omitempty"`
+	Observed         *float64            `json:"observed,omitempty"`
+	Unit             analysis.Unit       `json:"unit,omitempty"`
+	IntervalLow      *float64            `json:"interval_low,omitempty"`
+	IntervalHigh     *float64            `json:"interval_high,omitempty"`
+	IndependentUnits int                 `json:"independent_units,omitempty"`
+	Reason           string              `json:"reason"`
+	EvidenceRefs     []string            `json:"evidence_refs,omitempty"`
+	Missing          []string            `json:"missing,omitempty"`
+	NextAction       *Action             `json:"next_action,omitempty"`
 }
 
 type Action struct {

@@ -944,6 +944,12 @@ func writePairedDirections(a, b *Result, width int) bool {
 		label, code := pairedDirectionNames(stratum.Need)
 		pExact, pMid, separable := stats.McNemarExact(stratum.AOnly, stratum.BOnly)
 		if !separable {
+			if stratum.Shared < eval.MinFamiliesForPairedSignTest {
+				render.Field(os.Stdout, "  "+terminalText(code), pairedHang,
+					fmt.Sprintf("%d discordant family direction(s); %d declared families cannot separate at alpha=0.05 (needs >=%d regardless of -k)",
+						discordantFamilies, stratum.Shared, eval.MinFamiliesForPairedSignTest), width)
+				continue
+			}
 			render.Field(os.Stdout, "  "+terminalText(code), pairedHang,
 				fmt.Sprintf("%d discordant family direction(s); too few to separate at alpha=0.05",
 					discordantFamilies), width)

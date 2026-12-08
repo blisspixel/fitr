@@ -21,6 +21,8 @@ import (
 type servingCommand struct {
 	mode, backend                 string
 	concurrency, requests, warmup int
+	controlRequests               int
+	declaredEngineFlags           string
 	ctx                           int
 	pull                          bool
 	positional                    []string
@@ -73,6 +75,8 @@ func parseServingCommand(args []string) (servingCommand, int, bool) {
 	fs.IntVar(&cmd.concurrency, "concurrency", cmd.concurrency, "declared concurrent requests / workers")
 	fs.IntVar(&cmd.requests, "n", cmd.requests, "evaluated requests count")
 	fs.IntVar(&cmd.warmup, "warmup", cmd.warmup, "explicit warm-up requests excluded from evaluation")
+	fs.IntVar(&cmd.controlRequests, "control-requests", 0, "optional sequential control requests for output-digest agreement")
+	fs.StringVar(&cmd.declaredEngineFlags, "declared-engine-flags", "", "comma-separated operator-declared engine flags (recorded as declared, never observed)")
 	fs.IntVar(&cmd.ctx, "ctx", cmd.ctx, "requested context tokens")
 	fs.BoolVar(&cmd.pull, "pull", false, "pull a missing Ollama model before the experiment")
 
@@ -104,6 +108,7 @@ func servingBundlePath(path string) bool {
 
 func reopenServingBundle(path string, command servingCommand) int {
 	if command.concurrency != 4 || command.requests != 20 || command.warmup != 2 ||
+		command.controlRequests != 0 || command.declaredEngineFlags != "" ||
 		command.ctx != 4096 || command.backend != "auto" || command.pull {
 		errPrint("live serving flags cannot be applied to a saved bundle", path,
 			"remove live flags or run a new serving experiment")
@@ -133,6 +138,15 @@ func runServingExperiment(ctx context.Context, model string, command servingComm
 	fingerprint := device.Detect(ctx, backend)
 	plan, err := experiment.NewServingPlan(resolved.Identity, fingerprint.Key(), command.concurrency,
 		command.requests, command.warmup, command.ctx)
+	if err == nil && (command.controlRequests > 0 || strings.TrimSpace(command.declaredEngineFlags) != "") {
+		var flags []string
+		for _, part := range strings.Split(command.declaredEngineFlags, ",") {
+			if trimmed := strings.TrimSpace(part); trimmed != "" {
+				flags = append(flags, trimmed)
+			}
+		}
+		plan, err = experiment.SealServingPlanOptions(plan, command.controlRequests, flags)
+	}
 	if err != nil {
 		errPrint("could not create serving plan: "+err.Error(), "", "fix declared parameters and retry")
 		return exitUsage
@@ -164,9 +178,10 @@ func runServingExperiment(ctx context.Context, model string, command servingComm
 }
 
 type servingJob struct {
-	index    int
-	isWarmup bool
-	enqueued time.Time
+	index               int
+	isWarmup            bool
+	isSequentialControl bool
+	enqueued            time.Time
 }
 
 type servingReqResult struct {
@@ -221,21 +236,30 @@ func runServingWorker(ctx context.Context, backend llm.Backend, model, prompt st
 		}
 		dispatch := time.Now()
 		queueMillis := dispatch.Sub(j.enqueued).Milliseconds()
-		timing.recordDispatch(j.isWarmup, dispatch)
+		excludeTiming := j.isWarmup || j.isSequentialControl
+		timing.recordDispatch(excludeTiming, dispatch)
 
 		out, metrics, err := backend.Generate(ctx, model, prompt, sampling)
 		finish := time.Now()
 		requestMillis := finish.Sub(dispatch).Milliseconds()
-		timing.recordFinish(j.isWarmup, finish)
+		timing.recordFinish(excludeTiming, finish)
 
 		obs := experiment.ServingRequestObservation{
 			Index:                j.index,
 			IsWarmup:             j.isWarmup,
+			IsSequentialControl:  j.isSequentialControl,
 			QueueDurationMillis:  queueMillis,
 			ServerDurationMillis: requestMillis,
 			PromptTokens:         metrics.PromptTokens,
 			CompletionTokens:     metrics.EvalCount,
 			AcceptedOutcome:      err == nil && len(strings.TrimSpace(out)) > 0,
+		}
+		if err == nil {
+			obs.OutputSHA256 = experiment.OutputDigest(out)
+		}
+		if metrics.CacheKnown {
+			cached := metrics.CachedTokens
+			obs.CachedTokens = &cached
 		}
 		if err != nil {
 			obs.RefusalOrFault = err.Error()
@@ -250,11 +274,13 @@ func runServingWorker(ctx context.Context, backend llm.Backend, model, prompt st
 
 func executeServingLoad(ctx context.Context, backend llm.Backend,
 	plan experiment.ServingPlan) ([]experiment.ServingRequestObservation, int64, error) {
-	totalRequests := plan.WarmupRequests + plan.Requests
+	totalRequests := plan.WarmupRequests + plan.SequentialControlRequests + plan.Requests
 	timing := &servingTimingTracker{}
 	results := make([]experiment.ServingRequestObservation, totalRequests)
-	warmup, evaluated := results[:plan.WarmupRequests], results[plan.WarmupRequests:]
-	if err := runServingPhase(ctx, backend, plan, warmup, 0, true, timing); err != nil {
+	warmup := results[:plan.WarmupRequests]
+	control := results[plan.WarmupRequests : plan.WarmupRequests+plan.SequentialControlRequests]
+	evaluated := results[plan.WarmupRequests+plan.SequentialControlRequests:]
+	if err := runServingPhase(ctx, backend, plan, warmup, 0, true, false, plan.Concurrency, timing); err != nil {
 		return nil, 0, err
 	}
 	for _, obs := range warmup {
@@ -262,26 +288,35 @@ func executeServingLoad(ctx context.Context, backend llm.Backend,
 			return nil, 0, fmt.Errorf("warm-up request %d did not complete. No evaluated requests were sent", obs.Index)
 		}
 	}
-	if err := runServingPhase(ctx, backend, plan, evaluated, len(warmup), false, timing); err != nil {
+	if len(control) > 0 {
+		if err := runServingPhase(ctx, backend, plan, control, len(warmup), false, true, 1, timing); err != nil {
+			return nil, 0, err
+		}
+	}
+	if err := runServingPhase(ctx, backend, plan, evaluated, len(warmup)+len(control), false, false, plan.Concurrency, timing); err != nil {
 		return nil, 0, err
 	}
 	return results, timing.exposureWallMillis(), nil
 }
 
 func runServingPhase(ctx context.Context, backend llm.Backend, plan experiment.ServingPlan,
-	results []experiment.ServingRequestObservation, offset int, warmup bool, timing *servingTimingTracker) error {
+	results []experiment.ServingRequestObservation, offset int, warmup, sequentialControl bool,
+	workers int, timing *servingTimingTracker) error {
+	if len(results) == 0 {
+		return nil
+	}
 	resChan := make(chan servingReqResult, len(results))
 	jobs := make(chan servingJob, len(results))
 	now := time.Now()
 	for i := range results {
-		jobs <- servingJob{index: offset + i + 1, isWarmup: warmup, enqueued: now}
+		jobs <- servingJob{index: offset + i + 1, isWarmup: warmup, isSequentialControl: sequentialControl, enqueued: now}
 	}
 	close(jobs)
 
 	const prompt = "Explain the role of concurrency and verified scheduling in local inference in 100 words."
 	sampling := ollama.Deterministic(128, plan.RequestedContext)
 	var wg sync.WaitGroup
-	for range min(plan.Concurrency, len(results)) {
+	for range min(workers, len(results)) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -370,14 +405,7 @@ func writeServingExperimentText(report experiment.ServingReport) {
 		"request duration mean", report.ServerTiming.MeanMillis,
 		formatServingDuration(report.ServerTiming.P50Millis),
 		formatServingDuration(report.ServerTiming.P95Millis), report.ServerTiming.MaxMillis)
-	if report.TTFT != nil {
-		fmt.Fprintf(os.Stdout, "  %-24s %.2f ms (p50: %s, p95: %s)\n",
-			"request TTFT mean", report.TTFT.MeanMillis,
-			formatServingDuration(report.TTFT.P50Millis),
-			formatServingDuration(report.TTFT.P95Millis))
-	} else {
-		fmt.Fprintf(os.Stdout, "  %-24s unobserved\n", "request TTFT")
-	}
+	writeServingTTFTSummary(report)
 
 	fmt.Fprintln(os.Stdout, "\nREQUEST OUTCOMES")
 	fmt.Fprintf(os.Stdout, "  %-24s %d/%d (%.1f%%, %.2f/min)\n",
@@ -385,6 +413,12 @@ func writeServingExperimentText(report experiment.ServingReport) {
 		report.AcceptedWork.AcceptedRate*100.0, report.AcceptedWork.AcceptedPerWallMinute)
 	fmt.Fprintf(os.Stdout, "  %-24s %d faults, %d refusals\n",
 		"faults / refusals", report.AcceptedWork.FaultCount, report.AcceptedWork.RefusalCount)
+	if report.DigestAgreement != nil {
+		fmt.Fprintln(os.Stdout, "\nOUTPUT DIGEST AGREEMENT")
+		fmt.Fprintf(os.Stdout, "  %-24s %s\n", "disposition", report.DigestAgreement.Disposition)
+		fmt.Fprintf(os.Stdout, "  %-24s %s\n", "cache state", report.DigestAgreement.CacheState)
+		fmt.Fprintf(os.Stdout, "  %-24s %s\n", "summary", terminalText(report.DigestAgreement.Summary))
+	}
 
 	if len(report.Gaps) > 0 {
 		fmt.Fprintln(os.Stdout, "\nGAPS")
@@ -403,6 +437,31 @@ func formatServingDuration(ms *float64) string {
 		return "withheld"
 	}
 	return fmt.Sprintf("%.2f ms", *ms)
+}
+
+func writeServingTTFTSummary(report experiment.ServingReport) {
+	if report.TTFT == nil {
+		fmt.Fprintf(os.Stdout, "  %-24s unobserved\n", "request TTFT")
+		return
+	}
+	denom := ""
+	if report.TTFT.EvaluatedCount > 0 {
+		denom = fmt.Sprintf(", %d timed of %d evaluated", report.TTFT.SampleSize, report.TTFT.EvaluatedCount)
+	}
+	fmt.Fprintf(os.Stdout, "  %-24s %.2f ms (p50: %s, observed p95 est: %s%s)\n",
+		"request TTFT mean", report.TTFT.MeanMillis,
+		formatServingDuration(report.TTFT.P50Millis),
+		formatServingDuration(report.TTFT.P95Millis), denom)
+	if report.TTFT.P95UpperBound95Millis != nil {
+		fmt.Fprintf(os.Stdout, "  %-24s %.2f ms (order-statistic sample max, independent timed population)\n",
+			"request TTFT p95 95% UB", *report.TTFT.P95UpperBound95Millis)
+	} else if report.TTFT.P95Millis != nil {
+		fmt.Fprintf(os.Stdout, "  %-24s withheld (needs >=%d independent timed observations)\n",
+			"request TTFT p95 bound", experiment.MinSampleSizeP95Bound)
+	}
+	if report.TTFTDeadline != nil {
+		fmt.Fprintf(os.Stdout, "  %-24s %s\n", "first-token deadline", terminalText(report.TTFTDeadline.Summary))
+	}
 }
 
 func formatServingRate(rate *float64) string {

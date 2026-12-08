@@ -304,7 +304,8 @@ func TestScorecardValidationPreservesSealedV3AuxiliaryLatencyProse(t *testing.T)
 func TestScoringPolicyHashesStayDistinct(t *testing.T) {
 	policies := []ScoringPolicy{
 		legacyScoringPolicyV3(), legacyScoringPolicyV4(), legacyScoringPolicyV5(),
-		legacyScoringPolicyV6(), legacyScoringPolicyV7(), legacyScoringPolicyV8(), CurrentScoringPolicy(),
+		legacyScoringPolicyV6(), legacyScoringPolicyV7(), legacyScoringPolicyV8(),
+		legacyScoringPolicyV9(), CurrentScoringPolicy(),
 	}
 	hashes := make([]string, 0, len(policies))
 	for _, policy := range policies {
@@ -322,9 +323,50 @@ func requireDistinctPolicyHashes(t *testing.T, hashes ...string) {
 	for i, left := range hashes {
 		for _, right := range hashes[i+1:] {
 			if left == right {
-				t.Fatal("scoring policies v3 through v9 must have distinct receipts")
+				t.Fatal("scoring policies v3 through v10 must have distinct receipts")
 			}
 		}
+	}
+}
+
+func TestPolicyV9ReplaysLegacyANOVAWhileV10FixesRhoOne(t *testing.T) {
+	v9Hash, err := canonicalJSONDigest("fitr.scoring-policy.v1", legacyScoringPolicyV9())
+	if err != nil {
+		t.Fatal(err)
+	}
+	v10Hash, err := canonicalJSONDigest("fitr.scoring-policy.v1", CurrentScoringPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !IsLegacyANOVAScoringPolicy(v9Hash) {
+		t.Fatal("v9 hash must be recognized as legacy ANOVA policy")
+	}
+	if IsLegacyANOVAScoringPolicy(v10Hash) {
+		t.Fatal("v10 hash must not be treated as legacy ANOVA policy")
+	}
+	profile := device.Profile{Name: "fixed", Gates: map[string]device.Gate{
+		"structured_output": {"pass_rate_min": 0.75},
+	}}
+	measured := score.Measured{
+		Model: "m",
+		Structured: score.Pool{
+			Passes: 69, N: 70, Planned: 70,
+			Families: []score.FamilyPool{
+				{Family: "csv_strict", Passes: 10, N: 10, Planned: 10},
+				{Family: "json_extract", Passes: 19, N: 20, Planned: 20},
+				{Family: "json_object", Passes: 20, N: 20, Planned: 20},
+				{Family: "json_schema", Passes: 10, N: 10, Planned: 10},
+				{Family: "tool_args", Passes: 10, N: 10, Planned: 10},
+			},
+		},
+	}
+	v9Card, err := scorecardForPolicy(v9Hash, measured, profile)
+	if err != nil || v9Card.Needs["structured_output"].State != score.Pass {
+		t.Fatalf("v9 replay = %v, err=%v; want PASS under legacy v9", v9Card.Needs["structured_output"], err)
+	}
+	v10Card, err := scorecardForPolicy(v10Hash, measured, profile)
+	if err != nil || v10Card.Needs["structured_output"].State != score.Inconclusive {
+		t.Fatalf("v10 scoring = %v, err=%v; want INCONCLUSIVE under monotone v10", v10Card.Needs["structured_output"], err)
 	}
 }
 

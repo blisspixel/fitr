@@ -10,3 +10,7 @@ func ListeningPID(Endpoint) (int, error) { return 0, ErrUnobserved }
 func ListenerEnviron(Endpoint) (map[string]string, error) { return nil, ErrUnobserved }
 
 func OpenLogs(int) ([]string, error) { return nil, ErrUnobserved }
+
+func inspectOwnershipOS(Endpoint) OwnershipInput {
+	return OwnershipInput{ListenerStatus: StatusUnobserved}
+}

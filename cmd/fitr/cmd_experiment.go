@@ -761,6 +761,9 @@ func writeQuantHealth(health experiment.QuantHealth) {
 		}
 		fmt.Fprintf(os.Stdout, "  %-12s %s  left %d  right %d\n",
 			mark, terminalText(need.Need), need.LeftOnly, need.RightOnly)
+		if need.FamilyCeiling != "" {
+			fmt.Fprintf(os.Stdout, "  %-12s %s\n", "ceiling", terminalText(need.FamilyCeiling))
+		}
 	}
 }
 

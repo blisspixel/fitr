@@ -47,6 +47,7 @@ type QuantNeedRow struct {
 	RightOnly      int    `json:"right_only"`
 	SelfDiscordant *int   `json:"self_discordant,omitempty"`
 	AboveSelf      bool   `json:"above_self"`
+	FamilyCeiling  string `json:"family_ceiling,omitempty"`
 }
 
 type QuantChannelCount struct {
@@ -193,6 +194,7 @@ func crossNeeds(left, right *record.Record, self *QuantSelfBaseline) []QuantNeed
 		row := QuantNeedRow{
 			Need: direction.Need, LeftDigest: leftDigest, RightDigest: rightDigest,
 			Families: direction.Shared, LeftOnly: direction.AOnly, RightOnly: direction.BOnly,
+			FamilyCeiling: eval.NeedFamilyCeilingNotice(direction.Need, direction.Shared),
 		}
 		if floor, ok := floors[direction.Need]; ok {
 			copied := floor

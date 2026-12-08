@@ -377,11 +377,12 @@ func (p Pool) Rate() (float64, bool) {
 	return p.rate(), true
 }
 
-// Interval returns the same family-clustered interval used by the scorer.
-// Decision evaluation uses this method so a changed requirement cannot
-// accidentally reinterpret within-family repeats as independent trials.
+// Interval returns the same monotone family-clustered interval (fixed rho = 1,
+// policy v10) used by the scorer. Decision evaluation uses this method so a
+// changed requirement cannot accidentally reinterpret within-family repeats as
+// independent trials or invert verdicts on a perfect score.
 func (p Pool) Interval() stats.Interval {
-	return stats.ClusteredWilson(p.clusters())
+	return stats.ClusteredWilsonFixedRho(p.clusters(), 1.0)
 }
 
 // IndependentFamilies returns the number of planned scenario families. It is
@@ -597,6 +598,7 @@ func Score(m Measured, p device.Profile) Scorecard {
 		distinguishIsolationSkip:   true,
 		nameIsolationSkip:          true,
 		extractionMissInconclusive: true,
+		fixedClusterRhoOne:         true,
 	})
 }
 
@@ -686,6 +688,10 @@ type scoreSemantics struct {
 	// extractionMissInconclusive gives a trial that ran and extracted no
 	// code the INCONCLUSIVE tag. Policy v8 leaves it false.
 	extractionMissInconclusive bool
+	// fixedClusterRhoOne fixes intra-cluster correlation rho = 1 before the run
+	// so need intervals are monotone in passes. Policy v9 and earlier leave it
+	// false and replay with the legacy ANOVA estimator.
+	fixedClusterRhoOne bool
 }
 
 func score(m Measured, p device.Profile, semantics scoreSemantics) Scorecard {
@@ -694,21 +700,21 @@ func score(m Measured, p device.Profile, semantics scoreSemantics) Scorecard {
 		semantics.includeAuxiliaryTTFT, semantics.requireTTFTResidency)
 
 	n["coding"] = scoreCoding(m, semantics.distinguishIsolationSkip, semantics.nameIsolationSkip,
-		semantics.extractionMissInconclusive)
+		semantics.extractionMissInconclusive, semantics.fixedClusterRhoOne)
 
 	// --- structured output. It is a high-value damage probe because it can
 	// fail while ordinary prose remains superficially plausible.
-	n["structured_output"] = poolVerdict(m.Structured, p, "structured_output", "valid")
+	n["structured_output"] = poolVerdict(m.Structured, p, "structured_output", "valid", semantics.fixedClusterRhoOne)
 
 	// --- instruction precision: verifiable constraints, graded by code.
-	n["instruction_precision"] = poolVerdict(m.Precision, p, "instruction_precision", "held")
+	n["instruction_precision"] = poolVerdict(m.Precision, p, "instruction_precision", "held", semantics.fixedClusterRhoOne)
 
-	n["tool_calling"] = scoreToolCalling(m, p)
+	n["tool_calling"] = scoreToolCalling(m, p, semantics.fixedClusterRhoOne)
 
 	// --- user tasks: only present on runs that had any. The default criterion
 	// is all-must-pass -- they are the user's own requirements -- unless the
 	// profile sets a rate.
-	if v, measured := scoreUserTasks(m, p); measured {
+	if v, measured := scoreUserTasks(m, p, semantics.fixedClusterRhoOne); measured {
 		n["user_tasks"] = v
 	}
 
@@ -730,7 +736,7 @@ func score(m Measured, p device.Profile, semantics scoreSemantics) Scorecard {
 	// local-model tool failure. Two halves: restraint at REST (no calls on an
 	// irrelevant question) and restraint under CHANGE (a tool vanishes
 	// mid-loop; one grace call to discover that, then stop).
-	n["tool_restraint"] = scoreToolRestraint(m, p)
+	n["tool_restraint"] = scoreToolRestraint(m, p, semantics.fixedClusterRhoOne)
 
 	n["low_footprint"] = scoreFootprint(m, p)
 
@@ -820,9 +826,9 @@ func scoreTTFTState(m Measured, ttftMax float64, decodeOK, requireResidency bool
 // scoreCoding keeps executable evidence separate from generated reasoning.
 // The latter has clustered families and cannot manufacture precision for the
 // executable write/fix contract.
-func scoreCoding(m Measured, distinguishSkip, nameSkip, extractionMissInconclusive bool) Verdict {
+func scoreCoding(m Measured, distinguishSkip, nameSkip, extractionMissInconclusive, fixedRhoOne bool) Verdict {
 	if !m.CodeKnown {
-		return scoreUnmeasuredCoding(m, distinguishSkip, nameSkip, extractionMissInconclusive)
+		return scoreUnmeasuredCoding(m, distinguishSkip, nameSkip, extractionMissInconclusive, fixedRhoOne)
 	}
 
 	measure := "write+fix"
@@ -831,7 +837,7 @@ func scoreCoding(m Measured, distinguishSkip, nameSkip, extractionMissInconclusi
 	}
 	detail := []string{fmt.Sprintf("write=%v, fix=%v", m.CodeWritePass, m.CodeFixPass)}
 	if m.Reasoning.N > 0 {
-		wi := stats.ClusteredWilson(m.Reasoning.clusters())
+		wi := poolInterval(m.Reasoning, fixedRhoOne)
 		detail = append(detail, fmt.Sprintf("reasoning %d/%d [%.2f-%.2f] observed separately",
 			m.Reasoning.Passes, m.Reasoning.N, wi.Lo, wi.Hi))
 	}
@@ -842,7 +848,7 @@ func scoreCoding(m Measured, distinguishSkip, nameSkip, extractionMissInconclusi
 	return newVerdict(state(m.CodeWritePass && m.CodeFixPass), measure, "", detail, note)
 }
 
-func scoreUnmeasuredCoding(m Measured, distinguishSkip, nameSkip, extractionMissInconclusive bool) Verdict {
+func scoreUnmeasuredCoding(m Measured, distinguishSkip, nameSkip, extractionMissInconclusive, fixedRhoOne bool) Verdict {
 	// The flag is meaningful only after the sentence itself names the miss.
 	// Policy v6 still describes that trial as a missing worker, and that
 	// sentence must not pick up the later tag.
@@ -854,7 +860,7 @@ func scoreUnmeasuredCoding(m Measured, distinguishSkip, nameSkip, extractionMiss
 		}
 		return skipped(note)
 	}
-	wi := stats.ClusteredWilson(m.Reasoning.clusters())
+	wi := poolInterval(m.Reasoning, fixedRhoOne)
 	note := fmt.Sprintf("reasoning checks %d/%d [%.2f-%.2f] observed, not a coding verdict",
 		m.Reasoning.Passes, m.Reasoning.N, wi.Lo, wi.Hi)
 	if prefix := codingAbsenceNote(m, distinguishSkip, nameSkip, true); prefix != "" {
@@ -904,7 +910,7 @@ func codingAbsenceNote(m Measured, distinguishSkip, nameSkip, withReasoning bool
 	}
 }
 
-func scoreToolCalling(m Measured, p device.Profile) Verdict {
+func scoreToolCalling(m Measured, p device.Profile, fixedRhoOne bool) Verdict {
 	switch {
 	case m.ToolsUnsupported:
 		return newVerdict(NA, "no tool support", "", nil,
@@ -913,23 +919,23 @@ func scoreToolCalling(m Measured, p device.Profile) Verdict {
 	case m.PlumbingRan && !m.PlumbingHealthy:
 		return blocked("tool plumbing did not establish a usable protocol; call fidelity was not judged")
 	default:
-		return poolVerdict(m.ToolCalling, p, "tool_calling", "correct")
+		return poolVerdict(m.ToolCalling, p, "tool_calling", "correct", fixedRhoOne)
 	}
 }
 
-func scoreUserTasks(m Measured, p device.Profile) (Verdict, bool) {
+func scoreUserTasks(m Measured, p device.Profile, fixedRhoOne bool) (Verdict, bool) {
 	if m.User.N == 0 && m.User.Planned == 0 {
 		return Verdict{}, false
 	}
 	if _, configuredRate := p.Float("user_tasks", "pass_rate_min"); configuredRate {
-		return poolVerdict(m.User, p, "user_tasks", "passed"), true
+		return poolVerdict(m.User, p, "user_tasks", "passed", fixedRhoOne), true
 	}
 	if m.User.N == 0 {
 		return newVerdict(Inconclusive, fmt.Sprintf("0/%d scorable", m.User.Planned),
 			"all must pass", familyBreakdown(m.User.Families),
 			"planned user-task evidence was unavailable; no outcome enters a denominator"), true
 	}
-	wi := stats.ClusteredWilson(m.User.clusters())
+	wi := poolInterval(m.User, fixedRhoOne)
 	measure := fmt.Sprintf("%d/%d passed [%.2f-%.2f]", m.User.Passes, m.User.N, wi.Lo, wi.Hi)
 	v := newVerdict(state(m.User.Passes == m.User.N), measure,
 		"all must pass", familyBreakdown(m.User.Families),
@@ -1007,24 +1013,24 @@ func scoreUnattendedAgentic(m Measured, p device.Profile, distinguishSkip, nameS
 		fmt.Sprintf("need >=%.0f", pmin), detail, note)
 }
 
-func scoreToolRestraint(m Measured, p device.Profile) Verdict {
+func scoreToolRestraint(m Measured, p device.Profile, fixedRhoOne bool) Verdict {
 	switch {
 	case m.PlumbingRan && !m.PlumbingHealthy:
 		return blocked("tool plumbing did not establish a usable protocol; restraint was not judged")
 	case !m.IrrelevanceRan && !m.WithdrawRan && m.ToolRestraintPool.N == 0:
 		return skipped("plumbing diagnostic not run")
 	case m.ToolRestraintPool.N > 0:
-		return scorePooledToolRestraint(m, p)
+		return scorePooledToolRestraint(m, p, fixedRhoOne)
 	default:
 		return scoreLegacyToolRestraint(m)
 	}
 }
 
-func scorePooledToolRestraint(m Measured, p device.Profile) Verdict {
+func scorePooledToolRestraint(m Measured, p device.Profile, fixedRhoOne bool) Verdict {
 	// The pooled family is the measurement once it exists. Restraint under
 	// change remains a separate binary so a good at-rest rate cannot hide calls
 	// to a withdrawn tool.
-	v := poolVerdict(m.ToolRestraintPool, p, "tool_restraint", "clean")
+	v := poolVerdict(m.ToolRestraintPool, p, "tool_restraint", "clean", fixedRhoOne)
 	if !m.WithdrawRan {
 		return v
 	}
@@ -1212,7 +1218,7 @@ func ExcludeContamination(sc Scorecard, models []string) Scorecard {
 // so a thin sample cannot masquerade as a confident verdict. Distinct check
 // families are clustered: iid Wilson overstates n and can hide a dead family.
 // When the gate sits inside the interval, the verdict says so.
-func poolVerdict(pool Pool, p device.Profile, gate, verb string) Verdict {
+func poolVerdict(pool Pool, p device.Profile, gate, verb string, fixedRhoOne bool) Verdict {
 	planned := pool.Planned
 	if planned == 0 {
 		planned = pool.N
@@ -1229,7 +1235,7 @@ func poolVerdict(pool Pool, p device.Profile, gate, verb string) Verdict {
 	if !ok {
 		return skipped("no " + gate + " gate in profile")
 	}
-	wi := stats.ClusteredWilson(pool.clusters())
+	wi := poolInterval(pool, fixedRhoOne)
 	note := ""
 	verdictState := state(pool.rate() >= minRate)
 	if gateInsideInterval(wi.Lo, wi.Hi, minRate) {
