@@ -12,6 +12,7 @@ import (
 	"github.com/blisspixel/fitr/internal/boundedio"
 	"github.com/blisspixel/fitr/internal/experiment"
 	"github.com/blisspixel/fitr/internal/render"
+	"github.com/blisspixel/fitr/internal/strictjson"
 )
 
 type vllmScrapeInput struct {
@@ -21,8 +22,9 @@ type vllmScrapeInput struct {
 
 type vllmCounterView struct {
 	experiment.VLLMCounterReport
-	Before vllmScrapeInput `json:"before_scrape"`
-	After  vllmScrapeInput `json:"after_scrape"`
+	Before        vllmScrapeInput               `json:"before_scrape"`
+	After         vllmScrapeInput               `json:"after_scrape"`
+	WindowTraffic *experiment.VLLMWindowTraffic `json:"window_traffic,omitempty"`
 }
 
 func cmdExperimentVLLMCounters(ctx context.Context, args []string) int {
@@ -31,6 +33,8 @@ func cmdExperimentVLLMCounters(ctx context.Context, args []string) int {
 	deployment := fs.String("deployment", "", "declared deployment SHA-256")
 	beforeTime := fs.String("before-at", "", "declared earlier scrape time (RFC3339)")
 	afterTime := fs.String("after-at", "", "declared later scrape time (RFC3339)")
+	endpointReport := fs.String("endpoint-report", "", "optional endpoint probe JSON report for one-directional foreign-traffic check")
+	endpointPlan := fs.String("endpoint-plan", "", "optional expected endpoint plan_sha256 to verify against --endpoint-report")
 	display := fs.String("display", "auto", "auto|rich|plain|json|none")
 	if code, ok := parseCommandFlags(fs, args); !ok {
 		return code
@@ -42,10 +46,14 @@ func cmdExperimentVLLMCounters(ctx context.Context, args []string) int {
 		errPrint("invalid vLLM scrape window", "", "pass two scrapes, --model, --deployment and ordered --before-at / --after-at times")
 		return exitUsage
 	}
+	if *endpointPlan != "" && !validDiscoveryDigest(*endpointPlan) {
+		errPrint("invalid endpoint plan digest", "", "pass --endpoint-plan sha256:<64 hex chars>")
+		return exitUsage
+	}
 	if ctx.Err() != nil {
 		return exitInterrupt
 	}
-	view, err := makeVLLMCounterView(fs.Arg(0), fs.Arg(1), *model, *deployment, start, end)
+	view, err := makeVLLMCounterView(fs.Arg(0), fs.Arg(1), *model, *deployment, start, end, *endpointReport, *endpointPlan)
 	if err != nil {
 		errPrint("could not compare vLLM counters", err.Error(), "")
 		return exitError
@@ -56,7 +64,8 @@ func cmdExperimentVLLMCounters(ctx context.Context, args []string) int {
 	return writeVLLMCounterView(view, render.Resolve(*display))
 }
 
-func makeVLLMCounterView(beforePath, afterPath, model, deployment string, beforeAt, afterAt time.Time) (vllmCounterView, error) {
+func makeVLLMCounterView(beforePath, afterPath, model, deployment string, beforeAt, afterAt time.Time,
+	endpointReportPath, endpointPlanSHA string) (vllmCounterView, error) {
 	before, err := boundedio.ReadFile(beforePath, experiment.VLLMScrapeLimit)
 	if err != nil {
 		return vllmCounterView{}, fmt.Errorf("could not read earlier scrape: %w", err)
@@ -69,11 +78,24 @@ func makeVLLMCounterView(beforePath, afterPath, model, deployment string, before
 	if err != nil {
 		return vllmCounterView{}, err
 	}
-	return vllmCounterView{
+	view := vllmCounterView{
 		VLLMCounterReport: report,
 		Before:            vllmScrapeInput{At: beforeAt.UTC(), SHA256: fmt.Sprintf("sha256:%x", sha256.Sum256(before))},
 		After:             vllmScrapeInput{At: afterAt.UTC(), SHA256: fmt.Sprintf("sha256:%x", sha256.Sum256(after))},
-	}, nil
+	}
+	if strings.TrimSpace(endpointReportPath) != "" {
+		raw, err := boundedio.ReadFile(endpointReportPath, 1<<20)
+		if err != nil {
+			return vllmCounterView{}, fmt.Errorf("could not read endpoint report: %w", err)
+		}
+		var epRep experiment.EndpointReport
+		if err := strictjson.Unmarshal(raw, &epRep); err != nil {
+			return vllmCounterView{}, fmt.Errorf("invalid endpoint report JSON: %w", err)
+		}
+		tr := experiment.ClassifyVLLMWindowTraffic(report, epRep, endpointPlanSHA, beforeAt.UTC(), afterAt.UTC())
+		view.WindowTraffic = &tr
+	}
+	return view, nil
 }
 
 func writeVLLMCounterView(view vllmCounterView, mode string) int {
@@ -95,6 +117,9 @@ func writeVLLMCounterView(view vllmCounterView, mode string) int {
 		}
 		render.Field(os.Stdout, "  ", 2, heading, render.Width())
 		render.Field(os.Stdout, "    ", 4, vllmCounterSummary(row), render.Width())
+	}
+	if view.WindowTraffic != nil {
+		render.Field(os.Stdout, "  ", 2, "Window traffic: "+view.WindowTraffic.State+" -- "+view.WindowTraffic.Reason, render.Width())
 	}
 	return exitOK
 }

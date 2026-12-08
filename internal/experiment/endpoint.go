@@ -17,86 +17,135 @@ const (
 )
 
 type EndpointPlan struct {
-	Schema         string `json:"schema"`
-	Protocol       string `json:"protocol"`
-	Digest         string `json:"plan_sha256"`
-	Requests       int    `json:"requests"`
-	TimeoutSeconds int    `json:"request_timeout_seconds"`
-	OutputCap      int    `json:"max_output_tokens_per_request"`
+	Schema              string  `json:"schema"`
+	Protocol            string  `json:"protocol"`
+	Digest              string  `json:"plan_sha256"`
+	Requests            int     `json:"requests"`
+	TimeoutSeconds      int     `json:"request_timeout_seconds"`
+	OutputCap           int     `json:"max_output_tokens_per_request"`
+	SizeClass           string  `json:"size_class,omitempty"`
+	ArrivalIntervalMS   int64   `json:"arrival_interval_ms,omitempty"`
+	ScheduleSeed        int64   `json:"schedule_seed,omitempty"`
+	ScheduleToleranceMS int64   `json:"schedule_tolerance_ms,omitempty"`
+	ArrivalOffsetsMS    []int64 `json:"arrival_offsets_ms,omitempty"`
+	TargetTTFTMS        int64   `json:"target_ttft_ms,omitempty"`
+	TargetLatencyMS     int64   `json:"target_latency_ms,omitempty"`
 }
 
 func NewEndpointPlan(endpoint, model string, requests, timeoutSeconds int) (EndpointPlan, error) {
-	if requests < 1 || requests > 20 || timeoutSeconds < 1 || timeoutSeconds > 30 || requests*timeoutSeconds > 120 {
-		return EndpointPlan{}, errors.New("use 1 to 20 requests, a 1 to 30 second deadline, and at most 120 seconds in total")
-	}
-	plan := EndpointPlan{
-		Schema: "fitr.experiment.endpoint.plan.v1", Protocol: endpointProtocol,
-		Requests: requests, TimeoutSeconds: timeoutSeconds, OutputCap: endpointOutputCap,
-	}
-	digest, err := factorDigest("endpoint", struct {
-		Endpoint string
-		Model    string
-		Plan     EndpointPlan
-	}{endpoint, model, plan})
-	plan.Digest = digest
-	return plan, err
+	return NewScheduledEndpointPlan(endpoint, model, requests, timeoutSeconds, EndpointScheduleOptions{})
 }
 
 type EndpointObservation struct {
-	Request    int    `json:"request"`
-	DurationMS int64  `json:"request_duration_ms"`
-	Outcome    string `json:"outcome"`
-	HTTPStatus int    `json:"http_status,omitempty"`
+	Request            int    `json:"request"`
+	SizeClass          string `json:"size_class,omitempty"`
+	OfferedOffsetMS    *int64 `json:"offered_offset_ms,omitempty"`
+	DispatchedOffsetMS *int64 `json:"dispatched_offset_ms,omitempty"`
+	DispatchLagMS      *int64 `json:"dispatch_lag_ms,omitempty"`
+	MissedSchedule     bool   `json:"missed_schedule,omitempty"`
+	DurationMS         int64  `json:"request_duration_ms"`
+	TTFTMS             *int64 `json:"ttft_ms,omitempty"`
+	LatencyTargetMet   *bool  `json:"latency_target_met,omitempty"`
+	Outcome            string `json:"outcome"`
+	HTTPStatus         int    `json:"http_status,omitempty"`
+}
+
+// EndpointOutcomeCounts separates completions, latency targets met, and
+// verified exact-marker outcomes so server completion never masquerades as
+// verified task success or on-time delivery.
+type EndpointOutcomeCounts struct {
+	Evaluated         int  `json:"evaluated"`
+	Completions       int  `json:"completions"`
+	LatencyTargetsMet *int `json:"latency_targets_met,omitempty"`
+	VerifiedMatches   int  `json:"verified_matches"`
+	MissedSchedule    int  `json:"missed_schedule,omitempty"`
+	Timeouts          int  `json:"timeouts,omitempty"`
+	Refusals          int  `json:"refusals,omitempty"`
+	Mismatches        int  `json:"mismatches,omitempty"`
+	Errors            int  `json:"errors,omitempty"`
 }
 
 type EndpointReport struct {
-	Schema       string                `json:"schema"`
-	Plan         EndpointPlan          `json:"plan"`
-	Started      time.Time             `json:"started_at"`
-	Disposition  string                `json:"disposition"`
-	Observations []EndpointObservation `json:"observations"`
+	Schema              string                 `json:"schema"`
+	Plan                EndpointPlan           `json:"plan"`
+	Started             time.Time              `json:"started_at"`
+	Disposition         string                 `json:"disposition"`
+	ScheduleDisposition string                 `json:"schedule_disposition,omitempty"`
+	Counts              *EndpointOutcomeCounts `json:"counts,omitempty"`
+	Observations        []EndpointObservation  `json:"observations"`
 }
 
 func ProbeEndpoint(ctx context.Context, client *openaicompat.Client, model string, plan EndpointPlan) (EndpointReport, error) {
-	expected, err := NewEndpointPlan(client.URL(), model, plan.Requests, plan.TimeoutSeconds)
-	if err != nil || plan != expected {
-		return EndpointReport{}, errors.New("endpoint probe plan does not match this route")
+	return probeEndpointWithClock(ctx, client, model, plan, realEndpointClock{})
+}
+
+func probeEndpointWithClock(ctx context.Context, client *openaicompat.Client, model string, plan EndpointPlan, clk endpointClock) (EndpointReport, error) {
+	if err := validateEndpointPlanForRoute(client.URL(), model, plan); err != nil {
+		return EndpointReport{}, err
 	}
+	started := clk.Now().UTC()
 	report := EndpointReport{
 		Schema: "fitr.experiment.endpoint.report.v1", Plan: plan,
-		Started: time.Now().UTC(), Disposition: "passed",
+		Started: started, Disposition: "passed",
 		Observations: make([]EndpointObservation, 0, plan.Requests),
 	}
+	hasSchedule := len(plan.ArrivalOffsetsMS) > 0
 	for number := 1; number <= plan.Requests; number++ {
 		if ctx.Err() != nil {
 			return EndpointReport{}, ctx.Err()
 		}
-		observation := probeEndpointRequest(ctx, client, model, plan, number)
+		var offeredMS, dispatchedMS, lagMS *int64
+		var missed bool
+		if hasSchedule {
+			off := plan.ArrivalOffsetsMS[number-1]
+			offeredMS = &off
+			targetAt := started.Add(time.Duration(off) * time.Millisecond)
+			if err := clk.SleepUntil(ctx, targetAt); err != nil {
+				return EndpointReport{}, err
+			}
+			disp := clk.Now().Sub(started).Milliseconds()
+			if disp < 0 {
+				disp = 0
+			}
+			lag := disp - off
+			if lag < 0 {
+				lag = 0
+			}
+			dispatchedMS, lagMS = &disp, &lag
+			if plan.ScheduleToleranceMS > 0 && lag > plan.ScheduleToleranceMS {
+				missed = true
+			}
+		}
+		sizeClass := resolveEndpointRequestSizeClass(plan.SizeClass, plan.ScheduleSeed, number)
+		observation := probeEndpointRequest(ctx, client, model, plan, number, sizeClass, clk)
 		if ctx.Err() != nil {
 			return EndpointReport{}, ctx.Err()
 		}
+		observation.SizeClass = sizeClass
+		observation.OfferedOffsetMS = offeredMS
+		observation.DispatchedOffsetMS = dispatchedMS
+		observation.DispatchLagMS = lagMS
+		observation.MissedSchedule = missed
+		applyEndpointTargets(&observation, plan)
 		report.Observations = append(report.Observations, observation)
-		switch observation.Outcome {
-		case "matched":
-		case "mismatched":
-			if report.Disposition == "passed" {
-				report.Disposition = "failed"
-			}
-		default:
-			report.Disposition = "unresolved"
-		}
 	}
+	finalizeEndpointReport(&report)
 	return report, nil
 }
 
-func probeEndpointRequest(ctx context.Context, client *openaicompat.Client, model string, plan EndpointPlan, number int) EndpointObservation {
+func probeEndpointRequest(ctx context.Context, client *openaicompat.Client, model string, plan EndpointPlan, number int, sizeClass string, clk endpointClock) EndpointObservation {
 	marker := fmt.Sprintf("FITR_CHECK_%02d", number)
-	messages := []ollama.Message{{Role: "user", Content: "Reply with exactly " + marker + ". Do not include any other text."}}
+	prompt := endpointMarkerPrompt(marker, sizeClass)
+	messages := []ollama.Message{{Role: "user", Content: prompt}}
 	request, cancel := context.WithTimeout(ctx, time.Duration(plan.TimeoutSeconds)*time.Second)
 	defer cancel()
-	start := time.Now()
+	start := clk.Now()
 	reply, metrics, err := client.Chat(request, model, messages, nil, ollama.Deterministic(plan.OutputCap, 0))
-	obs := EndpointObservation{Request: number, DurationMS: time.Since(start).Milliseconds()}
+	obs := EndpointObservation{Request: number, DurationMS: clk.Now().Sub(start).Milliseconds()}
+	if metrics.TTFTSeconds > 0 {
+		ttft := int64(metrics.TTFTSeconds * 1000)
+		obs.TTFTMS = &ttft
+	}
 	var apiErr *openaicompat.APIError
 	switch {
 	case err != nil && errors.Is(request.Err(), context.DeadlineExceeded):

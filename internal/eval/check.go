@@ -81,6 +81,11 @@ type CheckSpec struct {
 	Family     string         `json:"family"`
 	Params     map[string]any `json:"params,omitempty"`
 	NumPredict int            `json:"num_predict"`
+	// Accept and Reject are optional self-test examples on user tasks. They are
+	// graded at load time and stripped afterward so user examples never enter
+	// receipts, exports, or runtime prompts.
+	Accept []string `json:"accept,omitempty"`
+	Reject []string `json:"reject,omitempty"`
 
 	// Origin is "builtin" or "user"; set by the loader, never by the file.
 	Origin string `json:"-"`
@@ -471,10 +476,39 @@ func LoadUserChecks(dir string) ([]CheckSpec, error) {
 			return nil, fmt.Errorf("user task %s: %w", p,
 				failure(FailureInvalidSpec, "load_user_task", err))
 		}
+		if err := validateUserCheckExamples(cs); err != nil {
+			return nil, fmt.Errorf("user task %s: %w", p,
+				failure(FailureInvalidSpec, "load_user_task", err))
+		}
+		cs.Accept = nil
+		cs.Reject = nil
 		out = append(out, cs)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
+}
+
+const maxUserCheckExamples = 64
+
+func validateUserCheckExamples(cs CheckSpec) error {
+	if len(cs.Accept) == 0 && len(cs.Reject) == 0 {
+		return nil
+	}
+	if len(cs.Accept)+len(cs.Reject) > maxUserCheckExamples {
+		return fmt.Errorf("accept+reject examples exceed %d", maxUserCheckExamples)
+	}
+	inst := Generate(cs, 0)
+	for i, ex := range cs.Accept {
+		if ok, why := inst.Grade(ex); !ok {
+			return fmt.Errorf("accept example %d failed grader: %s", i+1, why)
+		}
+	}
+	for i, ex := range cs.Reject {
+		if ok, _ := inst.Grade(ex); ok {
+			return fmt.Errorf("reject example %d unexpectedly passed grader", i+1)
+		}
+	}
+	return nil
 }
 
 // MergeChecks appends user checks to the built-ins, rejecting id collisions -

@@ -293,3 +293,100 @@ func openLogs(root string, pid int) ([]string, error) {
 	}
 	return paths, nil
 }
+
+func inspectOwnershipOS(ep Endpoint) OwnershipInput {
+	return inspectOwnershipRoot(procRoot, ep)
+}
+
+func inspectOwnershipRoot(root string, ep Endpoint) OwnershipInput {
+	rows, err := readListenRows(root)
+	if err != nil {
+		return OwnershipInput{ListenerStatus: StatusUnobserved}
+	}
+	var covering []procRow
+	for _, r := range rows {
+		if r.Row.Port == ep.Port && Covers(r.Row, ep.Host) {
+			covering = append(covering, r)
+		}
+	}
+	if len(covering) == 0 {
+		return OwnershipInput{ListenerStatus: StatusNone}
+	}
+	want := map[string][]int{}
+	for _, r := range covering {
+		want[r.Inode] = nil
+	}
+	if err := fillSocketOwners(root, want); err != nil {
+		return OwnershipInput{ListenerStatus: StatusUnobserved}
+	}
+	var owned []Row
+	for _, r := range covering {
+		pids := want[r.Inode]
+		if len(pids) == 0 {
+			return OwnershipInput{ListenerStatus: StatusUnobserved}
+		}
+		for _, pid := range pids {
+			cp := r.Row
+			cp.PID = pid
+			owned = append(owned, cp)
+		}
+	}
+	row, status := selectCoveringRow(owned, ep.Host, ep.Port)
+	in := OwnershipInput{Row: row, ListenerStatus: status}
+	if row == nil || row.PID <= 0 {
+		return in
+	}
+	fillLinuxOwnershipMeta(root, ep, &in)
+	return in
+}
+
+func fillLinuxOwnershipMeta(root string, ep Endpoint, in *OwnershipInput) {
+	pid := in.Row.PID
+	start, err := processStartTicks(root, pid)
+	if err != nil {
+		return
+	}
+	ppid := readProcParentPID(root, pid)
+	cgroupData, _ := boundedio.ReadFile(filepath.Join(root, strconv.Itoa(pid), "cgroup"), maxProcStatBytes)
+	commData, _ := boundedio.ReadFile(filepath.Join(root, strconv.Itoa(pid), "comm"), 256)
+	var parentName string
+	if ppid > 0 {
+		if pComm, err := boundedio.ReadFile(filepath.Join(root, strconv.Itoa(ppid), "comm"), 256); err == nil {
+			parentName = strings.TrimSpace(string(pComm))
+		}
+	}
+	if current, err := Lookup(root, ep); err != nil || current != pid {
+		return
+	}
+	if current, err := processStartTicks(root, pid); err != nil || current != start {
+		return
+	}
+	in.ProcessName = strings.TrimSpace(string(commData))
+	in.ParentPID = ppid
+	in.ParentName = parentName
+	in.Cgroup = strings.TrimSpace(string(cgroupData))
+}
+
+func readProcParentPID(root string, pid int) int {
+	data, err := boundedio.ReadFile(filepath.Join(root, strconv.Itoa(pid), "stat"), maxProcStatBytes)
+	if err != nil {
+		return 0
+	}
+	tail, ok := strings.CutPrefix(string(data), strconv.Itoa(pid)+" (")
+	if !ok {
+		return 0
+	}
+	end := strings.LastIndex(tail, ") ")
+	if end < 0 {
+		return 0
+	}
+	fields := strings.Fields(tail[end+2:])
+	if len(fields) < 2 {
+		return 0
+	}
+	ppid, err := strconv.Atoi(fields[1])
+	if err != nil || ppid < 0 {
+		return 0
+	}
+	return ppid
+}

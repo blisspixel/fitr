@@ -16,8 +16,14 @@ func cmdExperimentEndpoint(ctx context.Context, args []string) int {
 	fs := commandFlags("experiment endpoint")
 	endpoint := fs.String("endpoint", "", "explicit HTTPS base URL or loopback HTTP base URL")
 	approval := fs.String("plan", "", "approve the exact preview SHA-256 and send the synthetic requests")
-	requests := fs.Int("n", 3, "number of sequential synthetic requests")
-	timeout := fs.Int("timeout", 10, "request deadline in seconds")
+	requests := fs.Int("n", 3, "number of synthetic requests (1..20)")
+	timeout := fs.Int("timeout", 10, "request deadline in seconds (1..30)")
+	sizeClass := fs.String("size-class", "", "optional synthetic prompt size class: small|medium|large|mixed")
+	arrivalMS := fs.Int64("arrival-ms", 0, "optional fixed arrival spacing in milliseconds")
+	scheduleSeed := fs.Int64("schedule-seed", 0, "optional deterministic seed for arrival jitter and mixed size classes")
+	scheduleTolMS := fs.Int64("schedule-tolerance-ms", 0, "maximum client dispatch lag in milliseconds before missed_schedule")
+	targetTTFTMS := fs.Int64("target-ttft-ms", 0, "optional client first-token latency target in milliseconds")
+	targetLatencyMS := fs.Int64("target-latency-ms", 0, "optional client dispatch-to-completion latency target in milliseconds")
 	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
 	if code, ok := parseCommandFlags(fs, args); !ok {
 		return code
@@ -36,7 +42,14 @@ func cmdExperimentEndpoint(ctx context.Context, args []string) int {
 		errPrint("invalid endpoint configuration", "", "use HTTPS or loopback HTTP without credentials in the URL")
 		return exitUsage
 	}
-	plan, err := experiment.NewEndpointPlan(client.URL(), model, *requests, *timeout)
+	plan, err := experiment.NewScheduledEndpointPlan(client.URL(), model, *requests, *timeout, experiment.EndpointScheduleOptions{
+		SizeClass:           *sizeClass,
+		ArrivalIntervalMS:   *arrivalMS,
+		ScheduleSeed:        *scheduleSeed,
+		ScheduleToleranceMS: *scheduleTolMS,
+		TargetTTFTMS:        *targetTTFTMS,
+		TargetLatencyMS:     *targetLatencyMS,
+	})
 	if err != nil {
 		errPrint("invalid endpoint plan", err.Error(), "fitr experiment endpoint --help")
 		return exitUsage
@@ -67,7 +80,7 @@ func runEndpointProbe(ctx context.Context, client *openaicompat.Client, model st
 	switch report.Disposition {
 	case "failed":
 		return exitGates
-	case "unresolved":
+	case "unresolved", "missed_schedule":
 		return exitUnresolved
 	}
 	return exitOK
@@ -85,7 +98,16 @@ func writeEndpointPreview(plan experiment.EndpointPlan, endpoint, model, mode st
 	default:
 		fmt.Fprintf(os.Stdout, "Endpoint preview (no network requests)\n  endpoint  %s\n  model     %s\n",
 			terminalText(endpoint), terminalText(model))
-		fmt.Fprintf(os.Stdout, "  traffic   %d sequential synthetic requests, %ds each, at most %d requested output tokens each\n", plan.Requests, plan.TimeoutSeconds, plan.OutputCap)
+		fmt.Fprintf(os.Stdout, "  traffic   %d synthetic requests, %ds each, at most %d requested output tokens each\n", plan.Requests, plan.TimeoutSeconds, plan.OutputCap)
+		if plan.SizeClass != "" {
+			fmt.Fprintf(os.Stdout, "  sizes     %s\n", plan.SizeClass)
+		}
+		if plan.ArrivalIntervalMS > 0 {
+			fmt.Fprintf(os.Stdout, "  schedule  %d ms spacing, tolerance %d ms\n", plan.ArrivalIntervalMS, plan.ScheduleToleranceMS)
+		}
+		if plan.TargetLatencyMS > 0 || plan.TargetTTFTMS > 0 {
+			fmt.Fprintf(os.Stdout, "  targets   latency<=%dms ttft<=%dms\n", plan.TargetLatencyMS, plan.TargetTTFTMS)
+		}
 		fmt.Fprintf(os.Stdout, "  approve   repeat these arguments with --plan %s\n", plan.Digest)
 	}
 	return exitOK
@@ -99,6 +121,18 @@ func writeEndpointReport(report experiment.EndpointReport, mode string) int {
 	default:
 		fmt.Fprintf(os.Stdout, "Endpoint exact-marker probe   %s\n", report.Disposition)
 		fmt.Fprintln(os.Stdout, "  Dispatch-to-response duration measured at the client")
+		if report.Counts != nil {
+			targetSummary := "unconfigured"
+			if report.Counts.LatencyTargetsMet != nil {
+				targetSummary = fmt.Sprintf("%d/%d", *report.Counts.LatencyTargetsMet, report.Counts.Evaluated)
+			}
+			fmt.Fprintf(os.Stdout, "  counts    completions=%d/%d  targets_met=%s  verified=%d/%d\n",
+				report.Counts.Completions, report.Counts.Evaluated, targetSummary,
+				report.Counts.VerifiedMatches, report.Counts.Evaluated)
+		}
+		if report.ScheduleDisposition == "missed_schedule" {
+			fmt.Fprintln(os.Stdout, "  schedule  missed_schedule (client could not hold declared arrival timing; no capacity claim follows)")
+		}
 		for _, obs := range report.Observations {
 			fmt.Fprintf(os.Stdout, "  request %2d  %6d ms  %s", obs.Request, obs.DurationMS, obs.Outcome)
 			if obs.HTTPStatus != 0 {

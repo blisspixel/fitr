@@ -82,8 +82,14 @@ set -eu
 # refusals (#182) add 29,184 bytes in local Go 1.27.4 Windows amd64 builds
 # (17,181,184 -> 17,210,368). The envelope moves by the measured delta,
 # retaining 7,080 bytes of headroom. No dependency was added.
+# Grader self-tests and user-task examples (#183), read-only ownership report
+# and --no-mutate (#181), scheduled endpoint probe (#186), serving output-digest
+# agreement (#187), and vLLM window traffic + bounded scrape (#172) add 57,344
+# bytes in local Go 1.27.4 Windows amd64 builds (17,210,368 -> 17,267,712).
+# The envelope moves by the measured delta, retaining 7,080 bytes of headroom.
+# No dependency was added.
 # CI and releases use this single measured gate.
-max_bytes=17217448
+max_bytes=17274792
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

@@ -40,6 +40,24 @@ func ListenerEnviron(Endpoint) (map[string]string, error) { return nil, ErrUnobs
 
 func OpenLogs(int) ([]string, error) { return nil, ErrUnobserved }
 
+func inspectOwnershipOS(ep Endpoint) OwnershipInput {
+	v4, err4 := extendedTCPTable(windows.AF_INET)
+	v6, err6 := extendedTCPTable(windows.AF_INET6)
+	if err4 != nil || err6 != nil {
+		return OwnershipInput{ListenerStatus: StatusUnobserved}
+	}
+	rows4, err := ParseTCP4OwnerPID(v4)
+	if err != nil {
+		return OwnershipInput{ListenerStatus: StatusUnobserved}
+	}
+	rows6, err := ParseTCP6OwnerPID(v6)
+	if err != nil {
+		return OwnershipInput{ListenerStatus: StatusUnobserved}
+	}
+	row, status := selectCoveringRow(append(rows4, rows6...), ep.Host, ep.Port)
+	return OwnershipInput{Row: row, ListenerStatus: status}
+}
+
 func extendedTCPTable(family uint16) ([]byte, error) {
 	proc := windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable")
 	var size uint32

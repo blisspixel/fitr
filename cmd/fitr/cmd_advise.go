@@ -414,10 +414,11 @@ func cmdApply(ctx context.Context, args []string) int {
 }
 
 type applyCommand struct {
-	model   string
-	backend string
-	mode    string
-	numCtx  int
+	model    string
+	backend  string
+	mode     string
+	numCtx   int
+	noMutate bool
 }
 
 func parseApplyCommand(args []string) (applyCommand, int, bool) {
@@ -425,8 +426,15 @@ func parseApplyCommand(args []string) (applyCommand, int, bool) {
 	ctxSize := fs.Int("ctx", 0, "context to persist (default: latest result, else 4096 as the worked example)")
 	backend := fs.String("backend", "auto", "auto|ollama|llama-server|openai")
 	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
+	noMutate := fs.Bool("no-mutate", true, "print-only contract: never mutate or restart the serving runtime")
 	if code, ok := parseCommandFlags(fs, args); !ok {
 		return applyCommand{}, code, false
+	}
+	if !*noMutate {
+		errPrint("fitr apply is print-only",
+			"--no-mutate=false is refused because fitr never mutates or restarts a serving runtime",
+			"omit --no-mutate or pass --no-mutate to print the recipe")
+		return applyCommand{}, exitUsage, false
 	}
 	if !render.ValidMode(*mode) {
 		errPrint("invalid display mode", *mode, "use auto, rich, plain, json, or none")
@@ -449,7 +457,7 @@ func parseApplyCommand(args []string) (applyCommand, int, bool) {
 		errPrint("invalid backend", *backend, "use auto, ollama, llama-server, or openai")
 		return applyCommand{}, exitUsage, false
 	}
-	return applyCommand{model: model, backend: kind, mode: *mode, numCtx: *ctxSize}, exitOK, true
+	return applyCommand{model: model, backend: kind, mode: *mode, numCtx: *ctxSize, noMutate: *noMutate}, exitOK, true
 }
 
 func resolveApplyContext(model string, requested int) (int, int, bool) {
@@ -515,8 +523,29 @@ func writeApplyPlan(mode, model string, plan advise.ApplyPlan) int {
 // to come from a process started with the new value.
 func cmdTune(ctx context.Context, args []string) int {
 	fs := commandFlags("tune")
+	noMutate := fs.Bool("no-mutate", true, "print-only contract: never mutate or restart the serving runtime")
+	ownership := fs.Bool("ownership", false, "print read-only serving-process ownership and socket scope report")
+	endpoint := fs.String("endpoint", "", "serving endpoint URL for --ownership (default: discovered backend)")
+	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
 	if code, ok := parseCommandFlags(fs, args); !ok {
 		return code
+	}
+	if !*noMutate {
+		errPrint("fitr tune is print-only",
+			"--no-mutate=false is refused because fitr never mutates or restarts a serving runtime",
+			"omit --no-mutate or pass --no-mutate for read-only output")
+		return exitUsage
+	}
+	if !render.ValidMode(*mode) {
+		errPrint("invalid display mode", *mode, "use auto, rich, plain, json, or none")
+		return exitUsage
+	}
+	if *ownership {
+		if fs.NArg() != 0 {
+			errPrint("tune --ownership takes no positional arguments", "", "fitr tune --ownership [--endpoint URL] [--no-mutate]")
+			return exitUsage
+		}
+		return runTuneOwnership(ctx, *endpoint, *mode)
 	}
 	if fs.NArg() != 0 && fs.NArg() != 2 {
 		errPrint("tune diffs two saved results", "received an incomplete model pair", "fitr tune  or  fitr tune <model-a> <model-b>")
