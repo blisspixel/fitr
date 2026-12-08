@@ -72,8 +72,13 @@ set -eu
 # Windows amd64 builds (17,081,344 -> 17,135,104). The envelope moves by
 # the measured delta, retaining 7,080 bytes of headroom. No dependency
 # was added.
+# Quantized KV block-scale sizing (#190), role preference-weight tolerance
+# (#194), and deterministic 2D separation-power confirmation preflight (#193)
+# add 46,080 bytes in local Go 1.27.4 Windows amd64 builds
+# (17,135,104 -> 17,181,184). The envelope moves by the measured delta,
+# retaining 7,080 bytes of headroom. No dependency was added.
 # CI and releases use this single measured gate.
-max_bytes=17142184
+max_bytes=17188264
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

@@ -71,8 +71,9 @@ func TestKVElemBytesCoversSupportedRuntimeNames(t *testing.T) {
 	}{
 		{name: " BF16 ", want: 2},
 		{name: "float32", want: 4},
-		{name: "q8", want: 1},
-		{name: "Q4_1", want: 0.5},
+		{name: "q8", want: 34.0 / 32.0},
+		{name: "q4_0", want: 18.0 / 32.0},
+		{name: "Q4_1", want: 20.0 / 32.0},
 	} {
 		if got, ok := KVElemBytes(tc.name); !ok || got != tc.want {
 			t.Fatalf("KVElemBytes(%q) = %v, %v; want %v", tc.name, got, ok, tc.want)

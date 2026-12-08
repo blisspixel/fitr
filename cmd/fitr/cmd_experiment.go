@@ -85,7 +85,7 @@ func cmdExperiment(ctx context.Context, args []string) int {
 
 type confirmationCommand struct {
 	mode, backend, profile, specPath string
-	minGap, noiseFrom                string
+	minGap, noiseFrom, noiseFromB    string
 	repeats, ctx                     int
 	positional                       []string
 }
@@ -122,6 +122,7 @@ func parseConfirmationCommand(args []string) (confirmationCommand, int, bool) {
 	specPath := fs.String("spec", "", "confirmation decision specification JSON")
 	minGap := fs.String("min-gap", "", "relative gap the budget must be able to separate, such as 0.08")
 	noiseFrom := fs.String("noise-from", "", "sealed result supplying this device's coefficient of variation")
+	noiseFromB := fs.String("noise-from-b", "", "optional second sealed result supplying route-matched CV for unequal-noise preflight")
 	repeats := fs.Int("k", 3, "fresh samples and task repeats per candidate")
 	requestedContext := fs.Int("ctx", 8192, "requested context tokens")
 	if code, ok := parseCommandFlags(fs, args); !ok {
@@ -133,7 +134,7 @@ func parseConfirmationCommand(args []string) (confirmationCommand, int, bool) {
 	}
 	return confirmationCommand{
 		mode: *mode, backend: *backend, profile: *profile, specPath: *specPath,
-		minGap: *minGap, noiseFrom: *noiseFrom,
+		minGap: *minGap, noiseFrom: *noiseFrom, noiseFromB: *noiseFromB,
 		repeats: *repeats, ctx: *requestedContext, positional: append([]string(nil), fs.Args()...),
 	}, exitOK, true
 }
@@ -147,7 +148,7 @@ func confirmationBundlePath(path string) bool {
 
 func reopenConfirmationBundle(path string, command confirmationCommand) int {
 	if command.backend != "auto" || command.profile != "" || command.specPath != "" ||
-		command.minGap != "" || command.noiseFrom != "" ||
+		command.minGap != "" || command.noiseFrom != "" || command.noiseFromB != "" ||
 		command.repeats != 3 || command.ctx != 8192 {
 		errPrint("live confirmation flags cannot be applied to a saved bundle", path,
 			"remove live flags or start a new confirmation experiment")
@@ -168,7 +169,7 @@ func runConfirmationExperiment(ctx context.Context, command confirmationCommand)
 		errPrint("could not load confirmation spec: "+err.Error(), command.specPath, "fix the spec and retry")
 		return exitUsage
 	}
-	gap, noise, code, ok := loadConfirmationNoise(spec, command)
+	gap, noiseA, noiseB, code, ok := loadConfirmationNoise(spec, command)
 	if !ok {
 		return code
 	}
@@ -191,10 +192,11 @@ func runConfirmationExperiment(ctx context.Context, command confirmationCommand)
 		identities = append(identities, resolved.Identity)
 	}
 	fingerprint := device.Detect(ctx, backend)
-	if code, ok = applyConfirmationBudget(objectiveMetric(spec), gap, noise, fingerprint, command.repeats); !ok {
+	budget, code, ok := evaluateConfirmationBudget(objectiveMetric(spec), gap, noiseA, noiseB, fingerprint, command.repeats)
+	if !ok {
 		return code
 	}
-	plan, err := experiment.NewConfirmationPlan(identities, fingerprint.Key(), spec, command.ctx, command.repeats)
+	plan, err := experiment.NewConfirmationPlanWithBudget(identities, fingerprint.Key(), spec, command.ctx, command.repeats, budget)
 	if err != nil {
 		errPrint("could not create confirmation plan: "+err.Error(), "", "use a confirm-level spec and distinct candidates")
 		return exitUsage

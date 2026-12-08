@@ -76,8 +76,13 @@ Only candidates that clear every quality and resource floor can receive a
 preference assessment. Missing metrics are not zero, and a single timing
 sample does not gain an invented zero-width uncertainty interval. The review
 propagates per-metric bounds and checks simultaneous independent weight
-changes of up to 20% in either direction. These propagated bounds are not a
-joint confidence interval.
+changes of up to 20% in either direction. For eligible comparable pairs, the
+review also reports the exact preference-weight perturbation tolerance: how far
+weights can move before a candidate loses a guaranteed lead across the measured
+bounds, naming the limiting candidate when three or more eligible candidates
+compete. Losing that guarantee is not a reversal of the point estimates and is
+not proof that another candidate wins. These propagated bounds and tolerances
+are not a joint confidence interval, probability, or adoption trigger.
 
 ## Read the result
 
@@ -87,7 +92,7 @@ joint confidence interval.
 | `no-qualified-candidate` | Every declared candidate definitively fails at least one floor. |
 | `unresolved` | Some eligibility, freshness, comparison or preference evidence is missing. |
 | `single-qualified` | Exactly one candidate clears the screening floors; this is not proof of a comparative winner. |
-| `tradeoff` | Qualified comparable candidates overlap in their bounds or change order under weight sensitivity. |
+| `tradeoff` | Qualified comparable candidates overlap in their bounds or lose a guaranteed lead within the checked weight sensitivity. |
 | `exploration-lead` | One qualified candidate leads across bounds and all tested weight perturbations. Fresh confirmation is still required before adoption. |
 
 The text review prints one copyable command when an evaluation already

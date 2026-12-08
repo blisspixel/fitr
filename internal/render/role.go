@@ -41,32 +41,10 @@ func WriteRoleReview(w io.Writer, report role.ReviewReport, mode string) {
 	}
 	fmt.Fprintf(w, "  %s\n", p.wrap(p.Muted, strings.Repeat("-", width-4)))
 	for index, candidate := range report.Candidates {
-		fmt.Fprintln(w)
-		Field(w, "  ", 2, fmt.Sprintf("%02d  %s", index+1, candidate.Model), width)
-		stateStyle := p.Warn
-		switch candidate.State {
-		case "eligible":
-			stateStyle = p.Pass
-		case "ineligible":
-			stateStyle = p.Fail
-		}
-		for _, line := range wrap(SingleLine(strings.ToUpper(candidate.State)), width-14) {
-			fmt.Fprintf(w, "  state       %s\n", p.wrap(stateStyle, line))
-		}
-		if candidate.Preference != nil {
-			Field(w, "  preference", 14, fmt.Sprintf("%.3f | bounds %.3f to %.3f", candidate.Preference.Estimate, candidate.Preference.Low, candidate.Preference.High), width)
-		}
-		for _, reason := range candidate.Reasons {
-			Field(w, "  gap", 14, reason, width)
-		}
-		if candidate.Evaluation != nil {
-			for _, requirement := range candidate.Evaluation.Requirements {
-				Field(w, "  ", 14, requirement.ID+": "+string(requirement.State), width)
-			}
-		}
-		if report.State == "exploration-lead" && report.Lead != "" && candidate.State == "eligible" && candidate.ID == report.Lead {
-			Field(w, "  lead", 14, "Survives metric bounds and simultaneous +/-20% weight changes. Fresh confirmation still required.", width)
-		}
+		writeRoleReviewCandidate(w, p, width, report, index, candidate)
+	}
+	if report.WeightTolerance != nil && report.WeightTolerance.Summary != "" {
+		Field(w, "  tolerance", 14, report.WeightTolerance.Summary, width)
 	}
 	for _, gap := range report.Gaps {
 		Field(w, "  gap", 14, gap, width)
@@ -79,6 +57,35 @@ func WriteRoleReview(w io.Writer, report role.ReviewReport, mode string) {
 	}
 	fmt.Fprintln(w)
 	Field(w, "  ", 2, "Battery screening only. Preference bounds are not a joint confidence interval. No automatic adoption.", width)
+}
+
+func writeRoleReviewCandidate(w io.Writer, p palette, width int, report role.ReviewReport, index int, candidate role.Candidate) {
+	fmt.Fprintln(w)
+	Field(w, "  ", 2, fmt.Sprintf("%02d  %s", index+1, candidate.Model), width)
+	stateStyle := p.Warn
+	switch candidate.State {
+	case "eligible":
+		stateStyle = p.Pass
+	case "ineligible":
+		stateStyle = p.Fail
+	}
+	for _, line := range wrap(SingleLine(strings.ToUpper(candidate.State)), width-14) {
+		fmt.Fprintf(w, "  state       %s\n", p.wrap(stateStyle, line))
+	}
+	if candidate.Preference != nil {
+		Field(w, "  preference", 14, fmt.Sprintf("%.3f | bounds %.3f to %.3f", candidate.Preference.Estimate, candidate.Preference.Low, candidate.Preference.High), width)
+	}
+	for _, reason := range candidate.Reasons {
+		Field(w, "  gap", 14, reason, width)
+	}
+	if candidate.Evaluation != nil {
+		for _, requirement := range candidate.Evaluation.Requirements {
+			Field(w, "  ", 14, requirement.ID+": "+string(requirement.State), width)
+		}
+	}
+	if report.State == "exploration-lead" && report.Lead != "" && candidate.State == "eligible" && candidate.ID == report.Lead {
+		Field(w, "  lead", 14, "Survives metric bounds and simultaneous +/-20% weight changes. Fresh confirmation still required.", width)
+	}
 }
 
 func roleReviewLabel(state string) string {

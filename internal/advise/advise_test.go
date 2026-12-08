@@ -652,8 +652,14 @@ func TestKVElemBytesUnknownIsNotInvented(t *testing.T) {
 	if _, ok := KVElemBytes("mystery"); ok {
 		t.Fatal("unknown dtype must not invent a packing")
 	}
-	if n, ok := KVElemBytes("q8_0"); !ok || n != 1 {
-		t.Fatalf("q8_0 = %v %v", n, ok)
+	if n, ok := KVElemBytes("q8_0"); !ok || n != 34.0/32.0 {
+		t.Fatalf("q8_0 = %v %v, want %v", n, ok, 34.0/32.0)
+	}
+	if n, ok := KVElemBytes("q4_0"); !ok || n != 18.0/32.0 {
+		t.Fatalf("q4_0 = %v %v, want %v", n, ok, 18.0/32.0)
+	}
+	if n, ok := KVElemBytes("q4_1"); !ok || n != 20.0/32.0 {
+		t.Fatalf("q4_1 = %v %v, want %v", n, ok, 20.0/32.0)
 	}
 }
 
@@ -734,11 +740,13 @@ func TestHumanWritersNeutralizeTerminalControls(t *testing.T) {
 
 // The contract says every negative fit verdict carries a remedy. When the KV
 // cache is what overflowed, dtype is a third lever next to "shorter window"
-// and "smaller quant", and advise already computes with it -- q8_0 halves
-// bytes per element, so the window it buys back is exactly double.
+// and "smaller quant", and advise already computes with it -- q8_0 uses 34/32
+// bytes per element (saving 46.9% against f16 once ggml's fp16 block scale is
+// counted).
 func TestKVCacheRemedyOffersTheDtypeLever(t *testing.T) {
 	// Same fixture as TestLowMemoryNamesFlagAndNumber: 3 GiB of room for KV,
-	// 131072 bytes per token at f16 -> 24576. At q8_0, 65536 -> 49152.
+	// 131072 bytes per token at f16 -> 24576. At q8_0 (34/32 B/elem),
+	// 69632 bytes per token -> 46080 (rounded down to 256).
 	r := Evaluate(Input{
 		Model: "llama3.1:8b", Quant: "Q4_K_M",
 		WeightsB: 5 * GiB, HaveGB: 8, HaveSrc: "--vram-gb",
@@ -750,8 +758,8 @@ func TestKVCacheRemedyOffersTheDtypeLever(t *testing.T) {
 	if !strings.Contains(r.KVRemedy, "OLLAMA_KV_CACHE_TYPE=q8_0") {
 		t.Fatalf("kv remedy = %q, want the Ollama dtype knob", r.KVRemedy)
 	}
-	if !strings.Contains(r.KVRemedy, "49152") {
-		t.Fatalf("kv remedy = %q, want the doubled window 49152", r.KVRemedy)
+	if !strings.Contains(r.KVRemedy, "46080") {
+		t.Fatalf("kv remedy = %q, want the q8_0 window 46080", r.KVRemedy)
 	}
 	// Cache dtype is part of the device fingerprint. Offering it without
 	// saying so would invite an incomparable measurement.
@@ -766,8 +774,8 @@ func TestKVCacheRemedyOffersTheDtypeLever(t *testing.T) {
 }
 
 func TestKVCacheRemedyKeepsTheRequestedWindowWhenItFits(t *testing.T) {
-	// 32768 ctx costs 4 GiB at f16 and 2 GiB at q8_0; 3 GiB of room means the
-	// requested window survives the dtype change intact.
+	// 32768 ctx costs 4 GiB at f16 and 2.125 GiB at q8_0 (34/32 B/elem); 3 GiB
+	// of room means the requested window survives the dtype change intact.
 	r := Evaluate(Input{
 		Model: "llama3.1:8b", WeightsB: 5 * GiB, HaveGB: 8, HaveSrc: "--vram-gb",
 		Ctx: 32768, Arch: llama8B(), Backend: "ollama",
@@ -778,8 +786,8 @@ func TestKVCacheRemedyKeepsTheRequestedWindowWhenItFits(t *testing.T) {
 	if !strings.Contains(r.KVRemedy, "keeps 32768 ctx") {
 		t.Fatalf("kv remedy = %q, want the requested window kept", r.KVRemedy)
 	}
-	if !strings.Contains(r.KVRemedy, "7.0 GiB") {
-		t.Fatalf("kv remedy = %q, want the resulting 7.0 GiB", r.KVRemedy)
+	if !strings.Contains(r.KVRemedy, "7.1 GiB") {
+		t.Fatalf("kv remedy = %q, want the resulting 7.1 GiB", r.KVRemedy)
 	}
 }
 
@@ -790,7 +798,7 @@ func TestKVCacheRemedyStaysSilentWhenItCannotHelp(t *testing.T) {
 	}
 	t.Run("already quantized", func(t *testing.T) {
 		in := base
-		in.KVBytes, in.KVSrc = 1, "OLLAMA_KV_CACHE_TYPE=q8_0"
+		in.KVBytes, in.KVSrc = kvQ8_0ElemBytes, "OLLAMA_KV_CACHE_TYPE=q8_0"
 		if r := Evaluate(in); r.KVRemedy != "" {
 			t.Fatalf("kv remedy = %q; q8_0 is already the remedy", r.KVRemedy)
 		}

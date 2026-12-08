@@ -339,8 +339,24 @@ func (a Arch) headDimV() int {
 	return 0
 }
 
+func (a Arch) kvRowAlignedForBlockQuant(elem float64) bool {
+	if elem != kvQ8_0ElemBytes && elem != kvQ4_0ElemBytes && elem != kvQ4_1ElemBytes {
+		return true
+	}
+	dimK, dimV := a.headDimK(), a.headDimV()
+	if len(a.KVHeadsPerLayer) > 0 {
+		for _, h := range a.KVHeadsPerLayer {
+			if (h*dimK)%ggmlQuantBlockSize != 0 || (h*dimV)%ggmlQuantBlockSize != 0 {
+				return false
+			}
+		}
+		return true
+	}
+	return (a.KVHeads*dimK)%ggmlQuantBlockSize == 0 && (a.KVHeads*dimV)%ggmlQuantBlockSize == 0
+}
+
 func (a Arch) kvBytesPerToken(elem float64) float64 {
-	if !a.KVReady() || elem <= 0 {
+	if !a.KVReady() || elem <= 0 || !a.kvRowAlignedForBlockQuant(elem) {
 		return 0
 	}
 	// Accumulate in float64. The same product in int arithmetic wraps to a
