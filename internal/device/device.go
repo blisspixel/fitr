@@ -423,9 +423,20 @@ func Detect(ctx context.Context, b llm.Backend) Fingerprint {
 		Host: host, OS: runtime.GOOS, CPU: cpu, RAMGb: ram,
 		GPU: gpu, GPUDriver: drv, GPUDriverDate: date,
 		Runtime: version, InferenceDevice: placement,
-		GPUBackend: accel, AccelSource: accelSource, VRAMGb: vram, VRAMSource: vsrc, Config: cfg,
+		GPUBackend: accel, AccelSource: accelSource, VRAMGb: vram, VRAMSource: vsrc,
+		Config:       cfg,
 		ConfigSource: configSource,
 	}
+}
+
+// DetectUnifiedPoolAccount reads the Linux AMD APU host-configuration account
+// when fp uses the DRM GTT mapping domain. Kept outside Fingerprint so the
+// sealed 15-field Fingerprint schema stays frozen.
+func DetectUnifiedPoolAccount(fp Fingerprint) *UnifiedPoolAccount {
+	if runtime.GOOS == "linux" && fp.VRAMSource == AMDGTTMappingSource {
+		return ReadUnifiedPoolAccountAt("/proc", "/sys", "/sys/class/drm")
+	}
+	return nil
 }
 
 // FormatCPU is display-only. Logical CPU count is not part of Fingerprint.Key:

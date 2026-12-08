@@ -3,6 +3,7 @@ package analysis
 import (
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -328,7 +329,7 @@ func capacityFrom(result *record.Record, identityUnbound bool) Capacity {
 	}
 	allocation, verified := memory.VerifiedAllocationAt(memory.RequestedCtx)
 	if !verified {
-		return capacity
+		return capacityFromProcessFootprint(capacity, result, identityUnbound)
 	}
 	status := StatusAvailable
 	supports := []SupportClaim{ClaimExactContextResidentBytes}
@@ -344,6 +345,30 @@ func capacityFrom(result *record.Record, identityUnbound bool) Capacity {
 	}
 	capacity.Placement = placementFrom(allocation, status, identityUnbound || len(result.Contamination) > 0)
 	capacity.Budget = capacityBudgetFrom(result.CapacityPlan, allocation.ResidentBytes, status)
+	return capacity
+}
+
+func capacityFromProcessFootprint(capacity Capacity, result *record.Record, identityUnbound bool) Capacity {
+	fp := result.ProcessFootprint
+	if fp == nil || fp.FootprintBytes == 0 || fp.FootprintBytes > math.MaxInt64 {
+		return capacity
+	}
+	memory := result.Memory
+	contextVerified := memory.EffectiveCtx != nil && *memory.EffectiveCtx == memory.RequestedCtx
+	status := StatusAvailable
+	supports := []SupportClaim{ClaimExactContextResidentBytes}
+	if !fp.CanSatisfyExactContextResidentClaim(contextVerified) || len(result.Contamination) > 0 || identityUnbound {
+		status = StatusDescriptiveOnly
+		supports = nil
+	}
+	residentBytes := int64(fp.FootprintBytes)
+	capacity.Resident = &ResidentObservation{
+		Estimate: int64Pointer(residentBytes), Unit: UnitBytes,
+		Status: status, Acquisition: AcquisitionProcessFootprint,
+		RequestedContext: memory.RequestedCtx, EffectiveContext: cloneInt(memory.EffectiveCtx),
+		Supports: supports,
+	}
+	capacity.Budget = capacityBudgetFrom(result.CapacityPlan, residentBytes, status)
 	return capacity
 }
 

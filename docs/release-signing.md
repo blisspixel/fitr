@@ -1,0 +1,56 @@
+# Release Manifest Signing (Hybrid Ed25519 + ML-DSA-65)
+
+fitr release checksum manifests (`SHA256SUMS`) currently establish transfer
+integrity rather than authenticity until the repository owner completes offline
+key custody for signed releases. When release signing is enabled, fitr uses a
+hybrid classical + post-quantum scheme implemented with the Go standard library
+only (`crypto/ed25519` and Go 1.27 `crypto/mldsa`, FIPS 204 ML-DSA-65 in pure
+mode with empty context):
+
+- Zero added third-party dependencies in `go.mod`.
+- Cgo-free cross-compilation across all six release targets (`CGO_ENABLED=0`).
+- Verification requires **both** detached signatures to pass and refuses
+  missing, unknown, or downgraded algorithms (`internal/manifestsig`).
+
+## Detached Artifact Names and Size Impact
+
+- `SHA256SUMS.ed25519.sig`: 64-byte raw Ed25519 signature (`ed25519.pub.pem`:
+  32-byte raw key in PKIX PEM).
+- `SHA256SUMS.mldsa65.sig`: 3,309-byte raw ML-DSA-65 signature
+  (`mldsa65.pub.pem`: 1,952-byte raw key in PKIX PEM).
+
+Public keys are published independently of the release asset bucket so a
+compromise of release storage alone cannot silently replace the verification
+keys.
+
+## Independent Verification with OpenSSL 3.5+
+
+Both signatures can be verified independently of fitr using OpenSSL 3.5 or
+newer:
+
+```sh
+openssl pkeyutl -verify -pubin -inkey ed25519.pub.pem -rawin \
+  -in SHA256SUMS -sigfile SHA256SUMS.ed25519.sig
+
+openssl pkeyutl -verify -pubin -inkey mldsa65.pub.pem -rawin \
+  -in SHA256SUMS -sigfile SHA256SUMS.mldsa65.sig
+
+sha256sum --check SHA256SUMS
+```
+
+Both `openssl pkeyutl` commands must print `Signature Verified Successfully`
+before trusting `SHA256SUMS`.
+
+## Key Custody, Rotation, and Deprecation Policy
+
+1. **Offline custody:** The Ed25519 and ML-DSA-65 release-signing private keys
+   are generated and held offline by the repository owner. They are never
+   committed to the repository or stored in untrusted build runners.
+2. **Independent rotation:** Key rotation publishes new versioned PKIX PEM
+   public keys alongside a signed transition note before retiring older keys.
+   Historical releases remain verifiable against the keys that signed them.
+3. **Algorithm deprecation:** Requiring both Ed25519 and ML-DSA-65 hedges
+   against a future break in either classical elliptic curves or lattice
+   assumptions. If either algorithm is deprecated in the future, a new hybrid
+   pair is introduced with explicit algorithm suffixes rather than silently
+   downgrading to a single signature.

@@ -268,6 +268,7 @@ of installed RAM as an unconditional model budget.
 | `fitr run <model> --context-tiers <bytes,bytes[,...]> [--ctx N]` | collect one document-task phase at a fixed window instead of the ordinary battery; Ollama only; see [context quality](context-quality.md) |
 | `fitr` / `fitr advise` | Inventory and next steps |
 | `fitr advise <model> [--vram-gb N] [--ctx N] [--load] [--fit]` | Check model fit and show the next step |
+| `fitr advise --server-log <path> [--display MODE]` | Parse a recorded llama.cpp load log into a bounded `fitr.runtime-buffers.v1` receipt with failed-allocation lever hints |
 | `fitr advise <router-model-id> --runtime-memory [--ctx N]` | show the loaded llama-server router allocation per pool; optional context checks the allocation across slots |
 | `fitr suggest [model] [--size-gb N] [--ceiling-gb N]` | project one fixed reviewed library set; shared or unmeasured memory is not a fit; `--ceiling-gb` is an operator ceiling, not a measured resident budget; a pull line is a recipe |
 | `fitr apply [model] [--ctx N] [--no-mutate]` | print how to persist a measured context; print-only contract (`--no-mutate=false` is refused) |
@@ -760,9 +761,10 @@ attempt, verifier, retry, and escalation receipts. See
 
 ## Decide
 
-`fitr decide [model|result.json] --spec decision.json` applies a strict,
+`fitr decide [model|result.json] --spec decision.json [--allow-paged]` applies a strict,
 versioned workload declaration to one validated sealed result. The original
-profile-bound scorecard remains unchanged. This means the same measurement can
+profile-bound scorecard remains unchanged. Paged-weight configurations fail
+closed unless `--allow-paged` or `allow_paged: true` is declared. This means the same measurement can
 be evaluated against a new reliability or latency requirement without
 pretending a new benchmark occurred.
 
@@ -1295,6 +1297,33 @@ is a fit verdict, an exact-context `OTHER` figure, or a single-model Board row.
 
 This command does not contact a runtime. A simultaneous residency, spill, and
 eviction receipt remains open.
+
+### Depth ladder and counterbalanced A/B plans
+
+Seal a speed-by-depth ladder plan without contacting a runtime. Private
+operator content passed via `--content` is hashed by SHA-256 and byte length
+only; raw text never enters plans or receipts:
+
+```bash
+fitr experiment depth qwen3:8b --targets 2048,32768,131072 --content ./corpus --step-time-limit 3h --plan-out depth-plan.json
+```
+
+Seal a counterbalanced two-endpoint runtime A/B plan (refusing differing
+artifact digests so model changes cannot masquerade as runtime changes):
+
+```bash
+fitr experiment ab --a plain --b patched --digest-a sha256:... --digest-b sha256:... --depths 0,32768 --rounds 4 --seed 7 --plan-out ab-plan.json
+```
+
+`fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [-k N] [--out PATH]`
+runs generated tool-channel families (including `tool_args_exact` and
+`tool_result_injection`) in short and long-prefixed paired cells without ever
+pooling their rates or storing raw prefix text. Prefixes exceeding the
+verified effective context are refused before inference.
+
+```bash
+fitr experiment prefix qwen3:8b --prefix-content corpus.txt --prefix-tokens 8192 --ctx 16384 --families tool_call,tool_args_exact,tool_result_injection --out prefix-report.json
+```
 
 ## Apply
 

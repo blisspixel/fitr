@@ -50,9 +50,13 @@ func writeDeviceReport(ctx context.Context, mode string, fp device.Fingerprint, 
 	case "json":
 		encoder := json.NewEncoder(os.Stdout)
 		encoder.SetIndent("", "  ")
-		if err := encoder.Encode(map[string]any{
+		payload := map[string]any{
 			"fingerprint": fp, "key": fp.Key(), "profile": prof.Name,
-		}); err != nil {
+		}
+		if pool := detectAPUPoolAccount(fp); pool != nil {
+			payload["unified_pool_account"] = pool
+		}
+		if err := encoder.Encode(payload); err != nil {
 			errPrint("could not render device: "+err.Error(), "", "")
 			return exitError
 		}
@@ -85,6 +89,26 @@ func writeDeviceIdentity(ctx context.Context, fp device.Fingerprint) {
 	}
 	for _, conflict := range fp.IdentityConflicts() {
 		fmt.Printf("  ! identity         %s\n", terminalText(conflict))
+	}
+	writeDeviceUnifiedPool(detectAPUPoolAccount(fp))
+}
+
+func writeDeviceUnifiedPool(pool *device.UnifiedPoolAccount) {
+	if pool == nil {
+		return
+	}
+	fmt.Printf("  gtt_limit_source   %s\n", terminalText(pool.GTTLimitSource))
+	if pool.GTTTotalBytes != nil {
+		fmt.Printf("  gtt_total_bytes    %d\n", *pool.GTTTotalBytes)
+	}
+	if pool.UMACarveoutBytes != nil {
+		fmt.Printf("  uma_carveout_bytes %d\n", *pool.UMACarveoutBytes)
+	}
+	if pool.CrashkernelReservedBytes != nil && *pool.CrashkernelReservedBytes > 0 {
+		fmt.Printf("  crashkernel_bytes  %d\n", *pool.CrashkernelReservedBytes)
+	}
+	if pool.GTTExceedsRAMReason != "" {
+		fmt.Printf("  ! unified_pool     %s\n", terminalText(pool.GTTExceedsRAMReason))
 	}
 }
 

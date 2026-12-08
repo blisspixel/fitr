@@ -102,7 +102,12 @@ request budget, start with the network-free preview in
 optional bounded arrival schedules, size classes, and client latency targets).
 Use [`fitr experiment vllm-counters`](docs/usage.md#saved-vllm-counter-windows)
 to review saved vLLM counter windows and check for foreign traffic without
-sending traffic.
+sending traffic. For local runtime buffer audits, depth scaling, counterbalanced
+A/B comparisons, and prefixed tool-channel checks, see `fitr advise --server-log`,
+`fitr experiment depth`, `fitr experiment ab`, and `fitr experiment prefix` in
+[usage](docs/usage.md). Release-signing design and OpenSSL 3.5+ verification
+commands for hybrid Ed25519 + ML-DSA-65 manifests are documented in
+[release signing](docs/release-signing.md).
 
 The CLI covers this workflow directly. A shell-capable agent can run the same
 commands on your inference machine and read JSON using `--display json` where
