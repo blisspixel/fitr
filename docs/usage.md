@@ -761,9 +761,10 @@ attempt, verifier, retry, and escalation receipts. See
 
 ## Decide
 
-`fitr decide [model|result.json] --spec decision.json` applies a strict,
+`fitr decide [model|result.json] --spec decision.json [--allow-paged]` applies a strict,
 versioned workload declaration to one validated sealed result. The original
-profile-bound scorecard remains unchanged. This means the same measurement can
+profile-bound scorecard remains unchanged. Paged-weight configurations fail
+closed unless `--allow-paged` or `allow_paged: true` is declared. This means the same measurement can
 be evaluated against a new reliability or latency requirement without
 pretending a new benchmark occurred.
 
@@ -1312,6 +1313,16 @@ artifact digests so model changes cannot masquerade as runtime changes):
 
 ```bash
 fitr experiment ab --a plain --b patched --digest-a sha256:... --digest-b sha256:... --depths 0,32768 --rounds 4 --seed 7 --plan-out ab-plan.json
+```
+
+`fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [-k N] [--out PATH]`
+runs generated tool-channel families (including `tool_args_exact` and
+`tool_result_injection`) in short and long-prefixed paired cells without ever
+pooling their rates or storing raw prefix text. Prefixes exceeding the
+verified effective context are refused before inference.
+
+```bash
+fitr experiment prefix qwen3:8b --prefix-content corpus.txt --prefix-tokens 8192 --ctx 16384 --families tool_call,tool_args_exact,tool_result_injection --out prefix-report.json
 ```
 
 ## Apply

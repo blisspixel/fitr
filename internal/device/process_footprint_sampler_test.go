@@ -1,0 +1,144 @@
+package device
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestProcessFootprintSamplerPeaksDeltasAndContention(t *testing.T) {
+	var step atomic.Int32
+	sources := FootprintSampleSources{
+		ReadStatus: func() (ProcStatusRSS, error) {
+			n := uint64(step.Add(1))
+			return ProcStatusRSS{
+				RSSAnonBytes:  n * (1 << 30),
+				RSSShmemBytes: 512 << 20,
+				RSSFileBytes:  40 << 30, // excluded from footprint
+			}, nil
+		},
+		ReadMemInfo: func() (uint64, uint64, bool) {
+			if step.Load() >= 2 {
+				return 12 << 30, 0, true
+			}
+			return 180 << 30, 0, true
+		},
+		ReadVMStat: func() (uint64, uint64, bool) {
+			return 10, 0, true
+		},
+		ReadGTTUsed: func() (string, uint64, bool) {
+			if step.Load() == 0 {
+				return "card0", 1 << 30, true
+			}
+			return "card0", 101 << 30, true
+		},
+		OtherRenderHolders: func() []int { return nil },
+	}
+
+	sampler := NewProcessFootprintSampler(50*time.Millisecond, sources)
+	sampler.CaptureBaseline()
+	sampler.Start(context.Background())
+	time.Sleep(80 * time.Millisecond)
+	rec := sampler.Stop()
+
+	if rec.Samples < 2 {
+		t.Fatalf("samples = %d, want >= 2", rec.Samples)
+	}
+	if !rec.FitCleanly || rec.Contaminated {
+		t.Fatalf("expected clean uncontaminated receipt: %+v", rec)
+	}
+	if rec.AcceleratorPool.GTTUsedBaselineBytes != 1<<30 || rec.AcceleratorPool.GTTUsedPeakBytes != 101<<30 {
+		t.Fatalf("unexpected GTT range: %+v", rec.AcceleratorPool)
+	}
+	if rec.Host.RSSFilePeakBytes != 40<<30 {
+		t.Fatalf("RSSFilePeakBytes = %d, want 40 GiB", rec.Host.RSSFilePeakBytes)
+	}
+	wantMin := uint64(100<<30) + rec.Host.RSSAnonPeakBytes + (512 << 20)
+	if rec.FootprintBytes != wantMin {
+		t.Fatalf("FootprintBytes = %d, want %d (must exclude RssFile)", rec.FootprintBytes, wantMin)
+	}
+	if !rec.CanSatisfyExactContextResidentClaim(true) {
+		t.Fatalf("expected clean verified receipt to satisfy exact_context_resident_bytes")
+	}
+}
+
+func TestProcessFootprintSamplerFlagsSwapAndRenderContention(t *testing.T) {
+	var tick int
+	sources := FootprintSampleSources{
+		ReadStatus: func() (ProcStatusRSS, error) {
+			return ProcStatusRSS{RSSAnonBytes: 2 << 30}, nil
+		},
+		ReadMemInfo: func() (uint64, uint64, bool) {
+			if tick == 0 {
+				return 16 << 30, 0, true
+			}
+			return 1 << 30, 4 << 30, true
+		},
+		ReadVMStat: func() (uint64, uint64, bool) {
+			if tick == 0 {
+				return 100, 0, true
+			}
+			return 125, 1, true
+		},
+		ReadGTTUsed: func() (string, uint64, bool) {
+			return "card0", 50 << 30, true
+		},
+		OtherRenderHolders: func() []int {
+			if tick > 0 {
+				return []int{4242}
+			}
+			return nil
+		},
+	}
+
+	sampler := NewProcessFootprintSampler(50*time.Millisecond, sources)
+	sampler.CaptureBaseline()
+	tick = 1
+	sampler.SampleOnce()
+	rec := sampler.Stop()
+
+	if !rec.Contaminated || rec.FitCleanly {
+		t.Fatalf("expected contaminated + failed fit receipt: %+v", rec)
+	}
+	if rec.System.SwapUsedDeltaBytes != 4<<30 || rec.System.PswpoutDelta != 25 || rec.System.OOMKillDelta != 1 {
+		t.Fatalf("unexpected system deltas: %+v", rec.System)
+	}
+	if rec.CanSatisfyExactContextResidentClaim(true) {
+		t.Fatalf("contaminated/swapped receipt must never satisfy exact_context_resident_bytes")
+	}
+}
+
+func TestDefaultLinuxFootprintSourcesReadsBoundedFixtures(t *testing.T) {
+	root := t.TempDir()
+	procRoot := filepath.Join(root, "proc")
+	sysDRM := filepath.Join(root, "drm")
+	if err := os.MkdirAll(filepath.Join(procRoot, "1234"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(sysDRM, "card0", "device"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFixture := func(p, body string) {
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFixture(filepath.Join(procRoot, "1234", "status"), "RssAnon:\t1048576 kB\nRssShmem:\t0 kB\nRssFile:\t2097152 kB\n")
+	writeFixture(filepath.Join(procRoot, "meminfo"), "MemTotal: 196608000 kB\nMemAvailable: 10000000 kB\nSwapTotal: 8388608 kB\nSwapFree: 8388608 kB\n")
+	writeFixture(filepath.Join(procRoot, "vmstat"), "pswpout 0\noom_kill 0\n")
+	writeFixture(filepath.Join(sysDRM, "card0", "device", "mem_info_gtt_used"), "1073741824\n")
+
+	sampler := NewProcessFootprintSampler(50*time.Millisecond, DefaultLinuxFootprintSources(procRoot, sysDRM, 1234))
+	sampler.CaptureBaseline()
+	writeFixture(filepath.Join(sysDRM, "card0", "device", "mem_info_gtt_used"), "2147483648\n")
+	rec := sampler.Stop()
+	if rec.FootprintBytes != 2<<30 {
+		t.Fatalf("FootprintBytes = %d, want 2 GiB (1 GiB GTT delta + 1 GiB RssAnon)", rec.FootprintBytes)
+	}
+	if rec.Host.RSSFilePeakBytes != 2<<30 {
+		t.Fatalf("RSSFilePeakBytes = %d, want 2 GiB", rec.Host.RSSFilePeakBytes)
+	}
+}

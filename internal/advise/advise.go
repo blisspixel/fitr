@@ -175,6 +175,9 @@ type Report struct {
 	// Configuration is the provenance account for settings this projection
 	// could cite. It is not a ranking and it does not fill a sampler default.
 	Configuration *ConfigurationAccount `json:"configuration,omitempty"`
+	// Residency predicts whether weights fit resident in the accelerator pool
+	// or can load only by paging from storage (#146).
+	Residency *ResidencyProjection `json:"residency,omitempty"`
 }
 
 func (r Report) ExitCode() int {
@@ -364,7 +367,28 @@ func Evaluate(in Input) Report {
 	r.FreeGB = in.FreeGB
 	r.Fit = ContextFit(in)
 	r.Configuration = configurationFrom(in)
+	r.Residency = residencyFrom(in)
+	if r.Residency != nil && r.Residency.State == ResidencyPaged && r.Residency.Consequence != "" {
+		r.Gaps = append(r.Gaps, "residency=paged: "+r.Residency.Consequence)
+	}
 	return r
+}
+
+func residencyFrom(in Input) *ResidencyProjection {
+	if in.WeightsB <= 0 {
+		return nil
+	}
+	var poolPtr, hostAvailPtr *int64
+	if in.HaveGB > 0 && in.HaveGB < float64(math.MaxInt64)/GiB {
+		v := int64(in.HaveGB * GiB)
+		poolPtr = &v
+	}
+	if in.FreeGB > 0 && in.FreeGB < float64(math.MaxInt64)/GiB {
+		v := int64(in.FreeGB * GiB)
+		hostAvailPtr = &v
+	}
+	proj := ProjectResidency(in.WeightsB, poolPtr, hostAvailPtr)
+	return &proj
 }
 
 func evaluateCore(in Input) Report {
