@@ -228,7 +228,7 @@ func buildSiblingContextPoint(t *testing.T, plan automation.Plan, index int, bat
 	candidate := plan.Candidates[index]
 	point := &record.Record{
 		Model:     candidate.Model,
-		StartedAt: time.Now().UTC().Add(time.Second).Format(time.RFC3339Nano),
+		StartedAt: time.Now().UTC().Format(time.RFC3339Nano),
 		Level:     levelContext,
 		Profile:   plan.Profile,
 		SeedSet:   seedSet,
