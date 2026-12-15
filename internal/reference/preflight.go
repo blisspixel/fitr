@@ -19,9 +19,13 @@ func Preflight(plan Plan, conditions RunConditions) error {
 	if conditions.ServedContext < plan.ContextCap {
 		return errors.New("served context is below the plan cap")
 	}
-	seconds, err := estimateSeconds(plan)
+	perTask, seconds, err := ProjectTaskSeconds(plan)
 	if err != nil {
 		return err
+	}
+	if (plan.PrefillAtCapTokensPerSecond > 0 || plan.HarnessSystemPromptTokens > 0) &&
+		perTask > int64(plan.TaskWallSeconds) {
+		return errors.New("per-task time estimate exceeds task_wall_seconds at depth-specific prefill rate")
 	}
 	if seconds > plan.WallBudgetSeconds {
 		return errors.New("subset cannot finish in the declared wall budget")
@@ -46,30 +50,6 @@ func refuseLoad(conditions RunConditions) error {
 		return errors.New("confinement probe is unavailable: " + conditions.WorkerProbeReason)
 	}
 	return nil
-}
-
-func estimateSeconds(plan Plan) (int64, error) {
-	repeats, ok := mulInt64(int64(len(plan.Instances)), int64(plan.K))
-	if !ok {
-		return 0, errors.New("token estimate is not measurable")
-	}
-	prompt, ok := ceilDiv(plan.PromptTokens, plan.PrefillTokensPerSecond)
-	if !ok {
-		return 0, errors.New("token estimate is not measurable")
-	}
-	completion, ok := ceilDiv(plan.CompletionTokens, plan.DecodeTokensPerSecond)
-	if !ok {
-		return 0, errors.New("token estimate is not measurable")
-	}
-	perTask, ok := addInt64(prompt, completion)
-	if !ok {
-		return 0, errors.New("token estimate is not measurable")
-	}
-	total, ok := mulInt64(repeats, perTask)
-	if !ok {
-		return 0, errors.New("token estimate is not measurable")
-	}
-	return total, nil
 }
 
 func ceilDiv(n, d int64) (int64, bool) {

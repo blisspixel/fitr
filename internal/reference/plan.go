@@ -23,13 +23,15 @@ type manifestBody struct {
 }
 
 type harnessBody struct {
-	Name            string `json:"harness_name"`
-	Version         string `json:"harness_version"`
-	ConfigSHA256    string `json:"harness_config_sha256"`
-	StepLimit       int    `json:"step_limit"`
-	TaskWallSeconds int    `json:"task_wall_seconds"`
-	ContextCap      int    `json:"context_cap"`
-	K               int    `json:"k"`
+	Name                      string                `json:"harness_name"`
+	Version                   string                `json:"harness_version"`
+	ConfigSHA256              string                `json:"harness_config_sha256"`
+	StepLimit                 int                   `json:"step_limit"`
+	TaskWallSeconds           int                   `json:"task_wall_seconds"`
+	ContextCap                int                   `json:"context_cap"`
+	K                         int                   `json:"k"`
+	HarnessSystemPromptTokens int64                 `json:"harness_system_prompt_tokens,omitempty"`
+	EndpointRelay             *EndpointRelayBinding `json:"endpoint_relay,omitempty"`
 }
 
 // NewPlan seals the frozen subset. Digests already on the draft are replaced,
@@ -104,6 +106,8 @@ func harnessOf(plan Plan) harnessBody {
 		Name: plan.HarnessName, Version: plan.HarnessVersion,
 		ConfigSHA256: plan.HarnessConfigSHA256, StepLimit: plan.StepLimit,
 		TaskWallSeconds: plan.TaskWallSeconds, ContextCap: plan.ContextCap, K: plan.K,
+		HarnessSystemPromptTokens: plan.HarnessSystemPromptTokens,
+		EndpointRelay:             plan.EndpointRelay,
 	}
 }
 
@@ -163,7 +167,23 @@ func validateBounds(plan Plan) error {
 		plan.CompletionTokens < 1 || plan.CompletionTokens > maxTokens {
 		return errors.New("the sealed token estimate is outside the sealed range")
 	}
-	return nil
+	return validateSizingRefinements(plan)
+}
+
+func validateSizingRefinements(plan Plan) error {
+	if plan.PrefillMeasuredAtContext < 0 || plan.PrefillMeasuredAtContext > maxContext {
+		return errors.New("prefill measurement context is outside the sealed range")
+	}
+	if plan.PrefillAtCapTokensPerSecond < 0 || plan.PrefillAtCapTokensPerSecond > maxRate {
+		return errors.New("depth-specific prefill rate is outside the sealed range")
+	}
+	if plan.HarnessSystemPromptTokens < 0 || plan.HarnessSystemPromptTokens > maxTokens {
+		return errors.New("harness system prompt token overhead is outside the sealed range")
+	}
+	if plan.ColdTurns < 0 || plan.ColdTurns > plan.StepLimit {
+		return errors.New("cold turns must be between 0 and step_limit")
+	}
+	return ValidateEndpointRelay(plan.EndpointRelay)
 }
 
 func validateInstances(instances []Instance) error {

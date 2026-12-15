@@ -1,11 +1,87 @@
 package decision
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"strconv"
 	"strings"
 
 	"github.com/blisspixel/fitr/internal/record"
+	"github.com/blisspixel/fitr/internal/strictjson"
 )
+
+// RequalificationClaimsSchema is the operator claims document accepted when
+// comparing two sealed run records directly via fitr discover requalify.
+const RequalificationClaimsSchema = "fitr.requalification-claims.v1"
+
+const maxRequalificationClaimsBytes = 256 << 10
+
+type requalificationClaimsDocument struct {
+	Schema string                 `json:"schema"`
+	Claims []requalificationClaim `json:"claims"`
+}
+
+// LoadRequalificationClaims parses a strict operator claims list for
+// sealed-record-pair requalification. Unknown fields, duplicate keys, empty
+// claim lists, repeated claim ids, and unknown dependency names are refused.
+func LoadRequalificationClaims(data []byte) ([]RequalificationClaimInput, error) {
+	if len(data) == 0 || len(data) > maxRequalificationClaimsBytes {
+		return nil, errors.New("requalification claims input is empty or exceeds size bound")
+	}
+	if err := strictjson.Validate(data); err != nil {
+		return nil, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var doc requalificationClaimsDocument
+	if err := decoder.Decode(&doc); err != nil {
+		return nil, err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return nil, errors.New("requalification claims input has trailing JSON")
+		}
+		return nil, err
+	}
+	if doc.Schema != RequalificationClaimsSchema {
+		return nil, errors.New("requalification claims schema is not " + RequalificationClaimsSchema)
+	}
+	if len(doc.Claims) == 0 {
+		return nil, errors.New("requalification claims input names no claims")
+	}
+	return requalificationClaims(doc.Claims)
+}
+
+// ParseRequalificationClaimFlag parses one CLI claim flag in the form
+// "id:field1,field2" (or "id:" for explicitly unknown dependency coverage).
+func ParseRequalificationClaimFlag(raw string) (RequalificationClaimInput, error) {
+	id, depList, ok := strings.Cut(raw, ":")
+	if !ok {
+		return RequalificationClaimInput{}, fmt.Errorf("invalid --claim %q: use id:field1,field2", raw)
+	}
+	if !plainRequalifyID(id) {
+		return RequalificationClaimInput{}, errors.New("a requalification claim id is empty or not plain text")
+	}
+	var deps []string
+	if depList != "" {
+		parts := strings.Split(depList, ",")
+		for _, part := range parts {
+			if part == "" {
+				return RequalificationClaimInput{}, fmt.Errorf("requalification claim %s has an empty dependency", id)
+			}
+			deps = append(deps, part)
+		}
+	}
+	validated, err := requalificationDependencies(deps)
+	if err != nil {
+		return RequalificationClaimInput{}, err
+	}
+	return RequalificationClaimInput{ID: id, DependsOn: validated}, nil
+}
 
 // InstallationIdentityFromRecord maps the 12 observed identity fields of a
 // sealed fitr record into InstallationIdentity for requalification (#2).

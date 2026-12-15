@@ -294,7 +294,7 @@ of installed RAM as an unconditional model budget.
 | `fitr experiment reference plan\|run` | seal the frozen external-reference subset, or accept a recorded verifier file after preflight. It does not launch a harness. See [workload evidence](workload-evidence.md#external-reference-pack) |
 | `fitr discover add <source> --role <role> [--model <reference>]` | capture a private, unmeasured model or harness idea |
 | `fitr discover list\|plan [--role <role>]` | inspect the private inbox or draft next evidence steps without network access |
-| `fitr discover requalify <input.json>` | derive which supplied claims still apply to two operator-supplied installations. It does not read the host. A stale or unresolved claim exits 4. That exit is not a failed task |
+| `fitr discover requalify <input.json>` / `--prior <a> --current <b>` | derive which supplied claims still apply to two operator-supplied installations or two sealed run records (with optional `--claims`, `--claim`, `--out`, and `--json`). It does not read the host or mutate any file. A stale or unresolved claim exits 4. That exit is not a failed task |
 | `fitr discover attach-source <idea-id> <receipt.json>` | copy validated source metadata into a private association; keep the idea unmeasured |
 | `fitr discover plan <idea-id> [--source <resolution-sha256>]` | inspect one source-aware plan; select explicitly when multiple receipts exist |
 | `fitr discover detach-source <idea-id> <resolution-sha256>` | remove only the managed association copy; see [source attachments](source-attachments.md) |
@@ -862,8 +862,12 @@ The document pack asks whether a model uses a long prompt correctly at one
 fixed window. A passing tier is a byte result. It does not certify a
 usable-input token target. That receipt is separate and has no recorded
 native run. The matched-condition receipt `fitr.context-token-account.v2` is
-separate again. This command does not submit it, and it has no recorded
-native target.
+separate again. Use `fitr experiment context --target-tokens N ... --plan-out plan.json`
+to seal a matched-condition plan (beginning/middle/end position control,
+explicit generation/reasoning reserves, and interference conditions) and
+`fitr experiment context --evaluate bundle.json` to evaluate a recorded bundle
+offline; it does not submit to a runtime, and no native 64000/128000/250000
+target is recorded yet.
 
 The owning document is [context quality](context-quality.md).
 

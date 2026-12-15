@@ -127,6 +127,9 @@ func renderReferenceResult(result reference.Result, display, path string) int {
 	referenceField("fresh", "false")
 	referenceField("clean", rateText(result.CleanRate))
 	referenceField("contaminated", rateText(result.ContaminatedRate))
+	if nonStop := result.Clean.ResolvedDidNotStop + result.Contaminated.ResolvedDidNotStop + result.Unmeasured.ResolvedDidNotStop; nonStop > 0 {
+		referenceField("did_not_stop", fmt.Sprintf("%d resolved without clean stop (separate from timeout without resolution)", nonStop))
+	}
 	referenceField("errors", errorText(result.Clean, result.Contaminated, result.Unmeasured))
 	referenceField("file", path)
 	referenceField("note", result.Note)

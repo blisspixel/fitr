@@ -104,8 +104,10 @@ Use [`fitr experiment vllm-counters`](docs/usage.md#saved-vllm-counter-windows)
 to review saved vLLM counter windows and check for foreign traffic without
 sending traffic. For local runtime buffer audits, depth scaling, counterbalanced
 A/B comparisons, and prefixed tool-channel checks, see `fitr advise --server-log`,
-`fitr experiment depth`, `fitr experiment ab`, and `fitr experiment prefix` in
-[usage](docs/usage.md). Release-signing design and OpenSSL 3.5+ verification
+`fitr experiment depth`, `fitr experiment ab`, `fitr experiment prefix`,
+`fitr experiment context --target-tokens`, and record-pair
+`fitr discover requalify --prior ... --current ...` in [usage](docs/usage.md).
+Release-signing design and OpenSSL 3.5+ verification
 commands for hybrid Ed25519 + ML-DSA-65 manifests are documented in
 [release signing](docs/release-signing.md).
 
@@ -115,7 +117,7 @@ supported. The skill helps an agent turn a workload, memory reserve and target
 context into a shortlist and one local test. See the [Claude Code plugin](docs/agent-interop.md#use-the-skill-in-claude-code)
 or the [portable skill and hosted handoff](docs/agent-interop.md#use-fitr-from-a-shell).
 
-<img src="docs/assets/inventory.svg?v=0.11.26" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.27" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Start with something you heard about
 
@@ -310,7 +312,10 @@ explicit. See [cleanup planning](docs/cleanup.md).
 | Local artifact observations | Bounded whole-file hashes for explicit mappings, source comparisons and change detection without runtime promotion | [Artifact binding](docs/artifact-binding.md) |
 | Agent interoperability | Read-only MCP 2026-07-28 candidate review and selected status, official SDK acceptance and an Agent Plugins 1.0.0 package | [Protocol and client limits](docs/agent-interop.md) |
 | Cleanup planning | Read-only bounded storage inventory and aged partial-download review candidates, with no inferred deletion authority | [Cleanup](docs/cleanup.md) |
-| Document context tasks | A sealed document pack at one operating window. `fitr run --context-tiers` collects it directly. Owned fitting collects it beside the battery and confirms it from a fresh plan when the role declares a usable-context floor. A battery record alone cannot clear that floor. A 64 KiB pack is not a 64000 usable-input token qualification; that receipt is separate and has no recorded native target. The matched-condition receipt is separate again, is not submitted to a runtime, and has no recorded native target. One Go-template run on Ollama 0.40.4 recorded an 8192-byte tier as context_limit without lowering the window or reserve. The Jinja template check is not recorded | [Context quality](docs/context-quality.md), [usage](docs/usage.md#document-context-tasks) |
+| Document context tasks | A sealed document pack at one operating window. `fitr run --context-tiers` collects it directly. Owned fitting collects it beside the battery and confirms it from a fresh plan when the role declares a usable-context floor. A battery record alone cannot clear that floor. A 64 KiB pack is not a 64000 usable-input token qualification; that receipt is separate and has no recorded native target. The matched-condition receipt `fitr.context-token-account.v2` is
+separate again; `fitr experiment context --target-tokens ... --plan-out` seals
+matched-condition plans and `--evaluate` reads back recorded bundles without
+submitting to a runtime, and no native target is recorded yet. One Go-template run on Ollama 0.40.4 recorded an 8192-byte tier as context_limit without lowering the window or reserve. The Jinja template check is not recorded | [Context quality](docs/context-quality.md), [usage](docs/usage.md#document-context-tasks) |
 | Context experiments | A predeclared exploratory context plan with shared task seeds, point-specific allocation, required-equal factors, and replayable bundles | [Context experiment](docs/usage.md#context-experiment) |
 | Configuration tradeoffs | Conservative frontiers across sealed candidates, optional same-base conversion lineage, and no point-estimate winner when intervals overlap | [Quant experiment](docs/usage.md#quant-configuration-experiment), [calibration](docs/calibration.md) |
 | Fresh confirmation | A sealed candidate set, a fresh shared task seed, full paired runs, and confirmation only when requirements resolve and the objective separates | [Confirmation](docs/usage.md#fresh-configuration-confirmation) |

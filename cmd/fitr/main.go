@@ -263,7 +263,11 @@ func takesValue(flagArg string) bool {
 		"server-log", "targets", "content", "step-time-limit", "plan-out", "a", "b", "digest-a", "digest-b", "depths", "rounds", "seed", "expected-build",
 		"prefix-content", "prefix-tokens", "families",
 		"gpu-busy", "other-model", "served-context",
-		"members", "observation", "capacity-policy":
+		"members", "observation", "capacity-policy",
+		"prior", "current", "claims",
+		"target-tokens", "family", "position", "generation-reserve", "reasoning-reserve",
+		"window-tokens", "template-digest", "accounting-source", "endpoint-identity",
+		"retrieval-policy", "evaluate":
 		return true
 	}
 	return false

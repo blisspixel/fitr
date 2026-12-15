@@ -110,11 +110,17 @@ set -eu
 # 87,040 bytes in local Go 1.27.4 Windows amd64 builds
 # (17,378,816 -> 17,465,856). Upgrading the toolchain to Go 1.27.5 for
 # GO-2026-7038 and GO-2026-7049 in encoding/json and net/http adds 21,504 bytes
-# in local Go 1.27.5 Windows amd64 builds (17,465,856 -> 17,487,360). The
-# envelope moves by the measured delta, retaining 7,080 bytes of headroom. No
-# dependency was added.
+# in local Go 1.27.5 Windows amd64 builds (17,465,856 -> 17,487,360). Wave C
+# (record-pair discover requalify CLI, 2x2 published-scores readback, offline
+# response-bound model identity #2; context diagnostic evidence contract and
+# Dec 2 harness binding fields #3; fitr.context-token-account.v2 CLI plan
+# sealing and bundle readback #52; external-reference depth-specific prefill
+# sizing, resolved_did_not_stop separation, and Unix-socket relay validation
+# #38) adds 78,848 bytes in local Go 1.27.5 Windows amd64 builds
+# (17,487,360 -> 17,566,208). The envelope moves by the measured delta,
+# retaining 7,080 bytes of headroom. No dependency was added.
 # CI and releases use this single measured gate.
-max_bytes=17494440
+max_bytes=17573288
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

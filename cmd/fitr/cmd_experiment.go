@@ -27,6 +27,8 @@ const experimentUsage = `usage:
   fitr experiment context <model> --ctx 4096,8192,16384 [-k N] [--backend B]
   fitr experiment context <context-bundle.json> [--display MODE]
   fitr experiment context <result.json> <result.json>... [--display MODE]
+  fitr experiment context --target-tokens N ... --plan-out plan.json [--position beginning|middle|end] [--display MODE]
+  fitr experiment context --evaluate <token-condition-bundle.json> [--display MODE]
   fitr experiment quant <result.json> <result.json>... --spec decision.json [--lineage conversion.json]
   fitr experiment confirm <model> <model>... --spec decision.json [--ctx N] [-k N] [--min-gap F] [--noise-from result.json]
   fitr experiment confirm <confirmation-bundle.json> [--display MODE]
@@ -497,6 +499,9 @@ func loadExperimentResults(paths []string, label string) ([]*record.Record, int)
 }
 
 func cmdExperimentContext(ctx context.Context, args []string) int {
+	if isTokenConditionContextArgs(args) {
+		return cmdExperimentContextCondition(args)
+	}
 	command, code, ok := parseContextExperimentCommand(args)
 	if !ok {
 		return code

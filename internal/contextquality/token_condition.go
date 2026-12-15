@@ -37,6 +37,9 @@ type TokenConditionPlan struct {
 	TargetUsableInputTokens int                  `json:"target_usable_input_tokens"`
 	Semantics               string               `json:"semantics"`
 	Identity                TokenIdentity        `json:"identity"`
+	GenerationReserveTokens int                  `json:"generation_reserve_tokens,omitempty"`
+	ReasoningReserveTokens  int                  `json:"reasoning_reserve_tokens,omitempty"`
+	RequestedWindowTokens   int                  `json:"requested_window_tokens,omitempty"`
 	Generator               string               `json:"generator"`
 	RetrievalPolicySHA256   string               `json:"retrieval_policy_sha256,omitempty"`
 	Cases                   []TokenConditionCase `json:"cases"`
@@ -159,6 +162,9 @@ func (plan TokenConditionPlan) Validate() error {
 	}
 	if plan.TargetUsableInputTokens != sealed.TargetUsableInputTokens || plan.Semantics != sealed.Semantics ||
 		plan.Identity != sealed.Identity || plan.Generator != sealed.Generator ||
+		plan.GenerationReserveTokens != sealed.GenerationReserveTokens ||
+		plan.ReasoningReserveTokens != sealed.ReasoningReserveTokens ||
+		plan.RequestedWindowTokens != sealed.RequestedWindowTokens ||
 		plan.RetrievalPolicySHA256 != sealed.RetrievalPolicySHA256 {
 		return errors.New("token condition plan differs from its sealed schedule")
 	}
@@ -242,6 +248,9 @@ func validateConditionShape(plan TokenConditionPlan) error {
 	if err := validateTokenIdentity(plan.Identity); err != nil {
 		return err
 	}
+	if err := validateConditionReserves(plan); err != nil {
+		return err
+	}
 	if plan.RetrievalPolicySHA256 != "" && !tokenDigest.MatchString(plan.RetrievalPolicySHA256) {
 		return errors.New("retrieval policy digest is missing or not lowercase sha256")
 	}
@@ -281,6 +290,25 @@ func conditionCaseID(target int, item TokenConditionCase) (string, error) {
 		ContentSHA256 string   `json:"content_sha256"`
 		Generator     string   `json:"generator"`
 	}{target, item.Sequence, item.Family, item.Position, item.Seed, item.Condition, item.ContentSHA256, ConditionGenerator})
+}
+
+func validateConditionReserves(plan TokenConditionPlan) error {
+	if plan.GenerationReserveTokens < 0 || plan.ReasoningReserveTokens < 0 || plan.RequestedWindowTokens < 0 {
+		return errors.New("token condition reserve or window cannot be negative")
+	}
+	if plan.RequestedWindowTokens > MaxOperatingWindowTokens {
+		return errors.New("token condition requested window is outside the sealed range")
+	}
+	if plan.RequestedWindowTokens > 0 {
+		if plan.GenerationReserveTokens < 1 {
+			return errors.New("token condition requested window requires a positive generation reserve")
+		}
+		reserve := int64(plan.GenerationReserveTokens) + int64(plan.ReasoningReserveTokens)
+		if int64(plan.RequestedWindowTokens) <= int64(plan.TargetUsableInputTokens)+reserve {
+			return errors.New("token condition requested window does not leave room for target usable input, overhead, and reserve")
+		}
+	}
+	return nil
 }
 
 func sameConditionCases(left, right []TokenConditionCase) bool {

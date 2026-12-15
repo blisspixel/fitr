@@ -127,6 +127,14 @@ jobs:
         run: go test ./internal/manifestsig -run='^$' -fuzz=FuzzParseHybridPublicKeyPEM -fuzztime=20000x -parallel=4
       - name: hybrid manifest signature verification fuzz smoke
         run: go test ./internal/manifestsig -run='^$' -fuzz=FuzzVerifyManifestSignature -fuzztime=20000x -parallel=4
+      - name: requalification claims fuzz smoke
+        run: go test ./internal/decision -run='^$' -fuzz=FuzzLoadRequalificationClaims -fuzztime=20000x -parallel=4
+      - name: response identity envelope fuzz smoke
+        run: go test ./internal/decision -run='^$' -fuzz=FuzzDecodeResponseEnvelope -fuzztime=20000x -parallel=4
+      - name: published score crossing fuzz smoke
+        run: go test ./internal/discovery -run='^$' -fuzz=FuzzDecodePublishedScoreCrossingInput -fuzztime=20000x -parallel=4
+      - name: token condition bundle fuzz smoke
+        run: go test ./internal/contextquality -run='^$' -fuzz=FuzzDecodeTokenConditionBundle -fuzztime=20000x -parallel=4
       - name: static analysis
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
