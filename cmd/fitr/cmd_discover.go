@@ -18,7 +18,8 @@ const discoveryHelp = `usage: fitr discover add <source> --role <role> [--model 
        fitr discover attach-source <idea-id> <receipt.json> [--display MODE]
        fitr discover detach-source <idea-id> <resolution-sha256> [--display MODE]
        fitr discover plan <idea-id> [--source <resolution-sha256>] [--display MODE]
-       fitr discover requalify <input.json> [--display MODE]`
+       fitr discover requalify <input.json> [--out report.json] [--display MODE] [--json]
+       fitr discover requalify --prior <baseline.json> --current <candidate.json> [--claims claims.json] [--claim id:dep1,dep2] [--out report.json] [--display MODE] [--json]`
 
 type discoveryCommand struct {
 	action, mode, role, model, harness, claim, selected string
@@ -30,15 +31,15 @@ func cmdDiscover(ctx context.Context, args []string) int {
 		writeAskedHelp(os.Stdout, discoveryHelp)
 		return exitOK
 	}
+	if args[0] == "requalify" {
+		return cmdDiscoverRequalify(ctx, args[1:])
+	}
 	command, code, ok := parseDiscoveryCommand(args)
 	if !ok {
 		return code
 	}
 	if ctx.Err() != nil {
 		return exitInterrupt
-	}
-	if command.action == "requalify" {
-		return discoverRequalify(ctx, command.args[0], command.mode)
 	}
 	store := discovery.SourceStore{Directory: filepath.Join(resultsDir(), ".discovery")}
 	ideaIDs, err := discoveryAction(store, command)
@@ -80,7 +81,7 @@ func parseDiscoveryCommand(args []string) (discoveryCommand, int, bool) {
 		if command.action == "plan" {
 			fs.StringVar(&command.selected, "source", "", "full attached source resolution digest")
 		}
-	case "attach-source", "detach-source", "requalify":
+	case "attach-source", "detach-source":
 	default:
 		errPrint("unknown discovery action", "", "fitr discover --help")
 		return command, exitUsage, false
@@ -118,9 +119,6 @@ func validDiscoveryArguments(command discoveryCommand) bool {
 		return len(command.args) == 2 && validDiscoveryID(command.args[0])
 	case "detach-source":
 		return len(command.args) == 2 && validDiscoveryID(command.args[0]) && validDiscoveryDigest(command.args[1])
-	case "requalify":
-		return len(command.args) == 1 && command.role == "" && command.model == "" &&
-			command.harness == "" && command.claim == "" && command.selected == ""
 	default:
 		return false
 	}

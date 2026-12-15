@@ -67,6 +67,11 @@ func (plan Plan) Validate() error {
 	if err := validateAnalysisContract(plan); err != nil {
 		return err
 	}
+	if plan.HarnessBinding != nil {
+		if err := plan.HarnessBinding.Validate(); err != nil {
+			return fmt.Errorf("workload harness binding: %w", err)
+		}
+	}
 	if plan.Schema == PlanSchema {
 		if plan.Contract == nil || !plan.Contract.SupportedForWorkflow(plan.Workflow) {
 			return errors.New("workload plan contract does not match the supported workflow")

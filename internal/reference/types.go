@@ -18,13 +18,14 @@ const (
 	rateUnmeasured     = "unmeasured"
 	contaminationClean = "clean"
 
-	OutcomeResolved     = "resolved"
-	OutcomeUnresolved   = "unresolved"
-	OutcomeHarness      = "harness_error"
-	OutcomeEnvironment  = "environment_error"
-	OutcomeTimeout      = "timeout"
-	ContaminationMaybe  = "possibly_contaminated"
-	ContaminationAbsent = "unmeasured"
+	OutcomeResolved           = "resolved"
+	OutcomeResolvedDidNotStop = "resolved_did_not_stop"
+	OutcomeUnresolved         = "unresolved"
+	OutcomeHarness            = "harness_error"
+	OutcomeEnvironment        = "environment_error"
+	OutcomeTimeout            = "timeout"
+	ContaminationMaybe        = "possibly_contaminated"
+	ContaminationAbsent       = "unmeasured"
 
 	// ResultNote is the limit carried on every derived result.
 	ResultNote = "recorded verifier output is not fresh evidence. " +
@@ -63,36 +64,41 @@ type Instance struct {
 
 // Plan is the schedule sealed before any verifier file is accepted.
 type Plan struct {
-	Schema                 string     `json:"schema"`
-	PlanSHA256             string     `json:"plan_sha256"`
-	ManifestSHA256         string     `json:"manifest_sha256"`
-	HarnessBindingSHA256   string     `json:"harness_binding_sha256"`
-	Dataset                string     `json:"dataset"`
-	DatasetRevision        string     `json:"dataset_revision"`
-	DatasetSplit           string     `json:"dataset_split"`
-	SubsetID               string     `json:"subset_id"`
-	Instances              []Instance `json:"instances"`
-	HarnessName            string     `json:"harness_name"`
-	HarnessVersion         string     `json:"harness_version"`
-	HarnessConfigSHA256    string     `json:"harness_config_sha256"`
-	StepLimit              int        `json:"step_limit"`
-	TaskWallSeconds        int        `json:"task_wall_seconds"`
-	ContextCap             int        `json:"context_cap"`
-	K                      int        `json:"k"`
-	SeedSet                string     `json:"seed_set"`
-	WallBudgetSeconds      int64      `json:"wall_budget_seconds"`
-	DiskBudgetBytes        int64      `json:"disk_budget_bytes"`
-	RequiredDiskBytes      int64      `json:"required_disk_bytes"`
-	PrefillTokensPerSecond int64      `json:"prefill_tokens_per_second"`
-	DecodeTokensPerSecond  int64      `json:"decode_tokens_per_second"`
-	PromptTokens           int64      `json:"prompt_tokens"`
-	CompletionTokens       int64      `json:"completion_tokens"`
-	ArtifactSHA256         string     `json:"artifact_sha256"`
-	ArtifactRelease        string     `json:"artifact_release"`
-	Quant                  string     `json:"quant"`
-	Runtime                string     `json:"runtime"`
-	RuntimeBuild           string     `json:"runtime_build"`
-	DeviceKey              string     `json:"device_key"`
+	Schema                      string                `json:"schema"`
+	PlanSHA256                  string                `json:"plan_sha256"`
+	ManifestSHA256              string                `json:"manifest_sha256"`
+	HarnessBindingSHA256        string                `json:"harness_binding_sha256"`
+	Dataset                     string                `json:"dataset"`
+	DatasetRevision             string                `json:"dataset_revision"`
+	DatasetSplit                string                `json:"dataset_split"`
+	SubsetID                    string                `json:"subset_id"`
+	Instances                   []Instance            `json:"instances"`
+	HarnessName                 string                `json:"harness_name"`
+	HarnessVersion              string                `json:"harness_version"`
+	HarnessConfigSHA256         string                `json:"harness_config_sha256"`
+	StepLimit                   int                   `json:"step_limit"`
+	TaskWallSeconds             int                   `json:"task_wall_seconds"`
+	ContextCap                  int                   `json:"context_cap"`
+	K                           int                   `json:"k"`
+	SeedSet                     string                `json:"seed_set"`
+	WallBudgetSeconds           int64                 `json:"wall_budget_seconds"`
+	DiskBudgetBytes             int64                 `json:"disk_budget_bytes"`
+	RequiredDiskBytes           int64                 `json:"required_disk_bytes"`
+	PrefillTokensPerSecond      int64                 `json:"prefill_tokens_per_second"`
+	PrefillMeasuredAtContext    int                   `json:"prefill_measured_at_context,omitempty"`
+	PrefillAtCapTokensPerSecond int64                 `json:"prefill_at_cap_tokens_per_second,omitempty"`
+	DecodeTokensPerSecond       int64                 `json:"decode_tokens_per_second"`
+	PromptTokens                int64                 `json:"prompt_tokens"`
+	HarnessSystemPromptTokens   int64                 `json:"harness_system_prompt_tokens,omitempty"`
+	ColdTurns                   int                   `json:"cold_turns,omitempty"`
+	CompletionTokens            int64                 `json:"completion_tokens"`
+	EndpointRelay               *EndpointRelayBinding `json:"endpoint_relay,omitempty"`
+	ArtifactSHA256              string                `json:"artifact_sha256"`
+	ArtifactRelease             string                `json:"artifact_release"`
+	Quant                       string                `json:"quant"`
+	Runtime                     string                `json:"runtime"`
+	RuntimeBuild                string                `json:"runtime_build"`
+	DeviceKey                   string                `json:"device_key"`
 }
 
 // RunConditions is what preflight accepted. The booleans for the GPU and
@@ -142,6 +148,7 @@ type TaskResult struct {
 // Counts are shown even when they stay out of the rate.
 type Counts struct {
 	Resolved                int `json:"resolved"`
+	ResolvedDidNotStop      int `json:"resolved_did_not_stop,omitempty"`
 	Unresolved              int `json:"unresolved"`
 	HarnessError            int `json:"harness_error"`
 	EnvironmentError        int `json:"environment_error"`

@@ -79,7 +79,7 @@ func validOptional(value *float64) bool {
 
 func knownVerdict(value string) bool {
 	switch value {
-	case OutcomeResolved, OutcomeUnresolved, OutcomeHarness, OutcomeEnvironment, OutcomeTimeout:
+	case OutcomeResolved, OutcomeResolvedDidNotStop, OutcomeUnresolved, OutcomeHarness, OutcomeEnvironment, OutcomeTimeout:
 		return true
 	default:
 		return false

@@ -139,6 +139,16 @@ func validateTrialSemantics(trial Trial, plan Plan, stats eventStats) error {
 	} else if err := validateVerifier(trial.Verifier, trial.AuthorityViolations); err != nil {
 		return err
 	}
+	if trial.OutcomeSeparation != nil {
+		if err := trial.OutcomeSeparation.Validate(trial.Verifier.Accepted, stats.compactions); err != nil {
+			return err
+		}
+	}
+	for _, diag := range trial.ContextDiagnostics {
+		if err := diag.Validate(); err != nil {
+			return fmt.Errorf("workload context diagnostic: %w", err)
+		}
+	}
 	return validateOutcomeSemantics(trial, stats.workerStatus)
 }
 

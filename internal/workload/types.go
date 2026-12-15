@@ -60,6 +60,10 @@ type Plan struct {
 	// Preservation is set only on a new pi-workspace plan. A historical plan
 	// leaves it empty, so that plan's bytes and its six checks stay valid.
 	Preservation *PreservationSchedule `json:"preservation,omitempty"`
+	// HarnessBinding optionally seals system-prompt/tool-schema overhead,
+	// compaction trigger config, and sandbox/egress binding (#3 Dec 2).
+	// Omitted on historical plans so sealed bytes stay unchanged.
+	HarnessBinding *HarnessBinding `json:"harness_binding,omitempty"`
 }
 
 // SessionDriver is the harness identity a pi-workspace plan seals before any
@@ -156,23 +160,25 @@ type VerifierReceipt struct {
 }
 
 type Trial struct {
-	Schema              string          `json:"schema"`
-	PlanSHA256          string          `json:"plan_sha256"`
-	TrialID             string          `json:"trial_id"`
-	Index               int             `json:"index"`
-	Events              []Event         `json:"events"`
-	Outcome             Outcome         `json:"outcome"`
-	ElapsedMillis       int64           `json:"elapsed_ms"`
-	Attempts            int             `json:"attempts"`
-	Turns               int             `json:"turns"`
-	ToolCalls           int             `json:"tool_calls"`
-	DuplicateCalls      int             `json:"duplicate_calls"`
-	AuthorityViolations int             `json:"authority_violations"`
-	Verifier            VerifierReceipt `json:"verifier"`
-	SummaryCalls        int             `json:"summary_calls,omitempty"`
-	Effects             int             `json:"effects,omitempty"`
-	EvidenceSHA256      string          `json:"evidence_sha256"`
-	Signature           string          `json:"signature"`
+	Schema              string                  `json:"schema"`
+	PlanSHA256          string                  `json:"plan_sha256"`
+	TrialID             string                  `json:"trial_id"`
+	Index               int                     `json:"index"`
+	Events              []Event                 `json:"events"`
+	Outcome             Outcome                 `json:"outcome"`
+	ElapsedMillis       int64                   `json:"elapsed_ms"`
+	Attempts            int                     `json:"attempts"`
+	Turns               int                     `json:"turns"`
+	ToolCalls           int                     `json:"tool_calls"`
+	DuplicateCalls      int                     `json:"duplicate_calls"`
+	AuthorityViolations int                     `json:"authority_violations"`
+	Verifier            VerifierReceipt         `json:"verifier"`
+	SummaryCalls        int                     `json:"summary_calls,omitempty"`
+	Effects             int                     `json:"effects,omitempty"`
+	OutcomeSeparation   *TrialOutcomeSeparation `json:"outcome_separation,omitempty"`
+	ContextDiagnostics  []ContextDiagnostic     `json:"context_diagnostics,omitempty"`
+	EvidenceSHA256      string                  `json:"evidence_sha256"`
+	Signature           string                  `json:"signature"`
 }
 
 type OutcomeCounts struct {

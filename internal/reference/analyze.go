@@ -69,6 +69,8 @@ func addCount(counts *Counts, outcome string) {
 	switch outcome {
 	case OutcomeResolved:
 		counts.Resolved++
+	case OutcomeResolvedDidNotStop:
+		counts.ResolvedDidNotStop++
 	case OutcomeUnresolved:
 		counts.Unresolved++
 	case OutcomeHarness:

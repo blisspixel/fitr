@@ -38,7 +38,7 @@ func QualifyConditions(plan TokenConditionPlan, observed ConditionObservationSet
 			report.Unresolved++
 		}
 	}
-	report.State, report.Reason, report.NextAction = decideConditions(report, byID, plan.TargetUsableInputTokens)
+	report.State, report.Reason, report.NextAction = decideConditions(report, byID, plan)
 	return report, nil
 }
 
@@ -76,7 +76,7 @@ func conditionOutcome(item ConditionObservation) string {
 	}
 }
 
-func decideConditions(report ConditionReport, observed map[string]ConditionObservation, target int) (string, string, string) {
+func decideConditions(report ConditionReport, observed map[string]ConditionObservation, plan TokenConditionPlan) (string, string, string) {
 	if report.Failed > 0 {
 		return TokenQualityFailed, "a required condition failed on quality, and a passing condition does not erase it",
 			"do not adopt this target from another condition or a higher tier"
@@ -85,9 +85,17 @@ func decideConditions(report ConditionReport, observed map[string]ConditionObser
 		return TokenMissingAccounting, "a required condition is missing payload or overhead tokens",
 			"record payload tokens and template overhead before claiming this target"
 	}
-	if payloadBelowTarget(report, observed, target) {
+	if payloadBelowTarget(report, observed, plan.TargetUsableInputTokens) {
 		return TokenRefused, "the observed payload is below the sealed target",
 			"do not shrink the target to earn a pass"
+	}
+	if matchedInterferenceLengthMismatch(report, observed) {
+		return TokenRefused, "matched-length interference conditions have mismatched observed payload lengths",
+			"collect matched-length filler, distractor, stale-corrected, and answer-absent conditions at the same payload length"
+	}
+	if plan.RequestedWindowTokens > 0 && reserveExceedsWindow(report, observed, plan.GenerationReserveTokens+plan.ReasoningReserveTokens, plan.RequestedWindowTokens) {
+		return TokenCapacityLimited, "observed payload plus overhead and declared reserve exceed the sealed window",
+			"do not shrink the target, window or reserve to earn a pass"
 	}
 	if conditionState(report, CaseCapacityLimited) {
 		return TokenCapacityLimited, "a required condition was refused for capacity",
@@ -103,6 +111,51 @@ func decideConditions(report ConditionReport, observed map[string]ConditionObser
 	}
 	return TokenQualified, "the sealed conditions passed as a fixed battery",
 		"larger targets and untested positions remain unmeasured"
+}
+
+func isInterferenceCondition(condition string) bool {
+	switch condition {
+	case ConditionUnrelated, ConditionTopical, ConditionStale, ConditionAnswerAbsent:
+		return true
+	default:
+		return false
+	}
+}
+
+func matchedInterferenceLengthMismatch(report ConditionReport, observed map[string]ConditionObservation) bool {
+	var expected *int
+	for _, item := range report.Cases {
+		if item.Outcome != CasePass || !isInterferenceCondition(item.Condition) {
+			continue
+		}
+		payload := observed[item.CaseID].PayloadTokens
+		if payload == nil {
+			continue
+		}
+		if expected == nil {
+			v := *payload
+			expected = &v
+		} else if *payload != *expected {
+			return true
+		}
+	}
+	return false
+}
+
+func reserveExceedsWindow(report ConditionReport, observed map[string]ConditionObservation, reserve, window int) bool {
+	for _, item := range report.Cases {
+		if item.Outcome != CasePass {
+			continue
+		}
+		obs := observed[item.CaseID]
+		if obs.PayloadTokens == nil || obs.OverheadTokens == nil {
+			continue
+		}
+		if int64(*obs.PayloadTokens)+int64(*obs.OverheadTokens)+int64(reserve) > int64(window) {
+			return true
+		}
+	}
+	return false
 }
 
 func payloadBelowTarget(report ConditionReport, observed map[string]ConditionObservation, target int) bool {
