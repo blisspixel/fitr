@@ -368,7 +368,9 @@ func capacityFromProcessFootprint(capacity Capacity, result *record.Record, iden
 		RequestedContext: memory.RequestedCtx, EffectiveContext: cloneInt(memory.EffectiveCtx),
 		Supports: supports,
 	}
-	capacity.Budget = capacityBudgetFrom(result.CapacityPlan, residentBytes, status)
+	if status == StatusAvailable {
+		capacity.Budget = capacityBudgetFrom(result.CapacityPlan, residentBytes, status)
+	}
 	return capacity
 }
 

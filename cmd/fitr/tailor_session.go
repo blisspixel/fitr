@@ -140,7 +140,7 @@ func ownedLaunchError(deps tailorDeps) error {
 		return deps.ownedSupported()
 	}
 	_, err := autoruntime.Inspect(context.Background(), "", "")
-	if err == nil || !strings.Contains(err.Error(), "requires Windows") {
+	if !autoruntime.IsUnsupportedPlatformError(err) {
 		return nil
 	}
 	return err

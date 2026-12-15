@@ -37,7 +37,18 @@ type Runtime struct {
 	lease                *installationLease
 }
 
-var ErrOwnershipLost = errors.New("owned runtime process or listener ownership is unavailable")
+var (
+	ErrOwnershipLost = errors.New("owned runtime process or listener ownership is unavailable")
+	// ErrUnsupportedPlatform is returned when owned runtime launch is invoked
+	// on an operating system without process-tree and listener ownership support.
+	ErrUnsupportedPlatform = errors.New("owned Ollama launch currently requires Windows or Linux process-tree and listener ownership support")
+)
+
+// IsUnsupportedPlatformError reports whether err indicates that owned runtime
+// launch is unsupported on the current operating system.
+func IsUnsupportedPlatformError(err error) bool {
+	return errors.Is(err, ErrUnsupportedPlatform)
+}
 
 // Start rechecks software before launch. The context owns the child's lifetime,
 // not merely readiness. No generation request is made by this package.

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/blisspixel/fitr/internal/eval"
+	"github.com/blisspixel/fitr/internal/experiment"
 	"github.com/blisspixel/fitr/internal/ollama"
 )
 
@@ -153,5 +154,30 @@ func TestExperimentPrefixPlanOnlyPrivacy(t *testing.T) {
 	}
 	if strings.Contains(string(planRaw), secret) {
 		t.Fatal("prefix text leaked into plan JSON")
+	}
+	var rep prefixExperimentReport
+	if err := json.Unmarshal(planRaw, &rep); err != nil || !rep.GraderSelfTestPassed {
+		t.Fatalf("expected grader_self_test_passed=true in plan JSON, err=%v rep=%+v", err, rep)
+	}
+}
+
+func TestExperimentPrefixTextRendersSeparateComponentsByDepth(t *testing.T) {
+	rep := prefixExperimentReport{
+		Schema: prefixExperimentSchema, Model: "qwen3:8b", GraderSelfTestPassed: true,
+		Prefix: eval.PrefixPairSpec{PrefixSHA256: "sha256:abc", PrefixTokens: 4096, EnforcedContextTokens: 16384},
+		Families: []pairedPrefixFamilyReport{
+			{Family: "tool_args_exact", ShortPass: 1, ShortTotal: 1, PrefixedPass: 0, PrefixedTotal: 1, PrefixedRegression: true},
+		},
+		ComponentSummary: []experiment.ToolComponentDepthReport{
+			{DepthTokens: 0, SelectionPass: 3, SelectionTotal: 3, ExactArgsPass: 2, ExactArgsTotal: 2, LookupFaithfulnessPass: 2, LookupFaithfulnessTotal: 2, EvidenceReflectionPass: 3, EvidenceReflectionTotal: 3},
+			{DepthTokens: 4096, SelectionPass: 2, SelectionTotal: 3, ExactArgsPass: 1, ExactArgsTotal: 3, LookupFaithfulnessPass: 1, LookupFaithfulnessTotal: 3, EvidenceReflectionPass: 1, EvidenceReflectionTotal: 3},
+		},
+	}
+	out, _, code := captureCommandOutput(t, func() int {
+		return finishPrefixReport(rep, "", "plain")
+	})
+	if code != exitOK || !strings.Contains(out, "components@0") || !strings.Contains(out, "components@4096") ||
+		!strings.Contains(out, "selection=2/3") || !strings.Contains(out, "reflection=1/3") {
+		t.Fatalf("prefix text missing separate component depths: code=%d out=%s", code, out)
 	}
 }

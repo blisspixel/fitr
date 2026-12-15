@@ -24,15 +24,19 @@ const (
 // ProcessFootprintSampler. Injectable so unit tests exercise every edge case
 // portably across OSes.
 type FootprintSampleSources struct {
-	ReadStatus         func() (ProcStatusRSS, error)
-	ReadMemInfo        func() (memAvailable, swapUsed uint64, ok bool)
-	ReadVMStat         func() (pswpout, oomKill uint64, ok bool)
-	ReadGTTUsed        func() (adapter string, used uint64, ok bool)
-	OtherRenderHolders func() []int
+	ReadStatus          func() (ProcStatusRSS, error)
+	ReadMemInfo         func() (memAvailable, swapUsed uint64, ok bool)
+	ReadVMStat          func() (pswpout, oomKill uint64, ok bool)
+	ReadGTTUsed         func() (adapter string, used uint64, ok bool)
+	OtherRenderHolders  func() []int
+	AssessExternalDrift func() (drifted bool, assessed bool)
+	ReadProcessIdentity func() (string, bool)
 }
 
 // ParseProcMemInfoCounters extracts MemAvailable and SwapUsed (SwapTotal -
-// SwapFree) in bytes from Linux /proc/meminfo content.
+// SwapFree) in bytes from Linux /proc/meminfo content. Returns ok=true only
+// when MemAvailable, SwapTotal, and SwapFree are all present and valid so a
+// missing swap counter is never reported as measured zero swap usage.
 func ParseProcMemInfoCounters(data []byte) (memAvailable, swapUsed uint64, ok bool) {
 	var haveAvail, haveSwapTotal, haveSwapFree bool
 	var swapTotal, swapFree uint64
@@ -59,10 +63,10 @@ func ParseProcMemInfoCounters(data []byte) (memAvailable, swapUsed uint64, ok bo
 			swapFree, haveSwapFree = val, true
 		}
 	}
-	if haveSwapTotal && haveSwapFree && swapTotal >= swapFree {
-		swapUsed = swapTotal - swapFree
+	if !haveAvail || !haveSwapTotal || !haveSwapFree || swapTotal < swapFree {
+		return 0, 0, false
 	}
-	return memAvailable, swapUsed, haveAvail || (haveSwapTotal && haveSwapFree)
+	return memAvailable, swapTotal - swapFree, true
 }
 
 // DefaultLinuxFootprintSources returns bounded procfs/sysfs readers anchored at
@@ -85,7 +89,12 @@ func DefaultLinuxFootprintSources(procRoot, sysDRMRoot string, pid int) Footprin
 				return 0, 0, false
 			}
 			vm := ParseProcVMStat(b)
-			return vm["pswpout"], vm["oom_kill"], len(vm) > 0
+			pswp, okP := vm["pswpout"]
+			oom, okO := vm["oom_kill"]
+			if !okP || !okO {
+				return 0, 0, false
+			}
+			return pswp, oom, true
 		},
 		ReadGTTUsed: func() (string, uint64, bool) {
 			return readFirstDRMGTTUsed(sysDRMRoot)
@@ -130,28 +139,46 @@ type ProcessFootprintSampler struct {
 	interval time.Duration
 	sources  FootprintSampleSources
 
-	mu           sync.Mutex
-	started      bool
-	stopped      bool
-	stopCh       chan struct{}
-	doneCh       chan struct{}
-	adapter      string
-	samples      int
-	haveBaseline bool
-	gttBaseline  uint64
-	gttPeak      uint64
-	swapBaseline uint64
-	haveSwapBase bool
-	pswpBase     uint64
-	oomBase      uint64
-	haveVMBase   bool
-	haveMemAvail bool
-	memAvailMin  uint64
-	swapDeltaMax uint64
-	pswpDeltaMax uint64
-	oomDeltaMax  uint64
-	hostPeak     PeakHostCounters
-	otherHolders map[int]struct{}
+	mu                    sync.Mutex
+	started               bool
+	stopped               bool
+	stopCh                chan struct{}
+	doneCh                chan struct{}
+	adapter               string
+	observedAdapters      map[string]struct{}
+	samples               int
+	alignedSamples        int
+	haveBaseline          bool
+	baselinePhase         string
+	hostObserved          bool
+	gttBaselineObserved   bool
+	gttPeakObserved       bool
+	gttAppearedPostBase   bool
+	adapterChanged        bool
+	gttBaseline           uint64
+	gttPeak               uint64
+	swapBaseline          uint64
+	haveSwapBase          bool
+	swapDeltaObserved     bool
+	pswpBase              uint64
+	oomBase               uint64
+	haveVMBase            bool
+	pswpDeltaObserved     bool
+	oomDeltaObserved      bool
+	haveMemAvail          bool
+	memAvailMin           uint64
+	swapDeltaMax          uint64
+	pswpDeltaMax          uint64
+	oomDeltaMax           uint64
+	hostPeak              PeakHostCounters
+	otherHolders          map[int]struct{}
+	renderHoldersScanned  bool
+	driftAssessedCount    int
+	driftUnassessedSeen   bool
+	externalDriftDetected bool
+	procIdentity          string
+	procIdentityObserved  bool
+	procIdentityChanged   bool
 }
 
 func NewProcessFootprintSampler(interval time.Duration, sources FootprintSampleSources) *ProcessFootprintSampler {
@@ -165,28 +192,32 @@ func NewProcessFootprintSampler(interval time.Duration, sources FootprintSampleS
 		interval = maxFootprintSampleInterval
 	}
 	return &ProcessFootprintSampler{
-		interval:     interval,
-		sources:      sources,
-		otherHolders: make(map[int]struct{}),
+		interval:         interval,
+		sources:          sources,
+		otherHolders:     make(map[int]struct{}),
+		observedAdapters: make(map[string]struct{}),
 	}
 }
 
-// CaptureBaseline records initial pre-phase GTT and system counters before load
-// or measurement begins.
+// CaptureBaseline records initial pre-load GTT, pressure, and process identity
+// baselines before load or measurement begins.
 func (s *ProcessFootprintSampler) CaptureBaseline() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.captureBaselineLocked()
+	s.captureBaselineLocked("pre_load")
 }
 
-func (s *ProcessFootprintSampler) captureBaselineLocked() {
+func (s *ProcessFootprintSampler) captureBaselineLocked(phase string) {
 	if s.haveBaseline {
 		return
 	}
 	s.haveBaseline = true
+	s.baselinePhase = phase
 	if s.sources.ReadGTTUsed != nil {
-		if adapter, used, ok := s.sources.ReadGTTUsed(); ok {
+		if adapter, used, ok := s.sources.ReadGTTUsed(); ok && strings.TrimSpace(adapter) != "" {
 			s.adapter = adapter
+			s.observedAdapters[adapter] = struct{}{}
+			s.gttBaselineObserved = true
 			s.gttBaseline = used
 			s.gttPeak = used
 		}
@@ -202,6 +233,14 @@ func (s *ProcessFootprintSampler) captureBaselineLocked() {
 			s.pswpBase, s.oomBase, s.haveVMBase = pswp, oom, true
 		}
 	}
+	if s.sources.ReadProcessIdentity != nil {
+		if id, ok := s.sources.ReadProcessIdentity(); ok && strings.TrimSpace(id) != "" {
+			s.procIdentity = id
+			s.procIdentityObserved = true
+		} else {
+			s.procIdentityChanged = true
+		}
+	}
 }
 
 // SampleOnce performs one bounded procfs/sysfs observation and updates peaks
@@ -214,20 +253,43 @@ func (s *ProcessFootprintSampler) SampleOnce() {
 
 func (s *ProcessFootprintSampler) sampleLocked() {
 	if !s.haveBaseline {
-		s.captureBaselineLocked()
+		s.captureBaselineLocked("in_run")
 	}
-	observed := s.sampleHostLocked()
-	if s.sampleGTTLocked() {
-		observed = true
+	hostOK := s.sampleHostLocked()
+	gttOK, sameAdapter := s.sampleGTTLocked()
+	if hostOK && gttOK && sameAdapter {
+		s.alignedSamples++
 	}
 	s.sampleSystemLocked()
+	s.sampleAttributionLocked()
+	if hostOK || gttOK {
+		s.samples++
+	}
+}
+
+func (s *ProcessFootprintSampler) sampleAttributionLocked() {
 	if s.sources.OtherRenderHolders != nil {
+		s.renderHoldersScanned = true
 		for _, pid := range s.sources.OtherRenderHolders() {
 			s.otherHolders[pid] = struct{}{}
 		}
 	}
-	if observed {
-		s.samples++
+	if s.sources.AssessExternalDrift != nil {
+		drifted, assessed := s.sources.AssessExternalDrift()
+		if assessed {
+			s.driftAssessedCount++
+			if drifted {
+				s.externalDriftDetected = true
+			}
+		} else {
+			s.driftUnassessedSeen = true
+		}
+	}
+	if s.sources.ReadProcessIdentity != nil {
+		id, ok := s.sources.ReadProcessIdentity()
+		if !ok || strings.TrimSpace(id) == "" || !s.procIdentityObserved || id != s.procIdentity {
+			s.procIdentityChanged = true
+		}
 	}
 }
 
@@ -239,25 +301,44 @@ func (s *ProcessFootprintSampler) sampleHostLocked() bool {
 	if err != nil {
 		return false
 	}
+	s.hostObserved = true
 	s.hostPeak.RSSAnonPeakBytes = max(s.hostPeak.RSSAnonPeakBytes, rss.RSSAnonBytes)
 	s.hostPeak.RSSShmemPeakBytes = max(s.hostPeak.RSSShmemPeakBytes, rss.RSSShmemBytes)
 	s.hostPeak.RSSFilePeakBytes = max(s.hostPeak.RSSFilePeakBytes, rss.RSSFileBytes)
 	return true
 }
 
-func (s *ProcessFootprintSampler) sampleGTTLocked() bool {
+func (s *ProcessFootprintSampler) sampleGTTLocked() (observed, sameAdapter bool) {
 	if s.sources.ReadGTTUsed == nil {
-		return false
+		return false, false
 	}
 	adapter, used, ok := s.sources.ReadGTTUsed()
-	if !ok {
-		return false
+	if !ok || strings.TrimSpace(adapter) == "" {
+		return false, false
 	}
-	if s.adapter == "" {
-		s.adapter = adapter
+	s.observedAdapters[adapter] = struct{}{}
+	if !s.gttBaselineObserved {
+		// GTT first appeared after baseline: preserve presence without
+		// fabricating a zero pre-load baseline.
+		s.gttAppearedPostBase = true
+		if s.adapter == "" {
+			s.adapter = adapter
+		} else if adapter != s.adapter {
+			s.adapterChanged = true
+		}
+		s.gttPeakObserved = true
+		if !s.adapterChanged {
+			s.gttPeak = max(s.gttPeak, used)
+		}
+		return true, false
 	}
+	if adapter != s.adapter {
+		s.adapterChanged = true
+		return true, false
+	}
+	s.gttPeakObserved = true
 	s.gttPeak = max(s.gttPeak, used)
-	return true
+	return true, true
 }
 
 func (s *ProcessFootprintSampler) sampleSystemLocked() {
@@ -276,8 +357,11 @@ func (s *ProcessFootprintSampler) sampleMemInfoLocked() {
 	if !s.haveMemAvail || avail < s.memAvailMin {
 		s.memAvailMin, s.haveMemAvail = avail, true
 	}
-	if s.haveSwapBase && swapUsed > s.swapBaseline {
-		s.swapDeltaMax = max(s.swapDeltaMax, swapUsed-s.swapBaseline)
+	if s.haveSwapBase {
+		s.swapDeltaObserved = true
+		if swapUsed > s.swapBaseline {
+			s.swapDeltaMax = max(s.swapDeltaMax, swapUsed-s.swapBaseline)
+		}
 	}
 }
 
@@ -289,6 +373,8 @@ func (s *ProcessFootprintSampler) sampleVMStatLocked() {
 	if !ok {
 		return
 	}
+	s.pswpDeltaObserved = true
+	s.oomDeltaObserved = true
 	if pswp > s.pswpBase {
 		s.pswpDeltaMax = max(s.pswpDeltaMax, pswp-s.pswpBase)
 	}
@@ -350,21 +436,41 @@ func (s *ProcessFootprintSampler) Stop() ProcessFootprintReceipt {
 		holders = append(holders, pid)
 	}
 	sort.Ints(holders)
+	adapters := make([]string, 0, len(s.observedAdapters))
+	for a := range s.observedAdapters {
+		adapters = append(adapters, a)
+	}
+	sort.Strings(adapters)
 	sys := SystemFootprint{
 		MemAvailableMinBytes: s.memAvailMin,
 		SwapUsedDeltaBytes:   s.swapDeltaMax,
 		PswpoutDelta:         s.pswpDeltaMax,
 		OOMKillDelta:         s.oomDeltaMax,
+		MemAvailableObserved: s.haveMemAvail,
+		SwapDeltaObserved:    s.swapDeltaObserved,
+		PswpoutDeltaObserved: s.pswpDeltaObserved,
+		OOMKillDeltaObserved: s.oomDeltaObserved,
 	}
-	return BuildProcessFootprintReceipt(
-		s.adapter,
-		int(s.interval/time.Millisecond),
-		s.samples,
-		s.hostPeak,
-		s.gttBaseline,
-		s.gttPeak,
-		sys,
-		holders,
-		false,
-	)
+	return BuildProcessFootprintReceiptObserved(ProcessFootprintObservation{
+		Adapter:                s.adapter,
+		ObservedAdapters:       adapters,
+		SampleIntervalMS:       int(s.interval / time.Millisecond),
+		Samples:                s.samples,
+		AlignedSamples:         s.alignedSamples,
+		Host:                   s.hostPeak,
+		HostObserved:           s.hostObserved,
+		GTTBaseline:            s.gttBaseline,
+		GTTPeak:                s.gttPeak,
+		GTTBaselineObserved:    s.gttBaselineObserved,
+		GTTBaselinePhase:       s.baselinePhase,
+		GTTPeakObserved:        s.gttPeakObserved,
+		GTTAppearedPostBase:    s.gttAppearedPostBase,
+		AdapterChanged:         s.adapterChanged,
+		System:                 sys,
+		OtherRenderHolders:     holders,
+		RenderHoldersScanned:   s.renderHoldersScanned,
+		ExternalDriftAssessed:  s.driftAssessedCount > 0 && !s.driftUnassessedSeen,
+		ExternalDriftDetected:  s.externalDriftDetected,
+		ProcessIdentityChanged: s.procIdentityChanged,
+	})
 }

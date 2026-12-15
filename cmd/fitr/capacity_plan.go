@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"time"
 
@@ -83,7 +84,31 @@ func addressableObservation(fp device.Fingerprint, domain capacity.ResourceDomai
 	}
 }
 
-var detectAPUPoolAccount = device.DetectUnifiedPoolAccount
+var (
+	detectAPUPoolAccount  = device.DetectUnifiedPoolAccount
+	systemMemoryAvailable func(context.Context) (int64, string, bool)
+)
+
+func readSystemMemoryAvailable(ctx context.Context) (int64, string, bool) {
+	if systemMemoryAvailable != nil {
+		return systemMemoryAvailable(ctx)
+	}
+	return device.SystemMemoryAvailable(ctx)
+}
+
+// readAPUMemAvailable reads host MemAvailable for the Linux AMD APU transient
+// availability formula. When unstubbed off Linux it returns unavailable so
+// Windows FreePhysicalMemory (PowerShell) is never relabeled as Linux
+// MemAvailable and macOS stays cleanly unavailable.
+func readAPUMemAvailable(ctx context.Context) (int64, string, bool) {
+	if systemMemoryAvailable != nil {
+		return systemMemoryAvailable(ctx)
+	}
+	if runtime.GOOS != "linux" {
+		return 0, "", false
+	}
+	return device.SystemMemoryAvailable(ctx)
+}
 
 func availableObservation(ctx context.Context, fp device.Fingerprint, domain capacity.ResourceDomain,
 	observedAt time.Time) *capacity.MemoryObservation {
@@ -94,7 +119,7 @@ func availableObservation(ctx context.Context, fp device.Fingerprint, domain cap
 			// unused GTT mappings alone measure shared-pool allocation headroom.
 			return nil
 		}
-		memAvail, _, ok := device.SystemMemoryAvailable(ctx)
+		memAvail, _, ok := readAPUMemAvailable(ctx)
 		if !ok || memAvail <= 0 {
 			return nil
 		}
@@ -116,7 +141,7 @@ func availableObservation(ctx context.Context, fp device.Fingerprint, domain cap
 	var ok bool
 	switch domain {
 	case capacity.DomainUnified, capacity.DomainHost:
-		bytes, source, ok = device.SystemMemoryAvailable(ctx)
+		bytes, source, ok = readSystemMemoryAvailable(ctx)
 	case capacity.DomainAccelerator:
 		var gb float64
 		gb, source, ok = device.AvailableVRAMWithSource(ctx)

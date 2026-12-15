@@ -101,10 +101,17 @@ set -eu
 # cliff and decide --allow-paged (#146), experiment prefix paired runner (#150),
 # stdlib Ed25519 + ML-DSA-65 manifest signing (#155), and exploration
 # certain-stop curtailment (#184) add 33,280 bytes (17,345,536 -> 17,378,816).
-# The envelope moves by the measured delta, retaining 7,080 bytes of headroom.
-# No dependency was added.
+# Wave A/B fixes and completion (APU host availability injection #144, footprint
+# presence/attribution fail-closed state #143, advise residency cliff text and
+# combined --server-log reconciliation #146/#145, depth budget-skip and decision
+# cold_prefill_seconds_at #147, argv/env conflict preservation and bounded file
+# digest binding #148, A/B accepted-work counterexample and --expected-build
+# #149, and separate tool-component grading with grader self-test #150) add
+# 87,040 bytes in local Go 1.27.4 Windows amd64 builds
+# (17,378,816 -> 17,465,856). The envelope moves by the measured delta,
+# retaining 7,080 bytes of headroom. No dependency was added.
 # CI and releases use this single measured gate.
-max_bytes=17385896
+max_bytes=17472936
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

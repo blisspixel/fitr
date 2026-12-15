@@ -273,10 +273,12 @@ an uncertain result stays unresolved. Status explains each candidate's gaps.
 <img src="docs/assets/auto.svg?v=0.11.3" alt="Auto fitting fixture with a confirmed preselected model, separate evidence progress and consumed allowances, and explicit adoption" width="820">
 
 Manual adoption is the default. `--adoption confirmed-only` can authorize
-selection in fitr after confirmation and runtime cleanup. The first owner is
-Windows-only, for CPU-only machines or one NVIDIA GPU, explicit installed text artifacts,
-and finite time, request and output-cap allowances. See [auto mode](docs/auto-mode.md)
-for preparation, supported requirements, resume rules and limits.
+selection in fitr after confirmation and runtime cleanup. The owned runtime
+launcher supports Windows and Linux (macOS and other platforms remain
+unsupported), for CPU-only machines or one NVIDIA GPU, explicit installed text
+artifacts, and finite time, request and output-cap allowances. See
+[auto mode](docs/auto-mode.md) for preparation, supported requirements, resume
+rules and limits.
 
 ## Review what occupies your model storage
 

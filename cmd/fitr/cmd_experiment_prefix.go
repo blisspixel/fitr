@@ -11,6 +11,7 @@ import (
 	"github.com/blisspixel/fitr/internal/atomicfile"
 	"github.com/blisspixel/fitr/internal/boundedio"
 	"github.com/blisspixel/fitr/internal/eval"
+	"github.com/blisspixel/fitr/internal/experiment"
 	"github.com/blisspixel/fitr/internal/llm"
 	"github.com/blisspixel/fitr/internal/ollama"
 	"github.com/blisspixel/fitr/internal/render"
@@ -24,16 +25,18 @@ const (
 )
 
 type prefixExperimentReport struct {
-	Schema     string                     `json:"schema"`
-	Model      string                     `json:"model"`
-	Backend    string                     `json:"backend,omitempty"`
-	Seed       uint64                     `json:"seed"`
-	Repeats    int                        `json:"repeats"`
-	Prefix     eval.PrefixPairSpec        `json:"prefix"`
-	Families   []pairedPrefixFamilyReport `json:"families"`
-	Regressed  []string                   `json:"regressed_families,omitempty"`
-	Note       string                     `json:"note"`
-	PlanSealed bool                       `json:"plan_sealed"`
+	Schema               string                                `json:"schema"`
+	Model                string                                `json:"model"`
+	Backend              string                                `json:"backend,omitempty"`
+	Seed                 uint64                                `json:"seed"`
+	Repeats              int                                   `json:"repeats"`
+	Prefix               eval.PrefixPairSpec                   `json:"prefix"`
+	Families             []pairedPrefixFamilyReport            `json:"families"`
+	ComponentSummary     []experiment.ToolComponentDepthReport `json:"component_summary,omitempty"`
+	GraderSelfTestPassed bool                                  `json:"grader_self_test_passed,omitempty"`
+	Regressed            []string                              `json:"regressed_families,omitempty"`
+	Note                 string                                `json:"note"`
+	PlanSealed           bool                                  `json:"plan_sealed"`
 }
 
 type pairedPrefixFamilyReport struct {
@@ -82,10 +85,14 @@ func cmdExperimentPrefix(ctx context.Context, args []string) int {
 		errPrint("refused prefix condition before inference: "+err.Error(), "", "raise --ctx or shorten --prefix-tokens")
 		return exitError
 	}
+	if err := experiment.VerifyToolComponentGraderSelfTest(); err != nil {
+		errPrint("tool-component grader self-test failed: "+err.Error(), "", "")
+		return exitError
+	}
 	if opts.planOnly {
 		return finishPrefixReport(prefixExperimentReport{
 			Schema: prefixExperimentSchema, Model: opts.model, Seed: opts.seed,
-			Repeats: opts.repeats, Prefix: spec, PlanSealed: true,
+			Repeats: opts.repeats, Prefix: spec, PlanSealed: true, GraderSelfTestPassed: true,
 			Note: "short and prefixed outcomes are sealed as separate paired cells and never pooled; prefix text is omitted",
 		}, opts.outPath, opts.mode)
 	}
@@ -169,10 +176,14 @@ func runPairedPrefixExperiment(
 	if err != nil {
 		return prefixExperimentReport{}, fmt.Errorf("verified effective context cannot hold prefix: %w", err)
 	}
+	if err := experiment.VerifyToolComponentGraderSelfTest(); err != nil {
+		return prefixExperimentReport{}, fmt.Errorf("tool-component grader self-test failed: %w", err)
+	}
 	report := prefixExperimentReport{
 		Schema: prefixExperimentSchema, Model: opts.model, Backend: b.Name(),
 		Seed: opts.seed, Repeats: opts.repeats, Prefix: spec, PlanSealed: true,
-		Note: "short and prefixed outcomes are separate paired cells and never pooled; prefix text is omitted",
+		GraderSelfTestPassed: true,
+		Note:                 "short and prefixed outcomes are separate paired cells and never pooled; prefix text is omitted",
 	}
 	prefixText := string(prefixRaw)
 	for _, fam := range families {
@@ -273,5 +284,10 @@ func writePrefixReportText(report prefixExperimentReport) {
 	}
 	if len(report.Regressed) > 0 {
 		fmt.Fprintf(os.Stdout, "  regression   %s\n", strings.Join(report.Regressed, ", "))
+	}
+	for _, cs := range report.ComponentSummary {
+		fmt.Fprintf(os.Stdout, "  components@%d  selection=%d/%d  exact_args=%d/%d  lookup=%d/%d  reflection=%d/%d\n",
+			cs.DepthTokens, cs.SelectionPass, cs.SelectionTotal, cs.ExactArgsPass, cs.ExactArgsTotal,
+			cs.LookupFaithfulnessPass, cs.LookupFaithfulnessTotal, cs.EvidenceReflectionPass, cs.EvidenceReflectionTotal)
 	}
 }

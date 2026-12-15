@@ -12,6 +12,14 @@ mode with empty context):
 - Verification requires **both** detached signatures to pass and refuses
   missing, unknown, or downgraded algorithms (`internal/manifestsig`).
 
+## Toolchain and FIPS 140-3 Module Boundary
+
+Go 1.27.4 documents that `crypto/mldsa` requires the Go FIPS 140-3 cryptographic
+module `v1.26.0` or later when an alternate module version is selected (for
+example via `GOFIPS140`). Installer and release verification builds must stay on
+Go 1.27.4+ with FIPS 140-3 module `>= v1.26.0` whenever FIPS mode is enabled;
+earlier FIPS module revisions do not support `crypto/mldsa` and fail closed.
+
 ## Detached Artifact Names and Size Impact
 
 - `SHA256SUMS.ed25519.sig`: 64-byte raw Ed25519 signature (`ed25519.pub.pem`:

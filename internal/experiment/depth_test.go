@@ -37,11 +37,11 @@ func TestSealPrivateContentAndDepthPlanProjectionAndGating(t *testing.T) {
 		t.Fatalf("projected cold prefill = (%.2f, %v), want >=3000s", proj, ok)
 	}
 
-	// Non-zero cache invalidates cold prefill; skipped step disproves limit requirement.
+	// Non-zero cache invalidates cold prefill; skipped step stays unresolved with its projected estimate.
 	rep := AnalyzeDepth(plan, []DepthStepObservation{
 		measured[0],
 		{TargetTokens: 32768, Outcome: "measured", PromptTokens: 32768, PrefillSeconds: 5, CacheKnown: true, CachedTokens: &hit},
-		{TargetTokens: 245760, Outcome: "skipped_projected_over_limit", ProjectedPrefillSeconds: &proj},
+		{TargetTokens: 245760, Outcome: "skipped_projected_over_limit", ProjectedPrefillSeconds: &proj, Reason: "over step time limit"},
 	})
 	if rep.Steps[1].Outcome != "cache_invalid" {
 		t.Fatalf("cached step must be invalidated: %+v", rep.Steps[1])
@@ -49,8 +49,8 @@ func TestSealPrivateContentAndDepthPlanProjectionAndGating(t *testing.T) {
 	if st, _ := rep.SatisfiesColdPrefillRequirement(32768, 60, true); st != "unresolved" {
 		t.Fatalf("cache_invalid step state = %q, want unresolved", st)
 	}
-	if st, _ := rep.SatisfiesColdPrefillRequirement(245760, 1800, true); st != "disproven" {
-		t.Fatalf("skipped_projected_over_limit state = %q, want disproven", st)
+	if st, why := rep.SatisfiesColdPrefillRequirement(245760, 1800, true); st != "unresolved" || !strings.Contains(why, "over step time limit") {
+		t.Fatalf("skipped_projected_over_limit = (%q, %q), want (unresolved, with reason)", st, why)
 	}
 
 	// Synthetic plan cannot satisfy real-content requirement.
@@ -58,5 +58,61 @@ func TestSealPrivateContentAndDepthPlanProjectionAndGating(t *testing.T) {
 	synthRep := AnalyzeDepth(synthPlan, []DepthStepObservation{measured[0]})
 	if st, _ := synthRep.SatisfiesColdPrefillRequirement(2048, 60, true); st != "unresolved" {
 		t.Fatalf("synthetic plan satisfied real-content requirement: %q", st)
+	}
+}
+
+func TestSatisfiesColdPrefillThreeRowFixtureAndUnderTargetPrompt(t *testing.T) {
+	realContent := SealedContentDescriptor{Kind: "real", SHA256: "sha256:abc", ByteLength: 4096}
+	plan, err := NewDepthPlan(record.ModelIdentity{Resolved: "qwen3"}, "dev1", []int{245760}, realContent, 1800)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero := 0
+	proj := 5400.0
+
+	// Row 1: measured cold within limit -> established.
+	within := AnalyzeDepth(plan, []DepthStepObservation{{
+		TargetTokens: 245760, Outcome: "measured", PromptTokens: 245760,
+		PrefillSeconds: 900, CacheKnown: true, CachedTokens: &zero,
+	}})
+	if st, _ := within.SatisfiesColdPrefillRequirement(245760, 1800, true); st != "established" {
+		t.Fatalf("measured <= limit state = %q, want established", st)
+	}
+
+	// Row 2: measured cold over limit -> disproven.
+	over := AnalyzeDepth(plan, []DepthStepObservation{{
+		TargetTokens: 245760, Outcome: "measured", PromptTokens: 245760,
+		PrefillSeconds: 2100, CacheKnown: true, CachedTokens: &zero,
+	}})
+	if st, _ := over.SatisfiesColdPrefillRequirement(245760, 1800, true); st != "disproven" {
+		t.Fatalf("measured > limit state = %q, want disproven", st)
+	}
+
+	// Row 3: skipped_projected_over_limit -> unresolved (NEVER disproven), preserving estimate and reason.
+	skipped := AnalyzeDepth(plan, []DepthStepObservation{{
+		TargetTokens: 245760, Outcome: "skipped_projected_over_limit",
+		ProjectedPrefillSeconds: &proj, Reason: "projected 5400s exceeds 1800s step limit",
+	}})
+	if st, why := skipped.SatisfiesColdPrefillRequirement(245760, 1800, true); st != "unresolved" || !strings.Contains(why, "5400") {
+		t.Fatalf("skipped_projected_over_limit = (%q, %q), want (unresolved, containing projected estimate)", st, why)
+	}
+
+	// Under-target prompt tokens: refuse to qualify target and report actual prompt token count.
+	under := AnalyzeDepth(plan, []DepthStepObservation{{
+		TargetTokens: 245760, Outcome: "measured", PromptTokens: 180000,
+		PrefillSeconds: 600, CacheKnown: true, CachedTokens: &zero,
+	}})
+	if st, why := under.SatisfiesColdPrefillRequirement(245760, 1800, true); st != "unresolved" || !strings.Contains(why, "180000") {
+		t.Fatalf("under-target prompt = (%q, %q), want (unresolved, reporting actual 180000 tokens)", st, why)
+	}
+
+	// DecisionEvidence converts steps cleanly for internal/decision evaluation.
+	ev := skipped.DecisionEvidence()
+	if ev.ContentKind != "real" || len(ev.Steps) != 1 || ev.Steps[0].ProjectedPrefillSeconds == nil {
+		t.Fatalf("DecisionEvidence unexpected: %+v", ev)
+	}
+	evWithin := within.DecisionEvidence()
+	if len(evWithin.Steps) != 1 || evWithin.Steps[0].CachedTokens == nil || *evWithin.Steps[0].CachedTokens != 0 {
+		t.Fatalf("DecisionEvidence within unexpected: %+v", evWithin)
 	}
 }

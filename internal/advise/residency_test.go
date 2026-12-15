@@ -1,6 +1,7 @@
 package advise
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -88,5 +89,38 @@ func TestEvaluatePopulatesResidencyCliffAndResident(t *testing.T) {
 	})
 	if resident.Residency == nil || resident.Residency.State != ResidencyResident {
 		t.Fatalf("expected Residency=resident, got %+v", resident.Residency)
+	}
+}
+
+func TestEvaluateDoesNotCopyGPUFreeGBIntoHostAvailableBytesAndWritesPagedCliff(t *testing.T) {
+	rep := Evaluate(Input{
+		Model:    "oversize-248g",
+		WeightsB: 248 << 30,
+		HaveGB:   176,
+		HaveSrc:  "nvidia-smi",
+		FreeGB:   120, // GPU free memory, NOT host available memory
+	})
+	if rep.Residency == nil {
+		t.Fatal("expected Residency projection")
+	}
+	if rep.Residency.HostAvailableBytes != nil {
+		t.Fatalf("GPU FreeGB was copied into Residency.HostAvailableBytes = %d, want nil", *rep.Residency.HostAvailableBytes)
+	}
+	var buf bytes.Buffer
+	Write(&buf, rep)
+	text := buf.String()
+	if !strings.Contains(text, "residency") || !strings.Contains(text, "72.0 GiB") || !strings.Contains(text, "77309411328") {
+		t.Fatalf("advise text output omitted paged residency cliff and shortfall:\n%s", text)
+	}
+
+	hostAvail := int64(32 << 30)
+	withHost := Evaluate(Input{
+		Model:              "oversize-248g",
+		WeightsB:           248 << 30,
+		HaveGB:             176,
+		HostAvailableBytes: &hostAvail,
+	})
+	if withHost.Residency == nil || withHost.Residency.HostAvailableBytes == nil || *withHost.Residency.HostAvailableBytes != hostAvail {
+		t.Fatalf("explicit HostAvailableBytes was not preserved: %+v", withHost.Residency)
 	}
 }

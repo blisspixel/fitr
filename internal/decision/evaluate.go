@@ -23,25 +23,7 @@ const currentModelPlaceholder = "<current-model>"
 // result. The returned evaluation is derived analysis. It never replaces the
 // result's original profile-bound scorecard or becomes evidence for that run.
 func Evaluate(result *record.Record, spec DecisionSpec) (Evaluation, error) {
-	if err := spec.Validate(); err != nil {
-		return Evaluation{}, fmt.Errorf("evaluate decision: %w", err)
-	}
-	report, err := analysis.FromRecord(result)
-	if err != nil {
-		return Evaluation{}, fmt.Errorf("evaluate decision: %w", err)
-	}
-	specDigest, err := digest("fitr.decision.spec.v1", spec)
-	if err != nil {
-		return Evaluation{}, fmt.Errorf("evaluate decision: hash spec: %w", err)
-	}
-	subject, err := configurationFrom(result, report)
-	if err != nil {
-		return Evaluation{}, fmt.Errorf("evaluate decision: configuration: %w", err)
-	}
-
-	evaluation := evaluateValidated(result, report, subject, spec)
-	evaluation.SpecSHA256 = specDigest
-	return evaluation, nil
+	return EvaluateWithColdPrefill(result, spec, nil)
 }
 
 // EvaluateConfirmed recognizes fresh evidence only when the sealed run itself
@@ -116,8 +98,8 @@ func ConfigurationFromRecord(result *record.Record) (ConfigurationUnderTest, err
 	return configurationFrom(result, report)
 }
 
-func evaluateValidated(result *record.Record, report analysis.Report, subject ConfigurationUnderTest,
-	spec DecisionSpec) Evaluation {
+func evaluateValidatedWithDepth(result *record.Record, report analysis.Report, subject ConfigurationUnderTest,
+	spec DecisionSpec, depth *ColdPrefillEvidence) Evaluation {
 	evaluation := Evaluation{
 		Schema: EvaluationSchema, Source: report.Source, Subject: subject,
 		SpecName: spec.Name, Evidence: spec.Evidence,
@@ -129,7 +111,7 @@ func evaluateValidated(result *record.Record, report analysis.Report, subject Co
 		if integrityIssue != "" {
 			outcome = blockedRequirement(requirement.ID, integrityIssue, "sealed_result.integrity")
 		} else {
-			outcome = evaluateRequirement(result, report, requirement)
+			outcome = evaluateRequirementWithDepth(result, report, requirement, depth)
 		}
 		evaluation.Requirements = append(evaluation.Requirements, outcome)
 	}
@@ -175,7 +157,7 @@ func evaluateValidated(result *record.Record, report analysis.Report, subject Co
 	return evaluation
 }
 
-func evaluateRequirement(result *record.Record, report analysis.Report, requirement Requirement) RequirementResult {
+func evaluateRequirementWithDepth(result *record.Record, report analysis.Report, requirement Requirement, depth *ColdPrefillEvidence) RequirementResult {
 	switch {
 	case requirement.Behavior != nil:
 		return evaluateBehavior(result, requirement.ID, *requirement.Behavior)
@@ -187,6 +169,8 @@ func evaluateRequirement(result *record.Record, report analysis.Report, requirem
 		return evaluatePerformance(report, requirement.ID, *requirement.Performance)
 	case requirement.Capacity != nil:
 		return evaluateCapacity(report, requirement.ID, *requirement.Capacity)
+	case requirement.ColdPrefillSecondsAt != nil:
+		return EvaluateColdPrefillRequirement(requirement.ID, *requirement.ColdPrefillSecondsAt, depth)
 	default:
 		return blockedRequirement(requirement.ID, "typed requirement is unavailable", "decision_spec.requirements")
 	}

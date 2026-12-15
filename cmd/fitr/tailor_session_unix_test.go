@@ -3,13 +3,14 @@
 package main
 
 import (
-	"strings"
 	"testing"
+
+	"github.com/blisspixel/fitr/internal/autoruntime"
 )
 
 func TestOwnedLaunchRefusesThisOperatingSystem(t *testing.T) {
 	err := ownedLaunchError(tailorDeps{})
-	if err == nil || !strings.Contains(err.Error(), "requires Windows") {
-		t.Fatal(err)
+	if !autoruntime.IsUnsupportedPlatformError(err) {
+		t.Fatalf("ownedLaunchError = %v, want ErrUnsupportedPlatform", err)
 	}
 }

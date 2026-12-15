@@ -54,7 +54,10 @@ type Input struct {
 	// FreeGB is GPU memory not currently committed elsewhere. Display only:
 	// it moves minute to minute and must never reach a comparability key.
 	FreeGB float64
-	Ctx    int // requested context; 0 → architecture max
+	// HostAvailableBytes is an observed host-memory availability reading in
+	// bytes, when measured separately from GPU FreeGB. Nil means unobserved.
+	HostAvailableBytes *int64
+	Ctx                int // requested context; 0 -> architecture max
 	// KVBytes is bytes per KV element. 0 means f16 (2) was assumed.
 	KVBytes float64
 	KVSrc   string // "f16 (assumed)" / "OLLAMA_KV_CACHE_TYPE=q8_0"
@@ -86,6 +89,9 @@ type Input struct {
 	// Timings overlay decode/prefill from saved runs at an exact ctx. Empty
 	// means no overlay; never invent speed from file size.
 	Timings []SavedTiming
+	// RuntimeBuffers is an optional parsed llama.cpp load-log receipt supplied
+	// via --server-log alongside a model for side-by-side reconciliation (#145).
+	RuntimeBuffers *RuntimeBuffersReceipt
 }
 
 // SavedTiming is a measured decode/prefill at one request context.
@@ -178,6 +184,10 @@ type Report struct {
 	// Residency predicts whether weights fit resident in the accelerator pool
 	// or can load only by paging from storage (#146).
 	Residency *ResidencyProjection `json:"residency,omitempty"`
+	// RuntimeBuffers and BufferReconciliation carry parsed llama.cpp load-log
+	// buffers and component-level reconciliation beside the projection (#145).
+	RuntimeBuffers       *RuntimeBuffersReceipt `json:"runtime_buffers,omitempty"`
+	BufferReconciliation *BufferReconciliation  `json:"buffer_reconciliation,omitempty"`
 }
 
 func (r Report) ExitCode() int {
@@ -371,6 +381,15 @@ func Evaluate(in Input) Report {
 	if r.Residency != nil && r.Residency.State == ResidencyPaged && r.Residency.Consequence != "" {
 		r.Gaps = append(r.Gaps, "residency=paged: "+r.Residency.Consequence)
 	}
+	if in.RuntimeBuffers != nil {
+		cp := *in.RuntimeBuffers
+		r.RuntimeBuffers = &cp
+		r.BufferReconciliation = reconcileReportBuffers(in, r)
+		if cp.FailedAllocation != nil {
+			r.Gaps = append(r.Gaps, fmt.Sprintf("runtime allocation failed (%s %s): %s",
+				cp.FailedAllocation.Device, cp.FailedAllocation.Kind, cp.FailedAllocation.LeverHint))
+		}
+	}
 	return r
 }
 
@@ -383,8 +402,8 @@ func residencyFrom(in Input) *ResidencyProjection {
 		v := int64(in.HaveGB * GiB)
 		poolPtr = &v
 	}
-	if in.FreeGB > 0 && in.FreeGB < float64(math.MaxInt64)/GiB {
-		v := int64(in.FreeGB * GiB)
+	if in.HostAvailableBytes != nil && *in.HostAvailableBytes > 0 {
+		v := *in.HostAvailableBytes
 		hostAvailPtr = &v
 	}
 	proj := ProjectResidency(in.WeightsB, poolPtr, hostAvailPtr)
@@ -867,6 +886,9 @@ func Write(w io.Writer, r Report) {
 		render.Field(w, "  artifact", adviseLabelWidth, "sha256:"+digest+"  (quant string is a recipe label, not identity)", width)
 	}
 	render.Field(w, "  ["+render.SingleLine(r.Label())+"]", adviseLabelWidth, r.Why, width)
+	if r.Residency != nil && r.Residency.State == ResidencyPaged {
+		render.Field(w, "  residency", adviseLabelWidth, formatResidencyCliff(*r.Residency), width)
+	}
 	if r.Remedy != "" {
 		render.Field(w, "  try", adviseLabelWidth, r.Remedy, width)
 	}
@@ -892,22 +914,30 @@ func Write(w io.Writer, r Report) {
 	if r.Source != "" {
 		render.Field(w, "  source", adviseLabelWidth, r.Source, width)
 	}
-	if r.HaveSource != "" && r.Tier != Skip {
-		render.Field(w, "  memory", adviseLabelWidth,
-			fmt.Sprintf("%s GiB (%s)", trim1(r.HaveGB), render.SingleLine(r.HaveSource)), width)
-		// The verdict above is computed against the whole card, which is the
-		// right question only on a machine doing nothing else. Say what is
-		// actually free when that is a materially different number, because
-		// "compatible" is cold comfort if the model cannot load right now.
-		if r.FreeGB > 0 && r.WeightsGB > 0 && r.FreeGB < r.WeightsGB {
-			render.Field(w, "  ! free now", adviseLabelWidth, fmt.Sprintf(
-				"%s GiB, less than this model's %s GiB of weights. The verdict above "+
-					"assumes the card is yours; right now it is not",
-				trim1(r.FreeGB), trim1(r.WeightsGB)), width)
-		}
+	writeAdviseMemory(w, r, width)
+	if r.RuntimeBuffers != nil {
+		writeRuntimeBuffers(w, r, width)
 	}
 	if r.Fit != nil && len(r.Fit.Points) > 0 {
 		render.WriteContextFit(w, fitPresentation(*r.Fit), "auto")
+	}
+}
+
+func writeAdviseMemory(w io.Writer, r Report, width int) {
+	if r.HaveSource == "" || r.Tier == Skip {
+		return
+	}
+	render.Field(w, "  memory", adviseLabelWidth,
+		fmt.Sprintf("%s GiB (%s)", trim1(r.HaveGB), render.SingleLine(r.HaveSource)), width)
+	// The verdict above is computed against the whole card, which is the
+	// right question only on a machine doing nothing else. Say what is
+	// actually free when that is a materially different number, because
+	// "compatible" is cold comfort if the model cannot load right now.
+	if r.FreeGB > 0 && r.WeightsGB > 0 && r.FreeGB < r.WeightsGB {
+		render.Field(w, "  ! free now", adviseLabelWidth, fmt.Sprintf(
+			"%s GiB, less than this model's %s GiB of weights. The verdict above "+
+				"assumes the card is yours; right now it is not",
+			trim1(r.FreeGB), trim1(r.WeightsGB)), width)
 	}
 }
 

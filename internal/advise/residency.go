@@ -142,3 +142,16 @@ func copyInt64Ptr(v *int64) *int64 {
 	cp := *v
 	return &cp
 }
+
+func formatResidencyCliff(p ResidencyProjection) string {
+	var parts []string
+	parts = append(parts, p.State)
+	if p.ShortfallBytes != nil && *p.ShortfallBytes > 0 {
+		gib := round1(float64(*p.ShortfallBytes) / GiB)
+		parts = append(parts, fmt.Sprintf("shortfall %s GiB (%d bytes)", trim1(gib), *p.ShortfallBytes))
+	}
+	if p.Consequence != "" {
+		parts = append(parts, p.Consequence)
+	}
+	return strings.Join(parts, "; ")
+}

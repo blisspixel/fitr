@@ -27,7 +27,7 @@ func cmdAdvise(ctx context.Context, args []string) int {
 	if !ok {
 		return code
 	}
-	if command.serverLog != "" {
+	if command.serverLog != "" && command.raw == "" {
 		return adviseServerLog(command.serverLog, command.mode)
 	}
 	if command.raw == "" {
@@ -37,7 +37,18 @@ func cmdAdvise(ctx context.Context, args []string) int {
 		return adviseRuntimeMemory(ctx, command)
 	}
 
+	var serverLogReceipt *advise.RuntimeBuffersReceipt
+	if command.serverLog != "" {
+		receipt, err := advise.ReadLlamaLoadLogFile(command.serverLog)
+		if err != nil {
+			errPrint("could not read server log", err.Error(), "pass a bounded regular llama.cpp load log file")
+			return exitError
+		}
+		serverLogReceipt = &receipt
+	}
+
 	in, currentFP := initialAdviseInput(ctx, command)
+	in.RuntimeBuffers = serverLogReceipt
 	c, ggufPath, currentFP, code := resolveAdviseSource(ctx, command, &in, currentFP)
 	if code != exitOK {
 		return code

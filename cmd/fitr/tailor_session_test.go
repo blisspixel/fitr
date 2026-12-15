@@ -197,7 +197,7 @@ func TestTailorSessionRefusesOwnedLaunchWhenUnsupported(t *testing.T) {
 	var calls int
 	deps := tailorDeps{
 		ownedSupported: func() error {
-			return errors.New("owned Ollama launch currently requires Windows process-tree and listener ownership support")
+			return autoruntime.ErrUnsupportedPlatform
 		},
 		runPoint: func(context.Context, tailorJob) (string, string, error) {
 			calls++
@@ -210,7 +210,7 @@ func TestTailorSessionRefusesOwnedLaunchWhenUnsupported(t *testing.T) {
 	if code != exitUnresolved || calls != 0 {
 		t.Fatalf("exit %d calls %d\n%s", code, calls, stderr)
 	}
-	requireText(t, stderr, "requires Windows", "omit --approve-owned-runtime", "does not switch")
+	requireText(t, stderr, "Windows or Linux", "omit --approve-owned-runtime", "does not switch")
 	assertEmptyResults(t, root)
 }
 
