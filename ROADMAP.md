@@ -1530,10 +1530,10 @@ nothing come before any restart code.
       mutate, so the escape hatch predates the hazard.
 - [ ] **`fitr tune --scratch`.** Sweep knobs on a fitr-owned instance. Cache
       dtype is already in the device key, so the sweep separates its own
-      evidence with no new machinery, and the owned Windows launcher already
-      seals these two knobs into its launch digest. This is close to a loop
-      over an existing field. Extend the launcher beyond Windows before
-      claiming the command is available.
+      evidence with no new machinery, and the owned Windows and Linux launcher
+      already seals these two knobs into its launch digest. This is close to a
+      loop over an existing field. Extend the launcher beyond Windows and Linux
+      before claiming the command is available on macOS.
 - [ ] **Only then, `fitr tune` against the user's own server.** Confirmed,
       never silent, never a default, and refused outright against a supervised
       service until the supervisor itself is driven rather than the process.

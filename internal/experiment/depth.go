@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/blisspixel/fitr/internal/decision"
 	"github.com/blisspixel/fitr/internal/record"
 )
 
@@ -262,8 +263,9 @@ func AnalyzeDepth(plan DepthPlan, steps []DepthStepObservation) DepthReport {
 }
 
 // SatisfiesColdPrefillRequirement evaluates whether a depth report satisfies
-// a cold_prefill_seconds_at threshold, enforcing real-content gating and
-// refusing skipped/cached/synthetic shortcuts.
+// a cold_prefill_seconds_at threshold, enforcing real-content gating, prompt
+// token coverage, and leaving skipped-on-projection steps unresolved with their
+// projected estimate and reason (never disproven).
 func (r DepthReport) SatisfiesColdPrefillRequirement(targetTokens int, maxSeconds float64, requireRealContent bool) (state, reason string) {
 	if requireRealContent && r.Plan.Content.Kind != "real" {
 		return "unresolved", "requirement demands real content, but depth plan used synthetic content"
@@ -274,15 +276,58 @@ func (r DepthReport) SatisfiesColdPrefillRequirement(targetTokens int, maxSecond
 		}
 		switch step.Outcome {
 		case "measured":
+			if !isColdCacheValid(step) {
+				return "unresolved", fmt.Sprintf("step at %d tokens did not prove cold uncached prefill", targetTokens)
+			}
+			if step.PromptTokens < targetTokens {
+				return "unresolved", fmt.Sprintf("observed prompt had %d tokens (< requested target %d tokens); target not qualified", step.PromptTokens, targetTokens)
+			}
 			if step.PrefillSeconds <= maxSeconds {
 				return "established", fmt.Sprintf("cold prefill at %d tokens took %.2fs (<= %.2fs)", targetTokens, step.PrefillSeconds, maxSeconds)
 			}
 			return "disproven", fmt.Sprintf("cold prefill at %d tokens took %.2fs (> %.2fs)", targetTokens, step.PrefillSeconds, maxSeconds)
 		case "skipped_projected_over_limit":
-			return "disproven", fmt.Sprintf("step at %d tokens skipped because projected cold prefill exceeded limit", targetTokens)
+			msg := fmt.Sprintf("step at %d tokens skipped as unmeasured (projected cold prefill exceeded limit", targetTokens)
+			if step.ProjectedPrefillSeconds != nil {
+				msg = fmt.Sprintf("step at %d tokens skipped as unmeasured (projected %.2fs exceeded limit", targetTokens, *step.ProjectedPrefillSeconds)
+			}
+			if step.Reason != "" {
+				msg += ": " + step.Reason
+			}
+			msg += ")"
+			return "unresolved", msg
 		default:
 			return "unresolved", fmt.Sprintf("step at %d tokens did not produce a valid cold prefill (%s)", targetTokens, step.Outcome)
 		}
 	}
 	return "unresolved", fmt.Sprintf("no depth observation recorded at %d tokens", targetTokens)
+}
+
+// DecisionEvidence converts a DepthReport into decision.ColdPrefillEvidence
+// for use with decision.EvaluateWithColdPrefill (#147).
+func (r DepthReport) DecisionEvidence() decision.ColdPrefillEvidence {
+	steps := make([]decision.ColdPrefillStep, 0, len(r.Steps))
+	for _, s := range r.Steps {
+		step := decision.ColdPrefillStep{
+			TargetTokens:   s.TargetTokens,
+			Outcome:        s.Outcome,
+			PromptTokens:   s.PromptTokens,
+			PrefillSeconds: s.PrefillSeconds,
+			CacheKnown:     s.CacheKnown,
+			Reason:         s.Reason,
+		}
+		if s.CachedTokens != nil {
+			v := *s.CachedTokens
+			step.CachedTokens = &v
+		}
+		if s.ProjectedPrefillSeconds != nil {
+			v := *s.ProjectedPrefillSeconds
+			step.ProjectedPrefillSeconds = &v
+		}
+		steps = append(steps, step)
+	}
+	return decision.ColdPrefillEvidence{
+		ContentKind: r.Plan.Content.Kind,
+		Steps:       steps,
+	}
 }

@@ -152,3 +152,111 @@ func TestReadLlamaLoadLogFileRejectsDirectory(t *testing.T) {
 		t.Fatalf("ReadLlamaLoadLogFile err=%v rec=%+v", err, rec)
 	}
 }
+
+func TestPinnedLlamaCppThreeBuildServerLogFixtures(t *testing.T) {
+	// Fixture 1: llama.cpp b12359 (ROCm0 + ROCm_Host + indexer KV + compute).
+	b12359 := `
+main: build: b12359 (a1b2c3d)
+llama_context: n_ctx = 393216
+load_tensors: ROCm0 model buffer size = 148480.00 MiB
+load_tensors: ROCm_Host model buffer size = 1024.00 MiB
+llama_kv_cache: type_k = q8_0, type_v = q8_0
+llama_kv_cache: ROCm0 KV buffer size = 11264.00 MiB
+llama_kv_cache: ROCm0 indexer KV buffer size = 512.00 MiB
+llama_context: ROCm0 compute buffer size = 3072.00 MiB
+`
+	r1 := ParseLlamaLoadLog([]byte(b12359))
+	if r1.RuntimeBuild != "b12359 (a1b2c3d)" || r1.Context != 393216 || len(r1.Buffers) != 5 || r1.UnparsedLines != 0 {
+		t.Fatalf("b12359 receipt unexpected: %+v", r1)
+	}
+
+	// Fixture 2: llama.cpp b12774 (dry-run 0.00 MiB model/KV WITH non-zero compute
+	// rows, followed by actual load with Vulkan0 + CPU_Mapped + KV + compute).
+	b12774 := `
+main: build: b12774 (1715275)
+load_tensors: Vulkan0 model buffer size = 0.00 MiB
+llama_kv_cache: Vulkan0 KV buffer size = 0.00 MiB
+llama_context: Vulkan0 compute buffer size = 21.51 MiB
+llama_context: Vulkan_Host compute buffer size = 12.52 MiB
+llama_context: n_ctx = 8192
+load_tensors: Vulkan0 model buffer size = 98.87 MiB
+load_tensors: CPU_Mapped model buffer size = 28.69 MiB
+llama_kv_cache: type_k = f16, type_v = f16
+llama_kv_cache: Vulkan0 KV buffer size = 180.00 MiB
+llama_context: Vulkan0 compute buffer size = 21.51 MiB
+llama_context: Vulkan_Host compute buffer size = 12.52 MiB
+`
+	r2 := ParseLlamaLoadLog([]byte(b12774))
+	if r2.RuntimeBuild != "b12774 (1715275)" || r2.Context != 8192 {
+		t.Fatalf("b12774 header unexpected: %+v", r2)
+	}
+	if len(r2.Buffers) != 5 {
+		t.Fatalf("b12774 dry-run epoch (with compute rows) was not reset before actual load; got %d buffers: %+v", len(r2.Buffers), r2.Buffers)
+	}
+	rec2 := ReconcileRuntimeBuffers(map[string]int64{
+		"model": 133_000_000,
+		"kv":    188_743_680,
+	}, 8192, "f16", "f16", r2)
+	if rec2.Coverage != "complete" || len(rec2.Components) != 3 {
+		t.Fatalf("b12774 reconciliation = %+v, want complete with model/kv/compute", rec2)
+	}
+
+	// Fixture 3: llama.cpp b12977 (1M context with failed compute buffer allocation).
+	b12977 := `
+main: build: b12977 (1579b02)
+llama_context: n_ctx = 1048576
+load_tensors: ROCm0 model buffer size = 159.90 GiB
+llama_kv_cache: type_k = q8_0, type_v = q8_0
+llama_kv_cache: ROCm0 KV buffer size = 12288.00 MiB
+ROCm0: failed to allocate 3686.40 MiB compute buffer
+`
+	r3 := ParseLlamaLoadLog([]byte(b12977))
+	if r3.RuntimeBuild != "b12977 (1579b02)" || r3.Context != 1048576 || r3.FailedAllocation == nil || r3.FailedAllocation.Kind != "compute" {
+		t.Fatalf("b12977 receipt unexpected: %+v", r3)
+	}
+}
+
+func TestEvaluateAndWriteRuntimeBuffersReconciliation(t *testing.T) {
+	receipt := ParseLlamaLoadLog([]byte(`
+main: build: b12774 (1715275)
+llama_context: n_ctx = 8192
+load_tensors: ROCm0 model buffer size = 10240.00 MiB
+llama_kv_cache: type_k = q8_0, type_v = q8_0
+llama_kv_cache: ROCm0 KV buffer size = 2048.00 MiB
+llama_context: ROCm0 compute buffer size = 512.00 MiB
+ROCm0: failed to allocate 256.00 MiB compute buffer
+llama_context: mysterious buffer size = ??? bad
+`))
+	arch := Arch{Name: "llama", Blocks: 32, Embed: 4096, Heads: 32, KVHeads: 8, KeyLength: 128, ValLength: 128, MaxCtx: 8192}
+	rep := Evaluate(Input{
+		Model: "demo", WeightsB: 10 << 30, HaveGB: 24, HaveSrc: "nvidia-smi",
+		Ctx: 8192, KVBytes: kvQ8_0ElemBytes, KVSrc: "OLLAMA_KV_CACHE_TYPE=q8_0",
+		Arch: arch, RuntimeBuffers: &receipt,
+	})
+	if rep.BufferReconciliation == nil || rep.BufferReconciliation.Coverage != "complete" {
+		t.Fatalf("expected complete reconciliation, got %+v", rep.BufferReconciliation)
+	}
+	var buf strings.Builder
+	Write(&buf, rep)
+	text := buf.String()
+	for _, want := range []string{"b12774", "coverage=complete", "projected=", "runtime=", "delta=", "failed alloc", "unparsed"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("Write output missing %q:\n%s", want, text)
+		}
+	}
+	for _, tc := range []struct {
+		in   Input
+		want string
+	}{
+		{Input{}, "f16"},
+		{Input{KVBytes: kvQ8_0ElemBytes}, "q8_0"},
+		{Input{KVBytes: kvQ4_0ElemBytes}, "q4_0"},
+		{Input{KVBytes: kvQ4_1ElemBytes}, "q4_1"},
+		{Input{KVBytes: 4}, "f32"},
+		{Input{KVBytes: 2}, "f16"},
+	} {
+		if got := projectedKVTypeName(tc.in); got != tc.want {
+			t.Fatalf("projectedKVTypeName(%+v) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

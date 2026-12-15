@@ -1,6 +1,7 @@
 package advise
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 
@@ -28,6 +29,9 @@ const (
 	OriginUnobserved = "unobserved"
 	// OriginProcessEnvironment is a value from this process, not the server.
 	OriginProcessEnvironment = "process-environment"
+	// OriginConflict means argv and environment disagreed on the same serving
+	// option; both values are preserved in ConfigurationAccount.Conflicts (#148).
+	OriginConflict = "conflict"
 	// LaterRestoreCite means a later restore may cite this value.
 	// The daemon log and a child fitr launched are the only such readings.
 	// This account does not restore anything.
@@ -55,12 +59,17 @@ type ConfigurationValue struct {
 	Note         string `json:"note,omitempty"`
 }
 
+// ConfigConflict exposes an argv-vs-environment disagreement on one serving
+// setting so ConfigurationAccount never hides an override (#148).
+type ConfigConflict = device.ConfigConflict
+
 // ConfigurationAccount distinguishes where each setting came from.
 // It does not choose a winner and it does not score the configuration.
 type ConfigurationAccount struct {
-	Schema string               `json:"schema"`
-	Values []ConfigurationValue `json:"values,omitempty"`
-	Note   string               `json:"note,omitempty"`
+	Schema    string               `json:"schema"`
+	Values    []ConfigurationValue `json:"values,omitempty"`
+	Conflicts []ConfigConflict     `json:"conflicts,omitempty"`
+	Note      string               `json:"note,omitempty"`
 }
 
 // PlanKV is a cache choice already resolved on a fitting plan.
@@ -83,9 +92,12 @@ type PlanRepeats struct {
 type ConfigurationInput struct {
 	Config       map[string]string
 	ConfigSource string
-	Author       *AuthorSampling
-	PlanKV       *PlanKV
-	PlanRepeats  *PlanRepeats
+	// Conflicts carries explicit argv-vs-environment disagreements when
+	// observed alongside Config (#148).
+	Conflicts   []ConfigConflict
+	Author      *AuthorSampling
+	PlanKV      *PlanKV
+	PlanRepeats *PlanRepeats
 	// FitKVAssumed is the f16 stand-in fit arithmetic uses when no dtype was measured.
 	FitKVAssumed bool
 	// ProcessKV is a dtype taken from this process. It is not a server reading.
@@ -95,7 +107,9 @@ type ConfigurationInput struct {
 // Configuration projects provenance for the settings it was given.
 func Configuration(in ConfigurationInput) *ConfigurationAccount {
 	account := &ConfigurationAccount{Schema: ConfigurationAccountSchema}
-	account.Values = append(account.Values, servingValues(in.Config, in.ConfigSource)...)
+	rows, detectedConflicts := servingValuesWithConflicts(in.Config, in.ConfigSource)
+	account.Values = append(account.Values, rows...)
+	account.Conflicts = mergeConfigConflicts(in.Conflicts, detectedConflicts)
 	sampling, note := samplingValues(in.Author)
 	account.Values = append(account.Values, sampling...)
 	account.Note = note
@@ -127,6 +141,9 @@ func (a *ConfigurationAccount) Lines() []string {
 		}
 		lines = append(lines, text)
 	}
+	for _, c := range a.Conflicts {
+		lines = append(lines, c.Key+"  conflict  argv="+c.ArgvValue+" env="+c.EnvValue)
+	}
 	if len(lines) > 0 && a.Note != "" {
 		lines = append(lines, a.Note)
 	}
@@ -150,15 +167,16 @@ func servingObserved(source string) bool {
 		source == device.ConfigSourceListener
 }
 
-func servingValues(config map[string]string, source string) []ConfigurationValue {
+func servingValuesWithConflicts(config map[string]string, source string) ([]ConfigurationValue, []ConfigConflict) {
 	if source == "" {
-		return historicalServing(config)
+		return historicalServing(config), nil
 	}
 	if !servingObserved(source) {
 		return []ConfigurationValue{valueRow("serving", "", OriginUnobserved,
-			"the serving runtime was not read. start-time values are not measurements.")}
+			"the serving runtime was not read. start-time values are not measurements.")}, nil
 	}
 	var rows []ConfigurationValue
+	var conflicts []ConfigConflict
 	for _, knob := range device.ServingKnobs() {
 		if knob.Scope != device.KnobStart {
 			continue
@@ -170,9 +188,49 @@ func servingValues(config map[string]string, source string) []ConfigurationValue
 			rows = append(rows, valueRow(knob.Name, "", OriginUnobserved, absentServingNote(source)))
 			continue
 		}
+		if argvVal, envVal, isConflict := device.ParseArgvEnvConflict(value); isConflict {
+			conflicts = append(conflicts, ConfigConflict{
+				Key:       knob.Name,
+				ArgvValue: argvVal,
+				EnvValue:  envVal,
+				Source:    "argv_env_conflict",
+			})
+			row := valueRow(knob.Name, argvVal, OriginConflict,
+				"argv ("+argvVal+") disagreed with environment ("+envVal+"); both values are preserved.")
+			row.Reading = source
+			row.LaterRestore = LaterRestoreRefuse
+			rows = append(rows, row)
+			continue
+		}
 		rows = append(rows, observedServingRow(knob.Name, value, source))
 	}
-	return rows
+	return rows, conflicts
+}
+
+func mergeConfigConflicts(explicit, detected []ConfigConflict) []ConfigConflict {
+	if len(explicit) == 0 && len(detected) == 0 {
+		return nil
+	}
+	byKey := make(map[string]ConfigConflict, len(explicit)+len(detected))
+	for _, c := range explicit {
+		if c.Key != "" {
+			byKey[c.Key] = c
+		}
+	}
+	for _, c := range detected {
+		if c.Key != "" {
+			byKey[c.Key] = c
+		}
+	}
+	if len(byKey) == 0 {
+		return nil
+	}
+	out := make([]ConfigConflict, 0, len(byKey))
+	for _, c := range byKey {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
 }
 
 func observedServingRow(name, value, source string) ConfigurationValue {

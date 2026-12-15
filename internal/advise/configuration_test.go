@@ -234,3 +234,41 @@ func findAccountRow(t *testing.T, rows []ConfigurationValue, name, origin string
 	t.Fatalf("no %s/%s in %+v", name, origin, rows)
 	return ConfigurationValue{}
 }
+
+func TestConfigurationAccountPreservesArgvEnvConflictsAndOmitsWhenEmpty(t *testing.T) {
+	clean := Configuration(ConfigurationInput{
+		Config:       map[string]string{"LLAMA_ARG_CACHE_TYPE_K": "q8_0"},
+		ConfigSource: device.ConfigSourceListener,
+	})
+	cleanJSON, err := json.Marshal(clean)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(cleanJSON), `"conflicts"`) {
+		t.Fatalf("clean ConfigurationAccount must omit conflicts key: %s", cleanJSON)
+	}
+
+	obs := device.MergeListenerArgvAndEnv(
+		[]string{"llama-server", "-ctk", "q8_0", "-c", "65536"},
+		map[string]string{"LLAMA_ARG_CACHE_TYPE_K": "f16"},
+	)
+	conflicted := Configuration(ConfigurationInput{
+		Config:       obs.Values,
+		ConfigSource: device.ConfigSourceListener,
+	})
+	if len(conflicted.Conflicts) != 1 {
+		t.Fatalf("expected 1 preserved conflict, got %+v", conflicted.Conflicts)
+	}
+	c := conflicted.Conflicts[0]
+	if c.Key != "LLAMA_ARG_CACHE_TYPE_K" || c.ArgvValue != "q8_0" || c.EnvValue != "f16" {
+		t.Fatalf("unexpected conflict entry: %+v", c)
+	}
+	row := findAccountRow(t, conflicted.Values, "LLAMA_ARG_CACHE_TYPE_K", OriginConflict)
+	if row.LaterRestore != LaterRestoreRefuse || !strings.Contains(row.Note, "f16") {
+		t.Fatalf("conflict row = %+v, want refuse + env value noted", row)
+	}
+	lines := strings.Join(conflicted.Lines(), "\n")
+	if !strings.Contains(lines, "argv=q8_0") || !strings.Contains(lines, "env=f16") {
+		t.Fatalf("Lines() did not surface conflict: %s", lines)
+	}
+}

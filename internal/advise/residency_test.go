@@ -1,6 +1,7 @@
 package advise
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -59,5 +60,67 @@ func TestClassifyPhasePagingAndProcParsers(t *testing.T) {
 	)
 	if clean.State != ResidencyResident {
 		t.Fatalf("zero deltas must stay resident, got %+v", clean)
+	}
+}
+
+func TestEvaluatePopulatesResidencyCliffAndResident(t *testing.T) {
+	paged := Evaluate(Input{
+		Model:    "oversize-248g",
+		WeightsB: 248 << 30,
+		HaveGB:   176,
+	})
+	if paged.Residency == nil || paged.Residency.State != ResidencyPaged {
+		t.Fatalf("expected Residency=paged, got %+v", paged.Residency)
+	}
+	foundGap := false
+	for _, g := range paged.Gaps {
+		if strings.Contains(g, "residency=paged") {
+			foundGap = true
+		}
+	}
+	if !foundGap {
+		t.Fatalf("expected residency=paged gap, got %v", paged.Gaps)
+	}
+
+	resident := Evaluate(Input{
+		Model:    "fits-16g",
+		WeightsB: 16 << 30,
+		HaveGB:   64,
+	})
+	if resident.Residency == nil || resident.Residency.State != ResidencyResident {
+		t.Fatalf("expected Residency=resident, got %+v", resident.Residency)
+	}
+}
+
+func TestEvaluateDoesNotCopyGPUFreeGBIntoHostAvailableBytesAndWritesPagedCliff(t *testing.T) {
+	rep := Evaluate(Input{
+		Model:    "oversize-248g",
+		WeightsB: 248 << 30,
+		HaveGB:   176,
+		HaveSrc:  "nvidia-smi",
+		FreeGB:   120, // GPU free memory, NOT host available memory
+	})
+	if rep.Residency == nil {
+		t.Fatal("expected Residency projection")
+	}
+	if rep.Residency.HostAvailableBytes != nil {
+		t.Fatalf("GPU FreeGB was copied into Residency.HostAvailableBytes = %d, want nil", *rep.Residency.HostAvailableBytes)
+	}
+	var buf bytes.Buffer
+	Write(&buf, rep)
+	text := buf.String()
+	if !strings.Contains(text, "residency") || !strings.Contains(text, "72.0 GiB") || !strings.Contains(text, "77309411328") {
+		t.Fatalf("advise text output omitted paged residency cliff and shortfall:\n%s", text)
+	}
+
+	hostAvail := int64(32 << 30)
+	withHost := Evaluate(Input{
+		Model:              "oversize-248g",
+		WeightsB:           248 << 30,
+		HaveGB:             176,
+		HostAvailableBytes: &hostAvail,
+	})
+	if withHost.Residency == nil || withHost.Residency.HostAvailableBytes == nil || *withHost.Residency.HostAvailableBytes != hostAvail {
+		t.Fatalf("explicit HostAvailableBytes was not preserved: %+v", withHost.Residency)
 	}
 }

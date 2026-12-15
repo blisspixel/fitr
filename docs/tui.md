@@ -281,7 +281,7 @@ selection reviewed [Bubble Tea v2.0.8](https://github.com/charmbracelet/bubblete
 whose window-size contract documented a Windows resize limitation. That is
 historical selection evidence, not a compatibility assessment of newer Bubble
 Tea releases.
-tcell v3.6.0 supports the repository's Go 1.27.4 floor and its current release
+tcell v3.6.0 supports the repository's Go 1.27.5 floor and its current release
 includes Windows input and screen lifecycle fixes.
 
 Only the event-loop goroutine touches the terminal. Evaluation, persistence,

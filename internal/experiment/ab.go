@@ -7,6 +7,7 @@ import (
 	randv2 "math/rand/v2"
 	"strings"
 
+	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/stats"
 )
 
@@ -25,20 +26,27 @@ type ABEndpointIdentity struct {
 }
 
 type ABPlan struct {
-	Schema     string             `json:"schema"`
-	PlanSHA256 string             `json:"plan_sha256"`
-	EndpointA  ABEndpointIdentity `json:"endpoint_a"`
-	EndpointB  ABEndpointIdentity `json:"endpoint_b"`
-	Depths     []int              `json:"depths"`
-	Rounds     int                `json:"rounds"`
-	Seed       uint64             `json:"seed"`
-	RoundOrder []string           `json:"round_order"` // counterbalanced "AB" / "BA"
+	Schema        string                `json:"schema"`
+	PlanSHA256    string                `json:"plan_sha256"`
+	EndpointA     ABEndpointIdentity    `json:"endpoint_a"`
+	EndpointB     ABEndpointIdentity    `json:"endpoint_b"`
+	Depths        []int                 `json:"depths"`
+	Rounds        int                   `json:"rounds"`
+	Seed          uint64                `json:"seed"`
+	RoundOrder    []string              `json:"round_order"` // counterbalanced "AB" / "BA"
+	ExpectedBuild *device.ExpectedBuild `json:"expected_build,omitempty"`
 }
 
 // NewABPlan seals a counterbalanced interleaved two-endpoint runtime A/B plan
 // (#149). Refuses differing artifact digests because comparing two different
 // artifacts is a model comparison, not a runtime A/B comparison.
 func NewABPlan(a, b ABEndpointIdentity, depths []int, rounds int, seed uint64) (ABPlan, error) {
+	return NewABPlanWithExpectedBuild(a, b, depths, rounds, seed, nil)
+}
+
+// NewABPlanWithExpectedBuild seals an interleaved A/B plan with an optional
+// operator ExpectedBuild declaration bound into the plan digest (#149).
+func NewABPlanWithExpectedBuild(a, b ABEndpointIdentity, depths []int, rounds int, seed uint64, expected *device.ExpectedBuild) (ABPlan, error) {
 	if strings.TrimSpace(a.ArtifactDigest) == "" || strings.TrimSpace(b.ArtifactDigest) == "" {
 		return ABPlan{}, errors.New("both endpoints must declare a content-addressed artifact digest")
 	}
@@ -57,14 +65,22 @@ func NewABPlan(a, b ABEndpointIdentity, depths []int, rounds int, seed uint64) (
 		return ABPlan{}, fmt.Errorf("A/B rounds must be an even integer between %d and %d for counterbalancing", minABRounds, maxABRounds)
 	}
 	order := buildCounterbalancedOrder(rounds, seed)
+	var expectedCopy *device.ExpectedBuild
+	if expected != nil {
+		cp := *expected
+		cp.SystemInfoContains = append([]string(nil), expected.SystemInfoContains...)
+		cp.SystemInfoAbsent = append([]string(nil), expected.SystemInfoAbsent...)
+		expectedCopy = &cp
+	}
 	plan := ABPlan{
-		Schema:     ABPlanSchema,
-		EndpointA:  a,
-		EndpointB:  b,
-		Depths:     append([]int(nil), depths...),
-		Rounds:     rounds,
-		Seed:       seed,
-		RoundOrder: order,
+		Schema:        ABPlanSchema,
+		EndpointA:     a,
+		EndpointB:     b,
+		Depths:        append([]int(nil), depths...),
+		Rounds:        rounds,
+		Seed:          seed,
+		RoundOrder:    order,
+		ExpectedBuild: expectedCopy,
 	}
 	digest, err := factorDigest("ab_plan", plan)
 	if err != nil {

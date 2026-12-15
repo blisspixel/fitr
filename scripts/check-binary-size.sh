@@ -93,8 +93,28 @@ set -eu
 # and sealed-record requalification (#2) add 27,648 bytes in local Go 1.27.4
 # Windows amd64 builds (17,267,712 -> 17,295,360). The envelope moves by the
 # measured delta, retaining 7,080 bytes of headroom. No dependency was added.
+# CLI wiring for --server-log (#145), experiment depth (#147), experiment ab
+# (#149), AMD APU unified_pool_account and transient reserve (#144), Linux
+# listener argv merging (#148), and Linux owned runtime (#185) add 50,176 bytes
+# in local Go 1.27.4 Windows amd64 builds (17,295,360 -> 17,345,536). Live Linux
+# process footprint sampling and analysis integration (#143), advise residency
+# cliff and decide --allow-paged (#146), experiment prefix paired runner (#150),
+# stdlib Ed25519 + ML-DSA-65 manifest signing (#155), and exploration
+# certain-stop curtailment (#184) add 33,280 bytes (17,345,536 -> 17,378,816).
+# Wave A/B fixes and completion (APU host availability injection #144, footprint
+# presence/attribution fail-closed state #143, advise residency cliff text and
+# combined --server-log reconciliation #146/#145, depth budget-skip and decision
+# cold_prefill_seconds_at #147, argv/env conflict preservation and bounded file
+# digest binding #148, A/B accepted-work counterexample and --expected-build
+# #149, and separate tool-component grading with grader self-test #150) add
+# 87,040 bytes in local Go 1.27.4 Windows amd64 builds
+# (17,378,816 -> 17,465,856). Upgrading the toolchain to Go 1.27.5 for
+# GO-2026-7038 and GO-2026-7049 in encoding/json and net/http adds 21,504 bytes
+# in local Go 1.27.5 Windows amd64 builds (17,465,856 -> 17,487,360). The
+# envelope moves by the measured delta, retaining 7,080 bytes of headroom. No
+# dependency was added.
 # CI and releases use this single measured gate.
-max_bytes=17302440
+max_bytes=17494440
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

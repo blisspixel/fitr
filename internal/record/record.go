@@ -48,22 +48,23 @@ type Record struct {
 	Profile     string                `json:"profile"`
 	ModelMeta   ollama.ModelInfo      `json:"model_meta"`
 
-	Speed      []eval.SpeedResult             `json:"speed_repeats"`
-	DecodeSum  stats.Summary                  `json:"decode_summary"`
-	TTFTSum    stats.Summary                  `json:"ttft_summary"`
-	PrefillSum stats.Summary                  `json:"prefill_summary"`
-	Memory     eval.MemoryResult              `json:"memory"`
-	CodeWrite  []eval.ExecResult              `json:"code_write"`
-	CodeFix    []eval.ExecResult              `json:"code_fix"`
-	Checks     []eval.CheckOutcome            `json:"checks,omitempty"`
-	Tools      []eval.ToolLoopResult          `json:"tools"`
-	Withdrawal *eval.ToolLoopResult           `json:"tool_withdrawal,omitempty"`
-	Agentic    *eval.ToolLoopResult           `json:"agentic,omitempty"`
-	Refusal    map[string]eval.RefusalVerdict `json:"refusal,omitempty"`
-	Refused    int                            `json:"refused_count"`
-	Plumbing   *eval.PlumbingResult           `json:"plumbing,omitempty"`
-	Rep        score.Repetition               `json:"repetition"`
-	Density    score.Density                  `json:"density"`
+	Speed            []eval.SpeedResult              `json:"speed_repeats"`
+	DecodeSum        stats.Summary                   `json:"decode_summary"`
+	TTFTSum          stats.Summary                   `json:"ttft_summary"`
+	PrefillSum       stats.Summary                   `json:"prefill_summary"`
+	Memory           eval.MemoryResult               `json:"memory"`
+	ProcessFootprint *device.ProcessFootprintReceipt `json:"process_footprint,omitempty"`
+	CodeWrite        []eval.ExecResult               `json:"code_write"`
+	CodeFix          []eval.ExecResult               `json:"code_fix"`
+	Checks           []eval.CheckOutcome             `json:"checks,omitempty"`
+	Tools            []eval.ToolLoopResult           `json:"tools"`
+	Withdrawal       *eval.ToolLoopResult            `json:"tool_withdrawal,omitempty"`
+	Agentic          *eval.ToolLoopResult            `json:"agentic,omitempty"`
+	Refusal          map[string]eval.RefusalVerdict  `json:"refusal,omitempty"`
+	Refused          int                             `json:"refused_count"`
+	Plumbing         *eval.PlumbingResult            `json:"plumbing,omitempty"`
+	Rep              score.Repetition                `json:"repetition"`
+	Density          score.Density                   `json:"density"`
 
 	// Contamination lists models that refused to unload. A non-empty value
 	// means every timing in this result is suspect.

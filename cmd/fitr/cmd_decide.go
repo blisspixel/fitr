@@ -16,6 +16,7 @@ func cmdDecide(_ context.Context, args []string) int {
 	fs := commandFlags("decide")
 	specPath := fs.String("spec", "", "decision specification JSON")
 	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
+	allowPaged := fs.Bool("allow-paged", false, "opt in to allowing paged-weight configurations in capacity requirements")
 	if code, ok := parseCommandFlags(fs, args); !ok {
 		return code
 	}
@@ -38,6 +39,13 @@ func cmdDecide(_ context.Context, args []string) int {
 	if err != nil {
 		errPrint("could not load decision specification: "+err.Error(), "", "fix the spec and run fitr decide again")
 		return exitError
+	}
+	if *allowPaged {
+		for i := range spec.Requirements {
+			if spec.Requirements[i].Capacity != nil {
+				spec.Requirements[i].Capacity.AllowPaged = true
+			}
+		}
 	}
 	selected, code, ok := selectViewResult(fs.Arg(0), fs.NArg() == 1)
 	if !ok {

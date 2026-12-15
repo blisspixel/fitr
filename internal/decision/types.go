@@ -62,12 +62,21 @@ type Objective struct {
 }
 
 type Requirement struct {
-	ID          string                  `json:"id"`
-	Behavior    *BehaviorRequirement    `json:"behavior,omitempty"`
-	Capability  *CapabilityRequirement  `json:"capability,omitempty"`
-	Context     *ContextRequirement     `json:"context,omitempty"`
-	Performance *PerformanceRequirement `json:"performance,omitempty"`
-	Capacity    *CapacityRequirement    `json:"capacity,omitempty"`
+	ID                   string                    `json:"id"`
+	Behavior             *BehaviorRequirement      `json:"behavior,omitempty"`
+	Capability           *CapabilityRequirement    `json:"capability,omitempty"`
+	Context              *ContextRequirement       `json:"context,omitempty"`
+	Performance          *PerformanceRequirement   `json:"performance,omitempty"`
+	Capacity             *CapacityRequirement      `json:"capacity,omitempty"`
+	ColdPrefillSecondsAt *ColdPrefillAtRequirement `json:"cold_prefill_seconds_at,omitempty"`
+}
+
+// ColdPrefillAtRequirement requires a measured cold uncached prefill time at
+// or below MaxSeconds at a specific prompt token target (#147).
+type ColdPrefillAtRequirement struct {
+	TargetTokens int     `json:"target_tokens"`
+	MaxSeconds   float64 `json:"max_seconds"`
+	Content      string  `json:"content,omitempty"` // "" | "any" | "real"
 }
 
 type BehaviorRequirement struct {
@@ -180,7 +189,7 @@ func (r Requirement) validate() error {
 	kinds := 0
 	for _, present := range []bool{
 		r.Behavior != nil, r.Capability != nil, r.Context != nil,
-		r.Performance != nil, r.Capacity != nil,
+		r.Performance != nil, r.Capacity != nil, r.ColdPrefillSecondsAt != nil,
 	} {
 		if present {
 			kinds++
@@ -195,35 +204,47 @@ func (r Requirement) validate() error {
 	case r.Capability != nil:
 		return r.Capability.validate()
 	case r.Context != nil:
-		tokensSet := r.Context.MinimumEffectiveTokens > 0
-		bytesSet := r.Context.MinimumUsableContextBytes != nil
-		if !tokensSet && !bytesSet {
-			return errors.New("context requirement needs minimum effective context or usable context bytes")
-		}
-		if r.Context.MinimumEffectiveTokens < 0 {
-			return errors.New("minimum effective context must be positive")
-		}
-		if r.Context.MinimumUsableContextBytes != nil && *r.Context.MinimumUsableContextBytes <= 0 {
-			return errors.New("minimum usable context bytes must be positive")
-		}
+		return r.Context.validate()
 	case r.Performance != nil:
 		return r.Performance.validate()
 	case r.Capacity != nil:
-		bytesSet := r.Capacity.MaximumResidentBytes != 0
-		gbSet := r.Capacity.MaximumResidentGB != 0
-		if bytesSet == gbSet {
-			return errors.New("capacity requirement needs exactly one resident-memory maximum")
-		}
-		if r.Capacity.MaximumResidentBytes < 0 || r.Capacity.MaximumResidentGB < 0 ||
-			!finite(r.Capacity.MaximumResidentGB) {
-			return errors.New("resident-memory maximum must be finite and positive")
-		}
-		if r.Capacity.MaximumResidentGB > float64(math.MaxInt64)/(1024*1024*1024) {
-			return errors.New("resident-memory maximum exceeds the supported range")
-		}
-		if r.Capacity.RequestedContext < 0 {
-			return errors.New("capacity requested context cannot be negative")
-		}
+		return r.Capacity.validate()
+	case r.ColdPrefillSecondsAt != nil:
+		return r.ColdPrefillSecondsAt.validate()
+	}
+	return nil
+}
+
+func (r ContextRequirement) validate() error {
+	tokensSet := r.MinimumEffectiveTokens > 0
+	bytesSet := r.MinimumUsableContextBytes != nil
+	if !tokensSet && !bytesSet {
+		return errors.New("context requirement needs minimum effective context or usable context bytes")
+	}
+	if r.MinimumEffectiveTokens < 0 {
+		return errors.New("minimum effective context must be positive")
+	}
+	if r.MinimumUsableContextBytes != nil && *r.MinimumUsableContextBytes <= 0 {
+		return errors.New("minimum usable context bytes must be positive")
+	}
+	return nil
+}
+
+func (r CapacityRequirement) validate() error {
+	bytesSet := r.MaximumResidentBytes != 0
+	gbSet := r.MaximumResidentGB != 0
+	if bytesSet == gbSet {
+		return errors.New("capacity requirement needs exactly one resident-memory maximum")
+	}
+	if r.MaximumResidentBytes < 0 || r.MaximumResidentGB < 0 ||
+		!finite(r.MaximumResidentGB) {
+		return errors.New("resident-memory maximum must be finite and positive")
+	}
+	if r.MaximumResidentGB > float64(math.MaxInt64)/(1024*1024*1024) {
+		return errors.New("resident-memory maximum exceeds the supported range")
+	}
+	if r.RequestedContext < 0 {
+		return errors.New("capacity requested context cannot be negative")
 	}
 	return nil
 }

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/blisspixel/fitr/internal/boundedio"
+	"github.com/blisspixel/fitr/internal/render"
 )
 
 const (
@@ -108,8 +110,8 @@ func parseLlamaLoadLine(line string, receipt *RuntimeBuffersReceipt, curKType, c
 	}
 	if m := reLlamaContext.FindStringSubmatch(line); m != nil {
 		if ctx, err := strconv.Atoi(m[1]); err == nil && ctx > 0 {
-			// A new context line after a dry-run (all zero buffers) begins a fresh epoch.
-			if allBuffersZero(receipt.Buffers) {
+			// A new context line after a dry-run probe epoch begins a fresh epoch.
+			if isDryRunEpoch(receipt.Buffers) {
 				receipt.Buffers = nil
 			}
 			receipt.Context = ctx
@@ -146,9 +148,10 @@ func parseLlamaBufferEntry(line string, receipt *RuntimeBuffersReceipt, kType, v
 		entry.KType = kType
 		entry.VType = vType
 	}
-	// If a real non-zero model buffer arrives after a 0.00 MiB dry-run probe,
-	// clear the provisional zero entries from the dry-run epoch.
-	if kind == "model" && bytesVal > 0 && allBuffersZero(receipt.Buffers) {
+	// If a real non-zero model buffer arrives after a 0.00 MiB dry-run probe
+	// (even if the probe also printed provisional compute buffers), reset the
+	// dry-run epoch so provisional rows are never double-counted.
+	if kind == "model" && bytesVal > 0 && isDryRunEpoch(receipt.Buffers) {
 		receipt.Buffers = nil
 	}
 	receipt.Buffers = append(receipt.Buffers, entry)
@@ -248,6 +251,25 @@ func parseSizedBytes(numText, unit string) (uint64, bool) {
 		return 0, false
 	}
 	return uint64(out), true
+}
+
+func isDryRunEpoch(entries []RuntimeBufferEntry) bool {
+	if len(entries) == 0 {
+		return false
+	}
+	if allBuffersZero(entries) {
+		return true
+	}
+	hasModel := false
+	for _, e := range entries {
+		if e.Kind == "model" {
+			hasModel = true
+			if e.Bytes > 0 {
+				return false
+			}
+		}
+	}
+	return hasModel
 }
 
 func allBuffersZero(entries []RuntimeBufferEntry) bool {
@@ -398,4 +420,110 @@ func ProjectLoopedAttentionKV(desc LoopedAttentionDescriptor) LoopedKVProjection
 		BytesPerToken: perToken,
 		TotalBytes:    perToken * desc.ContextPositions,
 	}
+}
+
+func reconcileReportBuffers(in Input, r Report) *BufferReconciliation {
+	if in.RuntimeBuffers == nil {
+		return nil
+	}
+	projected := map[string]int64{}
+	if in.WeightsB > 0 {
+		projected["model"] = in.WeightsB
+	}
+	ctx := r.Ctx
+	if ctx <= 0 {
+		ctx = in.Ctx
+	}
+	if ctx <= 0 {
+		ctx = in.Arch.MaxCtx
+	}
+	elem, _, _ := kvElemBytes(in)
+	if ctx > 0 && in.Arch.KVReady() {
+		if perTok := in.Arch.kvBytesPerToken(elem); perTok > 0 {
+			kvB := perTok*float64(ctx) + in.Arch.cacheFixedBytes()
+			if kvB > 0 && kvB < float64(math.MaxInt64) {
+				projected["kv"] = int64(math.Round(kvB))
+			}
+		}
+	}
+	kvType := projectedKVTypeName(in)
+	rec := ReconcileRuntimeBuffers(projected, ctx, kvType, kvType, *in.RuntimeBuffers)
+	return &rec
+}
+
+func projectedKVTypeName(in Input) string {
+	if _, val, ok := strings.Cut(in.KVSrc, "="); ok && strings.TrimSpace(val) != "" {
+		return strings.ToLower(strings.TrimSpace(val))
+	}
+	if in.KVBytes <= 0 {
+		return "f16"
+	}
+	switch {
+	case math.Abs(in.KVBytes-kvQ8_0ElemBytes) < 1e-6:
+		return "q8_0"
+	case math.Abs(in.KVBytes-kvQ4_0ElemBytes) < 1e-6:
+		return "q4_0"
+	case math.Abs(in.KVBytes-kvQ4_1ElemBytes) < 1e-6:
+		return "q4_1"
+	case math.Abs(in.KVBytes-4) < 1e-6:
+		return "f32"
+	default:
+		return "f16"
+	}
+}
+
+func writeRuntimeBuffers(w io.Writer, r Report, width int) {
+	rb := r.RuntimeBuffers
+	if rb == nil {
+		return
+	}
+	summary := rb.Parser
+	if rb.RuntimeBuild != "" {
+		summary = rb.RuntimeBuild + " (" + rb.Parser + ")"
+	}
+	if rb.Context > 0 {
+		summary += fmt.Sprintf("  n_ctx=%d", rb.Context)
+	}
+	render.Field(w, "  runtime log", adviseLabelWidth, summary, width)
+	for _, b := range rb.Buffers {
+		line := fmt.Sprintf("%s  %s  %s GiB (%d bytes)", b.Kind, b.Device, trim1(round1(float64(b.Bytes)/GiB)), b.Bytes)
+		if b.KType != "" || b.VType != "" {
+			line += fmt.Sprintf("  k=%s v=%s", b.KType, b.VType)
+		}
+		render.Field(w, "  buffer", adviseLabelWidth, line, width)
+	}
+	if rb.FailedAllocation != nil {
+		fa := rb.FailedAllocation
+		render.Field(w, "  failed alloc", adviseLabelWidth,
+			fmt.Sprintf("%s %s (%d bytes); %s", fa.Device, fa.Kind, fa.Bytes, fa.LeverHint), width)
+	}
+	if rb.UnparsedLines > 0 {
+		render.Field(w, "  unparsed", adviseLabelWidth, fmt.Sprintf("%d unrecognized buffer line(s)", rb.UnparsedLines), width)
+	}
+	if rec := r.BufferReconciliation; rec != nil {
+		render.Field(w, "  reconcile", adviseLabelWidth, "coverage="+rec.Coverage, width)
+		for _, c := range rec.Components {
+			render.Field(w, "  component", adviseLabelWidth, formatReconciledComponent(c), width)
+		}
+		for _, note := range rec.Notes {
+			render.Field(w, "  note", adviseLabelWidth, note, width)
+		}
+	}
+}
+
+func formatReconciledComponent(c BufferComponentReconciliation) string {
+	parts := []string{c.Kind}
+	if c.ProjectedBytes != nil {
+		parts = append(parts, fmt.Sprintf("projected=%d", *c.ProjectedBytes))
+	}
+	if c.RuntimeBytes != nil {
+		parts = append(parts, fmt.Sprintf("runtime=%d", *c.RuntimeBytes))
+	}
+	if c.DeltaBytes != nil {
+		parts = append(parts, fmt.Sprintf("delta=%+d", *c.DeltaBytes))
+	}
+	if c.Superseded {
+		parts = append(parts, "superseded=true")
+	}
+	return strings.Join(parts, "  ")
 }

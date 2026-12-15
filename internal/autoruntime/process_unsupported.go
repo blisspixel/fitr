@@ -1,15 +1,14 @@
-//go:build !windows
+//go:build !windows && !linux
 
 package autoruntime
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 )
 
 func supported() error {
-	return errors.New("owned Ollama launch currently requires Windows process-tree and listener ownership support")
+	return ErrUnsupportedPlatform
 }
 
 type processGuard struct{}

@@ -181,6 +181,105 @@ func TestAPUGTTPlanKeepsHostAvailabilityOutOfMappingDomain(t *testing.T) {
 	}
 }
 
+func TestAPUGTTTransientAvailabilityBindingSidesAndMissingMemAvailable(t *testing.T) {
+	fp, run := newAPUReserveTestRun(t, 1.0)
+	// Binding side 1: gtt_headroom (24 GiB) < host_mem_available (40 GiB).
+	systemMemoryAvailable = func(context.Context) (int64, string, bool) {
+		return 40 * advise.GiB, "/proc/meminfo MemAvailable", true
+	}
+	gotGTT := availableObservation(context.Background(), fp, capacity.DomainUnified, time.Unix(1, 0))
+	if gotGTT == nil || gotGTT.Bytes != 24*advise.GiB ||
+		!strings.Contains(gotGTT.Source, "transient") ||
+		!strings.Contains(gotGTT.Source, "binding=gtt_headroom") {
+		t.Fatalf("gtt_headroom-bound transient observation = %+v, want 24 GiB binding=gtt_headroom", gotGTT)
+	}
+	if err := run.prepareCapacityPlan(); err != nil {
+		t.Fatalf("prepareCapacityPlan with gtt_headroom binding failed: %v", err)
+	}
+	if gotBudget := run.result.CapacityPlan.Policy.UsableBudgetBytes; gotBudget == nil || *gotBudget != 23*advise.GiB {
+		t.Fatalf("usable budget with 1 GiB reserve = %v, want 23 GiB", gotBudget)
+	}
+
+	// Binding side 2: host_mem_available (10 GiB) < gtt_headroom (24 GiB).
+	systemMemoryAvailable = func(context.Context) (int64, string, bool) {
+		return 10 * advise.GiB, "/proc/meminfo MemAvailable", true
+	}
+	gotHost := availableObservation(context.Background(), fp, capacity.DomainUnified, time.Unix(1, 0))
+	if gotHost == nil || gotHost.Bytes != 10*advise.GiB ||
+		!strings.Contains(gotHost.Source, "transient") ||
+		!strings.Contains(gotHost.Source, "binding=host_mem_available") {
+		t.Fatalf("host_mem_available-bound transient observation = %+v, want 10 GiB binding=host_mem_available", gotHost)
+	}
+	if err := run.prepareCapacityPlan(); err != nil {
+		t.Fatalf("prepareCapacityPlan with host_mem_available binding failed: %v", err)
+	}
+	if gotBudget := run.result.CapacityPlan.Policy.UsableBudgetBytes; gotBudget == nil || *gotBudget != 9*advise.GiB {
+		t.Fatalf("usable budget with 1 GiB reserve = %v, want 9 GiB", gotBudget)
+	}
+
+	// Missing MemAvailable must return nil and refuse --capacity-reserve-gb.
+	systemMemoryAvailable = func(context.Context) (int64, string, bool) {
+		return 0, "", false
+	}
+	if gotNil := availableObservation(context.Background(), fp, capacity.DomainUnified, time.Unix(1, 0)); gotNil != nil {
+		t.Fatalf("missing MemAvailable should yield nil observation, got %+v", gotNil)
+	}
+	if err := run.prepareCapacityPlan(); err == nil || !strings.Contains(err.Error(), "current memory reading") {
+		t.Fatalf("reserve without MemAvailable = %v, want current memory reading refusal", err)
+	}
+}
+
+func newAPUReserveTestRun(t *testing.T, reserve float64) (device.Fingerprint, runExecution) {
+	t.Helper()
+	fp := device.Fingerprint{GPU: "AMD Phoenix1", RAMGb: 60, VRAMGb: 30,
+		VRAMSource: device.AMDGTTMappingSource}
+	display := render.New("none")
+	t.Cleanup(func() { display.Close() })
+	run := runExecution{ctx: context.Background(), display: display,
+		opts:   runOpts{capacityReserveGB: &reserve},
+		result: &Result{Device: fp, TaskPlan: record.TaskPlan{Memory: true}}}
+	run.resolved.Identity.Value = integrationDigest()
+
+	u64 := func(v uint64) *uint64 { return &v }
+	prevPool := detectAPUPoolAccount
+	prevMem := systemMemoryAvailable
+	t.Cleanup(func() {
+		detectAPUPoolAccount = prevPool
+		systemMemoryAvailable = prevMem
+	})
+	detectAPUPoolAccount = func(device.Fingerprint) *device.UnifiedPoolAccount {
+		return &device.UnifiedPoolAccount{
+			MemTotalBytes:  u64(60 * advise.GiB),
+			GTTTotalBytes:  u64(30 * advise.GiB),
+			GTTUsedBytes:   u64(6 * advise.GiB),
+			GTTLimitSource: "ttm.pages_limit",
+		}
+	}
+	return fp, run
+}
+
+func TestAPUTransientAvailabilityNeverProbesNonLinuxHostMemory(t *testing.T) {
+	if runtime.GOOS == "linux" {
+		t.Skip("Linux legitimately reads /proc/meminfo MemAvailable")
+	}
+	u64 := func(v uint64) *uint64 { return &v }
+	prevPool := detectAPUPoolAccount
+	t.Cleanup(func() { detectAPUPoolAccount = prevPool })
+	detectAPUPoolAccount = func(device.Fingerprint) *device.UnifiedPoolAccount {
+		return &device.UnifiedPoolAccount{
+			MemTotalBytes:  u64(60 * advise.GiB),
+			GTTTotalBytes:  u64(30 * advise.GiB),
+			GTTUsedBytes:   u64(6 * advise.GiB),
+			GTTLimitSource: "ttm.pages_limit",
+		}
+	}
+	fp := device.Fingerprint{GPU: "AMD Phoenix1", RAMGb: 60, VRAMGb: 30, VRAMSource: device.AMDGTTMappingSource}
+	defer refuseMemoryProbePanic(t)
+	if got := availableObservation(memoryProbeForbiddenContext{context.Background()}, fp, capacity.DomainUnified, time.Unix(1, 0)); got != nil {
+		t.Fatalf("non-Linux APU transient availability should return nil without Linux MemAvailable, got %+v", got)
+	}
+}
+
 func TestAPUOverrideStillRequiresResidentContext(t *testing.T) {
 	in := advise.Input{HaveGB: 24, HaveSrc: "--vram-gb", Ctx: 8192,
 		ResidentB: 7 * advise.GiB, ResidentSrc: "runtime status"}

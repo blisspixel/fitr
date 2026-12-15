@@ -142,7 +142,7 @@ func TestTailorOwnedPathsAreAskedBeforeInspection(t *testing.T) {
 		t.Fatalf("supported %d %v", code, ok)
 	}
 	code, ok = refuseUnsupportedOwned(tailorPlanFlags{owned: true}, tailorDeps{ownedSupported: func() error {
-		return errors.New("owned runtime launch requires Windows")
+		return autoruntime.ErrUnsupportedPlatform
 	}})
 	if ok || code != exitUnresolved {
 		t.Fatalf("unsupported %d %v", code, ok)

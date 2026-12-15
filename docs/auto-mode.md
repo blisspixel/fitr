@@ -208,12 +208,18 @@ evidence stores under `FITR_RESULTS/.evidence-stores`; the existing selected
 record is preserved. Original signed bytes, run IDs and evidence digests are
 retained. Ordinary result-writing APIs cannot overwrite managed evidence.
 
-The Windows owner retains installation read handles that deny ordinary writes
-and replacement, starts the child in its own process job, checks the listener's
-PID, clears inherited provider credentials and proxies, and disables cloud
-execution. It terminates its own process tree and private temporary home when
-the session ends. Metadata and inference have separate bounded header waits so
-a cold model load can complete without extending metadata operations.
+The Windows and Linux runtime owners enforce process ownership and listener
+binding before serving traffic. On Windows, fitr retains installation read
+handles that deny ordinary writes and replacement, starts the child in its own
+process job, checks the listener's PID, clears inherited provider credentials
+and proxies, and disables cloud execution. On Linux, fitr verifies the server
+binary via `O_RDONLY|O_NOFOLLOW|O_CLOEXEC` regular-file checks, starts the
+child in its own process group with `Pdeathsig: SIGTERM`, verifies the
+loopback listener PID through procfs (`internal/listen`), keeps private
+directories mode `0700`, and clears inherited provider credentials and proxies.
+Both terminate only their own process group or job and private temporary home
+when the session ends. Metadata and inference have separate bounded header
+waits so a cold model load can complete without extending metadata operations.
 Serving logs are continuously drained into bounded line buffers and a bounded
 diagnostic tail. Readiness and allocation facts are retained separately, so
 ordinary log volume does not impose a lifetime limit on an auto session.
@@ -224,9 +230,10 @@ entry races and filesystem power-loss durability are not claimed solved.
 Session seals detect inconsistent edits; they do not authenticate an authorized
 writer who replaces the entire local state. No model deletion is part of auto.
 
-Static specification validation and saved status are portable. Starting or
-resuming this first runtime owner is Windows-only. Additional platforms,
-continuous scheduling, source-driven downloads, automatic context-size search,
+Static specification validation and saved status are portable. Owned runtime
+launch supports Windows and Linux; macOS and other platforms remain unsupported
+until an equivalent host process-tree and listener ownership owner is added.
+Continuous scheduling, source-driven downloads, automatic context-size search,
 named-harness task evaluation and A2A execution remain separate work. A
 declared document pack is collected with the fitting. It is not a search over
 context sizes.

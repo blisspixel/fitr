@@ -48,6 +48,7 @@ const (
 	AcquisitionMixed             Acquisition = "mixed"
 	AcquisitionClientWallClock   Acquisition = "client_wall_clock"
 	AcquisitionRuntimeAllocation Acquisition = "runtime_allocation"
+	AcquisitionProcessFootprint  Acquisition = "process_footprint"
 )
 
 type ObservationStatus string
