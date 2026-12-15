@@ -33,7 +33,7 @@ env:
 # Hosted Ubuntu jobs pin ubuntu-26.04. Checked against
 # actions/runner-images Ubuntu2604-Readme.md on 2026-11-17: image
 # 20261111.196.1, OS 26.04.1 LTS. The floating label was moving from
-# 24.04 to 26.04 through 2026-11-19. Go 1.27.4, the reference Python
+# 24.04 to 26.04 through 2026-11-19. Go 1.27.5, the reference Python
 # lines, and the MCP SDK Python are installed by their setup actions.
 # make, bash, jq, gcc, and the installer fixture's python3 come from
 # the image. The release binary stays CGO_ENABLED=0, so this pin is
@@ -67,7 +67,7 @@ jobs:
         shell: bash
         run: sh scripts/check-action-pins.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       # No Ollama needed: every test here is pure logic. The tests that would
       # need a model are the ones you run locally against your own hardware.
       - run: gofmt -w .
@@ -146,7 +146,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       - run: make dist
       # Deterministic, not reproducible. This rebuilds the same target in the
       # same job, on the same runner, from the same checkout and toolchain, so
@@ -199,7 +199,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       - name: repository coverage gate
         run: sh scripts/check-coverage.sh 80
 
@@ -249,7 +249,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       # The 2026-12-02 lock resolves MCP 2.3.0 and pydantic 2.14.4 with
       # pydantic-core 2.50.5. PyPI hashes include the CPython 3.15 wheels.
       # Use the current 3.15 patch, as in reference-python.
@@ -412,7 +412,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       - name: reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - name: terminal renderer fuzz smoke

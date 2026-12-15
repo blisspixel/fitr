@@ -108,10 +108,13 @@ set -eu
 # digest binding #148, A/B accepted-work counterexample and --expected-build
 # #149, and separate tool-component grading with grader self-test #150) add
 # 87,040 bytes in local Go 1.27.4 Windows amd64 builds
-# (17,378,816 -> 17,465,856). The envelope moves by the measured delta,
-# retaining 7,080 bytes of headroom. No dependency was added.
+# (17,378,816 -> 17,465,856). Upgrading the toolchain to Go 1.27.5 for
+# GO-2026-7038 and GO-2026-7049 in encoding/json and net/http adds 21,504 bytes
+# in local Go 1.27.5 Windows amd64 builds (17,465,856 -> 17,487,360). The
+# envelope moves by the measured delta, retaining 7,080 bytes of headroom. No
+# dependency was added.
 # CI and releases use this single measured gate.
-max_bytes=17472936
+max_bytes=17494440
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

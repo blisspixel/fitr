@@ -309,7 +309,7 @@ separate [native raw-wire smoke](../scripts/mcp-acceptance.py) checks the child'
 exit status. SDK acceptance does not test cancellation races or every protocol
 feature; existing Go protocol fixtures cover those narrower server contracts.
 
-Run from the repository using Go 1.27.4. CI SDK acceptance uses CPython
+Run from the repository using Go 1.27.5. CI SDK acceptance uses CPython
 3.15.2 and requires the regular CPython 3.15 interpreter. The hash-pinned
 lock permits only wheels and records mcp and mcp-types 2.3.0. A free-threaded
 build has not been accepted by this matrix. The September 13
