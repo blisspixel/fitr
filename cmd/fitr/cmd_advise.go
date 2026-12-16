@@ -122,6 +122,10 @@ func validateAdviseCommand(cmd adviseCommand, kind string, positional []string) 
 		errPrint("invalid VRAM size", "--vram-gb cannot be negative", "omit --vram-gb for automatic detection, or pass a non-negative size")
 		return adviseCommand{}, exitUsage, false
 	}
+	if cmd.serverLog != "" && (cmd.load || cmd.pull || cmd.fit || cmd.runtimeMemory) {
+		errPrint("--server-log reads an existing log", "run --load, --pull, --fit or --runtime-memory separately", "fitr advise --server-log PATH")
+		return adviseCommand{}, exitUsage, false
+	}
 	if len(positional) > 1 {
 		errPrint("too many arguments", "advise accepts at most one model", "fitr advise [model] [flags]")
 		return adviseCommand{}, exitUsage, false

@@ -295,7 +295,7 @@ of installed RAM as an unconditional model budget.
 | `fitr run <model> --context-tiers <bytes,bytes[,...]> [--ctx N]` | collect one document-task phase at a fixed window instead of the ordinary battery; Ollama only; see [context quality](context-quality.md) |
 | `fitr` / `fitr advise` | Inventory and next steps |
 | `fitr advise <model> [--vram-gb N] [--ctx N] [--load] [--fit]` | Check model fit and show the next step |
-| `fitr advise --server-log <path> [--display MODE]` | Parse a recorded llama.cpp load log into a bounded `fitr.runtime-buffers.v1` receipt with failed-allocation lever hints |
+| `fitr advise [model.gguf] --server-log <path> [--display MODE]` | [Inspect recorded llama.cpp buffers](choosing-hardware.md#read-an-existing-llamacpp-allocation-log) and compare projected and reported bytes without a load |
 | `fitr advise <router-model-id> --runtime-memory [--ctx N]` | show the loaded llama-server router allocation per pool; optional context checks the allocation across slots |
 | `fitr suggest [model] [--size-gb N] [--ceiling-gb N]` | project one fixed reviewed library set; shared or unmeasured memory is not a fit; `--ceiling-gb` is an operator ceiling, not a measured resident budget; a pull line is a recipe |
 | `fitr apply [model] [--ctx N] [--no-mutate]` | print how to persist a measured context; print-only contract (`--no-mutate=false` is refused) |

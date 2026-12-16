@@ -916,7 +916,7 @@ func Write(w io.Writer, r Report) {
 	}
 	writeAdviseMemory(w, r, width)
 	if r.RuntimeBuffers != nil {
-		writeRuntimeBuffers(w, r, width)
+		WriteRuntimeBuffers(w, r.RuntimeBuffers, r.BufferReconciliation, width)
 	}
 	if r.Fit != nil && len(r.Fit.Points) > 0 {
 		render.WriteContextFit(w, fitPresentation(*r.Fit), "auto")

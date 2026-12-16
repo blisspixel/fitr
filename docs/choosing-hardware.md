@@ -355,6 +355,35 @@ probe point. It does not prove an exact layer count, dedicated VRAM, host
 spill, exclusive residency on unified memory, or the absence of every
 host-memory transfer.
 
+### Read an existing llama.cpp allocation log
+
+```sh
+fitr advise --server-log load.log
+fitr advise ./model.gguf --ctx 8192 --server-log load.log --display json
+```
+
+The first command reads a regular file of at most 4 MiB. The second
+compares model and cache projections with the allocation rows. The
+difference is runtime bytes minus projected bytes. An omitted figure
+means one side is missing. Logs print rounded sizes, so converted byte
+counts inherit that rounding. `Meta()` is a backend label. Its row
+cannot be multiplied by a guessed device count.
+
+Each launch starts a new receipt. A zero-size probe and its provisional
+compute rows are discarded when the actual model loads. The parser
+uses the context initialization line, ignores later slot lengths, and
+associates K and V types with the preceding device rows. It counts
+unrecognized buffer lines. The summary does not add a second allocation.
+`coverage=complete` means both model and KV totals were found. A failed
+allocation still appears with its own hint. Neither that coverage nor a
+matching context authenticates the log against a GGUF or proves residency,
+peak use or a successful load. The CLI therefore keeps both values and
+does not supersede projections from a standalone file.
+
+Run load, pull, fit and router probes separately. The [recorded log
+fixtures](../internal/advise/testdata/runtime-buffers/README.md) identify
+the builds used to check these formats.
+
 ## Experiments that answer different purchase questions
 
 These experiments must remain separate evidence families:

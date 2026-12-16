@@ -1,0 +1,10 @@
+0.02.387.929 I cmn  common_param: common_params_print_info: build 10016 (32b741c33) with Clang 20.1.8 for Windows x86_64
+1.21.129.697 I load_tensors:   CPU_Mapped model buffer size = 13260.88 MiB
+1.21.129.698 I load_tensors:        CUDA0 model buffer size =  8412.80 MiB
+1.29.280.426 I llama_context: n_ctx         = 262144
+1.29.281.824 I llama_context:  CUDA_Host  output buffer size =     0.95 MiB
+1.29.286.061 I llama_kv_cache:      CUDA0 KV buffer size =  1440.00 MiB
+1.29.333.600 I llama_kv_cache: size = 1440.00 MiB (262144 cells,  10 layers,  1/1 seqs), K (q4_0):  720.00 MiB, V (q4_0):  720.00 MiB
+1.29.337.297 I llama_memory_recurrent:      CUDA0 RS buffer size =    62.81 MiB
+1.29.403.325 I sched_reserve:      CUDA0 compute buffer size =  1250.00 MiB
+1.29.403.332 I sched_reserve:  CUDA_Host compute buffer size =   528.30 MiB
