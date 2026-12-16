@@ -172,14 +172,26 @@ func listenerOwned(pid, port int) error {
 	}
 	ownerPID, err := listen.ListeningPID(ep)
 	if err != nil {
-		return fmt.Errorf("owned loopback listener is not present: %w", err)
+		return fmt.Errorf("cannot verify owned loopback listener: %w", err)
 	}
 	if ownerPID != pid {
 		return errors.New("selected loopback listener belongs to another process")
 	}
-	rep := listen.InspectOwnership(endpoint)
-	if rep.PID != pid || rep.BindScope != "loopback_only" || rep.LoopbackOnly == nil || !*rep.LoopbackOnly {
-		return errors.New("selected loopback listener belongs to another process or a wildcard address")
+	return verifyOwnedScope(pid, listen.InspectOwnership(endpoint))
+}
+
+func verifyOwnedScope(pid int, rep listen.OwnershipReport) error {
+	switch {
+	case rep.ListenerStatus == listen.StatusNone:
+		return errors.New("no listener remained on the selected loopback address")
+	case rep.ListenerStatus != listen.StatusObserved || rep.PID <= 0:
+		return errors.New("exclusive listener ownership was unobserved on recheck")
+	case rep.PID != pid:
+		return errors.New("selected loopback listener belongs to another process")
+	case rep.BindScope == "wildcard":
+		return errors.New("selected listener binds a wildcard address")
+	case rep.BindScope != "loopback_only" || rep.LoopbackOnly == nil || !*rep.LoopbackOnly:
+		return errors.New("selected listener is not verified as loopback-only")
 	}
 	return nil
 }

@@ -48,7 +48,7 @@ func cmdAuto(ctx context.Context, args []string) int {
 
   fitr auto [--yes] [--display json]
     Check local Ollama and reuse its models. Approve a starter pull if needed.
-  fitr auto runtime <ollama.exe> --models <directory> --out runtime.json
+  fitr auto runtime <ollama-executable> --models <directory> --out runtime.json
   fitr auto start <role> --mode establish|improve --runtime runtime.json
     --candidate <installed-model> --candidate <installed-model>
     [--context-tiers 2048,8192] [--adoption manual|confirmed-only] [--max-wall 2h] [-k 3]
