@@ -102,6 +102,27 @@ Terminal views of the loop, regenerated from the real printers:
 <img src="assets/board.svg?v=0.11.3" alt="fitr board (demo data)" width="820">
 <img src="assets/top.svg?v=0.11.3" alt="fitr top (demo data)" width="820">
 
+### After the first run
+
+A quick run checks setup and can reveal a failure. To compare two models,
+keep the context, repeats and `--seedset` fixed. Use `fitr compare` or
+`fitr board` to inspect comparable results. A [decision spec](decisions.md)
+can apply requirements to the same sealed evidence. Missing required
+evidence leaves the decision unresolved with exit code 4.
+
+For a long document or repository, [test the task at depth](context-quality.md).
+A short prompt can exercise the allocation without exercising that much input.
+For a loaded llama-server router, use `fitr advise <router-model-id> --runtime-memory`
+to see [allocations by pool](backends.md#llama-server-router-memory).
+`--ctx N` checks the total across slots.
+
+For a shared server, start with [serving experiments](#serving-experiments).
+A [staging probe](#staging-endpoint-probes) starts with a network-free preview.
+[Saved vLLM windows](#saved-vllm-counter-windows) can reveal foreign traffic
+without sending requests. See the [team endpoint roadmap](../ROADMAP.md#team-endpoint-qualification)
+for the remaining deployment checks. A [shell agent](agent-interop.md#use-fitr-from-a-shell)
+can follow the same commands and request JSON where supported.
+
 ### Bounded fitting
 
 `fitr tailor` is the guided entry. `tailor plan` records the role, the
@@ -151,8 +172,9 @@ requires a new plan before start or resume. Failed checks keep the task, seed, p
 and hashes. The response is not retained and is not reconstructed.
 
 `fitr auto` collects an explicit installed shortlist for one role under a fixed
-runtime configuration. The first runtime owner supports Windows CPU-only
-machines or one NVIDIA GPU with Ollama. It checks feasibility and resources
+runtime configuration. The owned Ollama runtime supports Windows and Linux on
+CPU-only machines or one NVIDIA GPU. Linux tests use a mock binary and live
+Linux ownership acceptance remains open. It checks feasibility and resources
 before inference, charges each actual request before dispatch, protects a
 fresh confirmation allowance, and retains uncertainty and failed quality
 floors. Manual adoption is the default.

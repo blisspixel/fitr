@@ -25,6 +25,29 @@ If the owned runtime stops before creating an auto session, status shows how
 to retry the approved plan with its runtime JSON. Once the auto session exists,
 use that session's status and resume path.
 
+## Try one installed candidate
+
+Replace `fit-<id>` with the ID from the preview. Review the plan before
+approving it. The example sets an absolute ceiling of 20 GiB.
+
+```powershell
+fitr tailor plan --role daily --outcome structured_output --candidate qwen3:30b --ctx 32768 --capacity-budget-gb 20
+fitr tailor start fit-<id> --approve-plan
+fitr tailor status fit-<id>
+```
+
+For two to four installed candidates, [bounded fitting](auto-mode.md)
+requires a reserve, the role's `--memory-gb` limit and approval to launch
+an owned runtime. A coding requirement stops before inference when code
+execution is disabled. A success-rate floor that even a perfect sample
+cannot establish stays unresolved.
+
+Endpoint assessments cannot be adopted. Adoption requires a separate
+approval for a finished owned fitting. It records a fitr selection only.
+External agents, Ollama aliases and the user's serving process stay unchanged.
+
+## Read the sealed requirements
+
 The workload is sealed before the settings are treated as an answer. A preset
 such as conversation, repository planning, agentic coding, code review,
 document research, or structured extraction expands into visible mandatory requirements,

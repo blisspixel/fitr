@@ -45,6 +45,8 @@ actual reads and can remain zero. Cancellation and timeouts are
 cooperative between filesystem reads; a blocked filesystem call cannot be
 guaranteed to stop at an exact wall-clock deadline.
 
+<img src="assets/artifact.svg?v=0.11.3" alt="Local artifact fixture with a whole-file hash match and separate unverified dependencies, unbound runtime and unmeasured quality" width="820">
+
 ## What the observation establishes
 
 A provider-declared content SHA-256 can be compared with the independently
