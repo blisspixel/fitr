@@ -296,23 +296,35 @@ class ProtocolTests(unittest.TestCase):
 
 
 class IsolationTests(unittest.TestCase):
+    def test_fixture_toolchain_keeps_counter_files_out_of_evidence(self):
+        with tempfile.TemporaryDirectory() as raw:
+            temporary = Path(raw).resolve()
+            env = smoke.fixture_environment(temporary, temporary / "results")
+            mode = smoke.run_local(["go", "env", "GOTELEMETRY"], env, timeout=10)
+            self.assertEqual(mode.strip(), "off")
+            self.assertFalse(list(temporary.rglob("*.count")))
+
     def test_fixture_environment_redirects_runtime_paths_preserving_go_build_pins(self):
-        build = {"GOCACHE": "D:/build/go", "GOMODCACHE": "D:/build/mod", "GOPATH": "D:/build/path", "GOENV": "off"}
+        build = {"GOCACHE": "D:/build/go", "GOMODCACHE": "D:/build/mod", "GOPATH": "D:/build/path",
+                 "GOENV": "off", "GOROOT": "D:/build/sdk"}
         inherited = {"HOME": "ambient-home", "USERPROFILE": "ambient-profile", "GOCACHE": "D:/build/go",
                      "GOTOOLCHAIN": "local", "GOPROXY": "off", "GOSUMDB": "off", "PATH": "required-go-path"}
         observed = []
-        def read_build(_arguments, environment, **_options):
-            observed.append(dict(environment))
+        def read_build(arguments, environment, **_options):
+            observed.append((arguments, dict(environment)))
             return json.dumps(build)
         with patch.dict(smoke.os.environ, inherited, clear=True), patch.object(smoke, "run_local", side_effect=read_build):
-            actual = smoke.fixture_environment(Path("private-temp"), Path("private-results"))
-        self.assertEqual(observed, [inherited])
+            actual = smoke.fixture_environment(Path("private-temp").resolve(), Path("private-results"))
+        self.assertEqual(observed, [
+            (["go", "env", "-json", *build], inherited),
+            (["go", "telemetry", "off"], actual),
+        ])
         for key in ("GOTOOLCHAIN", "GOPROXY", "GOSUMDB", "PATH"):
             self.assertEqual(actual[key], inherited[key])
         for key, value in build.items():
             self.assertEqual(actual[key], value)
         for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "TMPDIR"):
-            self.assertEqual(actual[key], "private-temp")
+            self.assertEqual(actual[key], str(Path("private-temp").resolve()))
         self.assertEqual(actual["FITR_RESULTS"], "private-results")
         with patch.object(smoke, "run_local", return_value="{}"), self.assertRaises(smoke.AcceptanceError):
             smoke.fixture_environment(Path("private-temp"), Path("private-results"))

@@ -13,6 +13,16 @@ import (
 
 const FingerprintSchemaV2 = "fitr.device.fingerprint.v2"
 
+// ShareFingerprintID is a display identifier. Compare full keys before
+// projecting this value into a shareable receipt.
+func ShareFingerprintID(deviceKey string) string {
+	if strings.TrimSpace(deviceKey) == "" {
+		return "unavailable"
+	}
+	sum := sha256.Sum256([]byte("fitr.share.device.v1\x00" + deviceKey))
+	return "device-" + hex.EncodeToString(sum[:8])
+}
+
 // Comparison exclusions retain their cause so callers do not label every
 // unavailable key as a missing context receipt. Unknown validation errors
 // remain distinct from these known evidence gaps.

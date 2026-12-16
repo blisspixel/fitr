@@ -210,6 +210,8 @@ func TestLookupKeepsHTTPFailuresPrivate(t *testing.T) {
 		{"throttled", 429, "", "", "45", "rate limit reached (HTTP 429), retry in 45 seconds"},
 		{"bad reset", 403, "0", "not-a-time", "", "rate limit reached (HTTP 403)"},
 		{"overflow", 429, "0", "9223372036854775807", "-1", "rate limit reached (HTTP 429)"},
+		{"overflow retry", 403, "10", "", "4294967296", "HTTP 403"},
+		{"overflow with reset", 429, "0", "1800000000", "4294967296", "rate limit reached (HTTP 429), resets at 2027-01-15 08:00:00 UTC"},
 		{"forbidden", 403, "10", "1800000000", "", "HTTP 403"},
 		{"gateway", 502, "0", "1800000000", "", "HTTP 502"},
 	} {

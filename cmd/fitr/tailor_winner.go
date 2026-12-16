@@ -57,7 +57,7 @@ func confirmedDelegationSources(plan automation.Plan, state automation.State, re
 	for _, candidate := range report.Candidates {
 		if candidate.ID == selected[0].Completion.EvidenceSHA256 && candidate.Evaluation != nil && candidate.State == "eligible" {
 			sources[0].ConfirmedRequirements = candidate.Evaluation.Requirements
-			return sources, nil
+			return sources, []string{"confirmed model " + terminalText(selected[0].Model)}
 		}
 	}
 	return nil, []string{"winner has no eligible evaluation of the sealed role requirements"}

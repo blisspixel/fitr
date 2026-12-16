@@ -25,6 +25,15 @@ If the owned runtime stops before creating an auto session, status shows how
 to retry the approved plan with its runtime JSON. Once the auto session exists,
 use that session's status and resume path.
 
+For a delegated fitting, `tailor status` reads exploration and confirmation
+counts from the owned journal. A completed schedule alone cannot qualify
+a model. The receipt names a confirmed model only after checking the
+sealed choice, fresh records and saved confirmation bundle. Device
+comparisons use the full fingerprint internally. The receipt shows an
+opaque ID. Delegated status returns 4 even when the recommendation says
+`qualified=true`. Use `fitr auto status <id>` to inspect the separate
+adoption decision. See the [Windows readback](release-acceptance.md#windows-owned-fitting-december-16-2026).
+
 ## Try one installed candidate
 
 Replace `fit-<id>` with the ID from the preview. Review the plan before

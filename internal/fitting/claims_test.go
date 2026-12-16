@@ -128,7 +128,8 @@ func TestApprovedOwnedFittingWithoutAnAutoSessionShowsRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	session := Session{Schema: SessionSchema, Phase: PhaseApproved, Plan: plan}
-	lines := strings.Join(session.StatusLines(), "\n")
+	_, status := session.Status()
+	lines := strings.Join(status, "\n")
 	want := "fitr tailor start " + plan.ID + " --approve-plan --runtime runtime.json"
 	if !strings.Contains(lines, "next: "+want) || strings.Contains(lines, "next: fitr tailor resume") {
 		t.Fatal(lines)

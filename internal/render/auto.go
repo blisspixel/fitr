@@ -33,6 +33,12 @@ type AutoStatus struct {
 	Review                *role.ReviewReport `json:"exploration_review,omitempty"`
 }
 
+// AutoEvidenceProgress reports journal completions independently of qualification.
+func AutoEvidenceProgress(exploration, confirmation, candidates int) string {
+	return fmt.Sprintf("%d/%d exploration; %d/%d confirmation points complete",
+		exploration, candidates, confirmation, candidates)
+}
+
 func WriteAutoStatus(w io.Writer, status AutoStatus, mode string) {
 	p, _ := inventoryStyle(Resolve(mode) == "rich")
 	width := Width()
@@ -60,7 +66,7 @@ func WriteAutoStatus(w io.Writer, status AutoStatus, mode string) {
 		Field(w, "  gap", 15, status.Gap, width)
 	}
 	fmt.Fprintln(w)
-	Field(w, "  evidence", 15, fmt.Sprintf("%d/%d exploration; %d/%d confirmation points complete", status.ExplorationPoints, status.CandidateCount, status.ConfirmationPoints, status.CandidateCount), width)
+	Field(w, "  evidence", 15, AutoEvidenceProgress(status.ExplorationPoints, status.ConfirmationPoints, status.CandidateCount), width)
 	if status.Review != nil {
 		writeAutoExplorationReview(w, *status.Review, p, width)
 	}

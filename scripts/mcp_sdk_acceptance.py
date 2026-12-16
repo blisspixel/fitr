@@ -163,6 +163,11 @@ def child_environment(temporary, results):
 
 
 def run_local(arguments, environment=None, timeout=30, allowed=(0,)):
+    # An auto-selected toolchain can live under the original home. Invoking
+    # its launcher after redirecting HOME would search the empty fixture.
+    if arguments[0] == "go" and environment and environment.get("GOROOT"):
+        go = Path(environment["GOROOT"]) / "bin" / ("go.exe" if os.name == "nt" else "go")
+        arguments = [str(go), *arguments[1:]]
     process = subprocess.run(arguments, cwd=ROOT, env=environment, capture_output=True,
                              text=True, encoding="utf-8", timeout=timeout, check=False)
     require(process.returncode in allowed, f"fixture command exited {process.returncode}")
@@ -173,12 +178,16 @@ def fixture_environment(temporary, results):
     # Preserve the caller's build pins and resolve home-derived Go cache paths
     # before redirecting the helper's runtime home/config/temp to its fixture.
     environment = dict(os.environ)
-    keys = ("GOCACHE", "GOMODCACHE", "GOPATH", "GOENV")
+    keys = ("GOCACHE", "GOMODCACHE", "GOPATH", "GOENV", "GOROOT")
     build = json.loads(run_local(["go", "env", "-json", *keys], environment, timeout=10))
     require(all(isinstance(build.get(key), str) and build[key] for key in keys),
             "Go fixture build configuration is unavailable")
     environment.update(build)
     environment.update(child_environment(temporary, results))
+    # A Go counter file can remain open after the linker exits on Windows.
+    # Change only the disposable fixture's Go settings, before its first build.
+    require(temporary.is_absolute(), "fixture home must be absolute")
+    run_local(["go", "telemetry", "off"], environment, timeout=10)
     return environment
 
 

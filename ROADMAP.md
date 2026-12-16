@@ -47,7 +47,7 @@ See [shipped history](docs/shipped-history.md) for previous releases and
 | Horizon | Release | Outcome |
 |---|---|---|
 | Released | [0.11.28](docs/release-acceptance.md#01128-release-receipt) | Linux owned runtime supervision, library checks and environment isolation. Daily dependency proposals require review. Live Linux owned Ollama acceptance is still open. |
-| Candidate | 0.11.29 | Consistent advice and inventory windows, private updater diagnostics, stricter depth evidence and a shorter first-run guide. |
+| Candidate | 0.11.29 | Consistent advice and inventory windows, private updater diagnostics, stricter depth evidence, corrected owned fitting receipts and a shorter first-run guide. |
 | Now | 0.11 | Rows 7 and 8 stay open for those live checks. The model-set simultaneous observation, spill and eviction receipt, and exact-context OTHER stay open. A derived requalification report on main names the claims a changed installation leaves stale. `fitr discover requalify` prints that report from an operator-supplied document or two sealed run records without reading the host. Source-claim extraction, an owned download, and binding a listening daemon remain open. See [discovery](docs/discovery.md). The configuration account names the reading on each present start-time knob. A listener-environment copy is not a restore source. fitr does not restore a value. |
 | Then | 1.0 | A clean-machine, evidence-backed local decision system with native acceptance |
 | Later | Trust C | Stronger confinement, release provenance, and calibrated profile provenance |
@@ -87,7 +87,7 @@ tagged and native checks.
 | Local CLI and setup | [#201](https://github.com/blisspixel/fitr/issues/201), [#202](https://github.com/blisspixel/fitr/issues/202), [#203](https://github.com/blisspixel/fitr/issues/203) | Verify a short path from install to results, one suggested window in every view and rate-limit guidance without private response text. |
 | Shared staging | [#172](https://github.com/blisspixel/fitr/issues/172), [#174](https://github.com/blisspixel/fitr/issues/174), then the staging portions of [#149](https://github.com/blisspixel/fitr/issues/149) | Reproduce counter windows on the pinned engine, finish warm-up before evaluation, then qualify one direct GPU endpoint with client timing and a verifier. See [team endpoint qualification](#team-endpoint-qualification). |
 | Runtime and memory provenance | [#143](https://github.com/blisspixel/fitr/issues/143), [#144](https://github.com/blisspixel/fitr/issues/144), [#145](https://github.com/blisspixel/fitr/issues/145), [#146](https://github.com/blisspixel/fitr/issues/146), [#148](https://github.com/blisspixel/fitr/issues/148) | Establish runtime/build, device pool and loaded-worker identity first. Validate allocation, residency and paging independently on the hardware and runtime used for each claim. |
-| Confirmed workload and long context | [#53](https://github.com/blisspixel/fitr/issues/53), [#52](https://github.com/blisspixel/fitr/issues/52), [#147](https://github.com/blisspixel/fitr/issues/147), [#150](https://github.com/blisspixel/fitr/issues/150), [#38](https://github.com/blisspixel/fitr/issues/38) | Confirm one real qualifying winner and keep effective-token and outcome evidence together. Add depth, tool behavior and external reference cases behind independent verifiers. |
+| Confirmed workload and long context | [#53](https://github.com/blisspixel/fitr/issues/53), [#52](https://github.com/blisspixel/fitr/issues/52), [#147](https://github.com/blisspixel/fitr/issues/147), [#150](https://github.com/blisspixel/fitr/issues/150), [#38](https://github.com/blisspixel/fitr/issues/38) | Keep the Windows confirmation scoped to output health. Collect effective-token and outcome evidence together. Add depth, tool behavior and external reference cases behind independent verifiers. |
 | Guided workflow and host acceptance | [#2](https://github.com/blisspixel/fitr/issues/2), [#3](https://github.com/blisspixel/fitr/issues/3), [#27](https://github.com/blisspixel/fitr/issues/27), [#88](https://github.com/blisspixel/fitr/issues/88) | Live first-run and named-host receipts precede broader claims. Ownership evidence precedes any cleanup action that changes disk state. |
 
 Release trust runs alongside these waves. [#155](https://github.com/blisspixel/fitr/issues/155)
@@ -203,8 +203,9 @@ The release candidate covers the front page, update diagnostics, consistent
 context advice and a stricter offline depth decision. Next, collect the
 native evidence still missing from these tracks.
 
-- **Owned fitting.** Read back a positively confirmed selection and its exact
-  floors on Windows ([#53](https://github.com/blisspixel/fitr/issues/53)).
+- **Owned fitting.** The [Windows readback](docs/release-acceptance.md#windows-owned-fitting-december-16-2026)
+  confirmed the output-health role at 8,192 tokens under the 13 GiB ceiling
+  ([#53](https://github.com/blisspixel/fitr/issues/53)). Adoption stayed pending.
   Verify Linux ownership on real Ollama hardware ([#185](https://github.com/blisspixel/fitr/issues/185)).
   The exploration ceiling in [#184](https://github.com/blisspixel/fitr/issues/184)
   is a feasibility calculation. A replayable early stop still needs a sealed
@@ -244,7 +245,7 @@ role requirements, and local evidence from the shortlist to confirmation.
 | Wave | Work grouped together | Exit evidence |
 |---|---|---|
 | 0: restore release readiness | [#134](https://github.com/blisspixel/fitr/issues/134) completed the cold/warm comparison and kept the measured job budgets. MCP guidance [#141](https://github.com/blisspixel/fitr/issues/141) and playtest [#142](https://github.com/blisspixel/fitr/issues/142) are closed. The historical Windows Defender detection [#151](https://github.com/blisspixel/fitr/issues/151) still needs vendor determination. | Exact-source lint, tests, aggregate coverage at least 80%, full CI, and official SDK against the candidate and actual plugin configuration. The historical detection needs its own vendor receipt. |
-| 1: explain the confirmed fitting | Finish [#53](https://github.com/blisspixel/fitr/issues/53) using the validated confirmation winner and exact role floors. Reuse the change-impact report in [#2](https://github.com/blisspixel/fitr/issues/2). | Connected two-artifact regressions, unsuccessful and changed confirmation refusals, sibling-pack and numeric-floor checks, then native owned-fitting readback before journey acceptance. Losing candidates remain comparison detail. |
+| 1: explain the confirmed fitting | Preserve the validated winner and exact role floors from [#53](https://github.com/blisspixel/fitr/issues/53). Reuse the change-impact report in [#2](https://github.com/blisspixel/fitr/issues/2). | Connected two-artifact regressions, unsuccessful and changed confirmation refusals, sibling-pack and numeric-floor checks, and native Windows readback for output health. Losing candidates remain comparison detail. |
 | 2: bind the running configuration | Bind listener argv and MoE/load-mode settings in [#148](https://github.com/blisspixel/fitr/issues/148), then check build expectations from [#149](https://github.com/blisspixel/fitr/issues/149). | Bounded listener-bound reads, version-pinned upstream option aliases, conflict/absence handling, digest-bound draft/template identity, start-boundary and historical-key fixtures. Missing counters cannot become speculative acceptance. |
 | 3: establish the memory account | Implement shared-pool availability [#144](https://github.com/blisspixel/fitr/issues/144), process observations [#143](https://github.com/blisspixel/fitr/issues/143), runtime-buffer parsing and unsizable architectures [#145](https://github.com/blisspixel/fitr/issues/145), then paging evidence [#146](https://github.com/blisspixel/fitr/issues/146). | Procfs/sysfs and recorded-log fixtures, overflow and malformed-input fuzzing, exact-context and contamination refusals, and a native AMD APU receipt. Keep adapter-wide counters, process bytes, buffer declarations, post-load residency and phase peaks separate. |
 | 4: measure depth and behavior under load | Share content identity and token accounting between depth performance [#147](https://github.com/blisspixel/fitr/issues/147), usable-context qualification [#52](https://github.com/blisspixel/fitr/issues/52), and prefixed tool families [#150](https://github.com/blisspixel/fitr/issues/150). Add exact-string and injection families with independent grader self-tests. | Sealed overhead/reserve and token targets, private content digests, enforced-context refusal, cache-state evidence, explicit projected-time skips, and separate short/prefixed cells. Speed at depth does not certify task quality at depth. |
@@ -309,7 +310,7 @@ These December 4 implementation notes describe the starting points for the waves
    Walk a native fitting through fresh confirmation, then reopen it and check
    that the explanation and exact role floors agree with the saved evidence.
    The 0.11.20 Windows fitting exercised real exploration and conservative
-   readback. A native positive confirmation still needs a qualifying workload.
+   readback. The [December 16 readback](docs/release-acceptance.md#windows-owned-fitting-december-16-2026) later confirmed output health.
 2. For #148, first bind one bounded argv read to a stable Linux listener
    identity and parse an allowlist from the pinned upstream build. Its
    `b12774` option parser consumes separate argument values and refuses
