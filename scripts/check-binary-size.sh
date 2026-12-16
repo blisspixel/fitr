@@ -127,10 +127,10 @@ set -eu
 # and grader controls (#150) add 13,312 bytes (17,610,240 -> 17,623,552)
 # with the same toolchain and remaining margin. No dependency was added.
 # Listener launch provenance, redaction and speculative configuration
-# labels (#148) add 9,216 bytes to the same Windows amd64 build
-# (17,623,552 -> 17,632,768). The remaining margin stays 936 bytes.
+# labels including independent lazy mode (#148) add 9,728 bytes to the same Windows amd64 build
+# (17,623,552 -> 17,633,280). The remaining margin stays 936 bytes.
 # CI and releases use this single measured gate.
-max_bytes=17633704
+max_bytes=17634216
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

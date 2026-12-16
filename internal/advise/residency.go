@@ -45,7 +45,7 @@ func ProjectResidency(artifactBytes int64, poolBytes, hostAvailableBytes *int64)
 	shortfall := artifactBytes - *poolBytes
 	proj.ShortfallBytes = &shortfall
 	proj.State = ResidencyPaged
-	proj.Consequence = "prefill and decode depend on storage bandwidth; a load test does not establish usable speed"
+	proj.Consequence = "host memory may cover the gap. Paging is unverified. Repeated disk reads can make storage bandwidth limit speed."
 	return proj
 }
 
@@ -70,7 +70,7 @@ func copyInt64Ptr(v *int64) *int64 {
 
 func formatResidencyCliff(p ResidencyProjection) string {
 	var parts []string
-	parts = append(parts, p.State)
+	parts = append(parts, "projected "+p.State)
 	if p.ShortfallBytes != nil && *p.ShortfallBytes > 0 {
 		gib := round1(float64(*p.ShortfallBytes) / GiB)
 		parts = append(parts, fmt.Sprintf("shortfall %s GiB (%d bytes)", trim1(gib), *p.ShortfallBytes))

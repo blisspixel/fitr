@@ -2,6 +2,7 @@ package advise
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -18,5 +19,13 @@ func TestPagingDoesNotTurnCounterResetsIntoZero(t *testing.T) {
 	}
 	if _, ok := ParseProcIOBytes([]byte("read_bytes: 0\nread_bytes: 1\n")); ok {
 		t.Error("duplicate read_bytes accepted")
+	}
+}
+
+func TestShortfallDoesNotAssertFileReads(t *testing.T) {
+	pool, host := int64(2<<30), int64(16<<30)
+	p := ProjectResidency(3<<30, &pool, &host)
+	if strings.Contains(p.Consequence, "depend on storage bandwidth") || !strings.Contains(p.Consequence, "unverified") {
+		t.Fatal(p.Consequence)
 	}
 }

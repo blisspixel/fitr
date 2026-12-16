@@ -54,6 +54,7 @@ func ServingKnobs() []ServingKnob {
 		{Name: "LLAMA_ARG_BATCH", Scope: KnobStart, Note: "llama-server batch size (-b/--batch-size); compute buffer and prefill"},
 		{Name: "LLAMA_ARG_UBATCH", Scope: KnobStart, Note: "llama-server ubatch size (-ub/--ubatch-size); compute buffer and prefill"},
 		{Name: "LLAMA_ARG_LOAD_MODE", Scope: KnobStart, Note: "llama-server load mode (-lm/--load-mode); placement and paging"},
+		{Name: "LLAMA_ARG_LAZY_MODE", Scope: KnobStart, Note: "llama-server on-demand tensor reads (-lzm/--lazy-mode)"},
 		{Name: "LLAMA_ARG_MLOCK", Scope: KnobStart, Note: "llama-server mlock (--mlock); placement and paging"},
 		{Name: "LLAMA_ARG_OVERRIDE_TENSOR", Scope: KnobStart, Note: "llama-server tensor overrides (-ot/--override-tensor); placement"},
 		{Name: "LLAMA_ARG_CPU_MOE", Scope: KnobStart, Note: "llama-server MoE CPU offload (-cmoe/--cpu-moe); placement"},

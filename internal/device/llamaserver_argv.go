@@ -66,6 +66,8 @@ var llamaServerFlagTable = map[string]llamaOptSpec{
 	"--ubatch-size":        {canonical: "LLAMA_ARG_UBATCH", envKey: "LLAMA_ARG_UBATCH", effectClass: "compute", takesValue: true},
 	"-lm":                  {canonical: "LLAMA_ARG_LOAD_MODE", envKey: "LLAMA_ARG_LOAD_MODE", effectClass: "placement", takesValue: true},
 	"--load-mode":          {canonical: "LLAMA_ARG_LOAD_MODE", envKey: "LLAMA_ARG_LOAD_MODE", effectClass: "placement", takesValue: true},
+	"--lazy-mode":          {canonical: "LLAMA_ARG_LAZY_MODE", envKey: "LLAMA_ARG_LAZY_MODE", effectClass: "placement", takesValue: true},
+	"-lzm":                 {canonical: "LLAMA_ARG_LAZY_MODE", envKey: "LLAMA_ARG_LAZY_MODE", effectClass: "placement", takesValue: true},
 	"-ot":                  {canonical: "LLAMA_ARG_OVERRIDE_TENSOR", envKey: "LLAMA_ARG_OVERRIDE_TENSOR", effectClass: "placement", takesValue: true},
 	"--override-tensor":    {canonical: "LLAMA_ARG_OVERRIDE_TENSOR", envKey: "LLAMA_ARG_OVERRIDE_TENSOR", effectClass: "placement", takesValue: true},
 	"-cmoe":                {canonical: "LLAMA_ARG_CPU_MOE", envKey: "LLAMA_ARG_CPU_MOE", effectClass: "placement", takesValue: false},

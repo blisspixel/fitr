@@ -75,3 +75,12 @@ func TestLaunchProvenanceChangesConfigurationWithoutExposingSecrets(t *testing.T
 		t.Fatal("cache types pooled")
 	}
 }
+
+func TestLazyModeHasSeparateStartBoundary(t *testing.T) {
+	on := ParseLlamaServerArgv([]string{"llama-server", "--load-mode=mmap", "-lzm", "on"}, nil)
+	off := ParseLlamaServerArgv([]string{"llama-server", "-lm", "mmap", "--lazy-mode=off"}, map[string]string{"LLAMA_ARG_LAZY_MODE": "auto"})
+	boundary := StartBoundary(on.ConfigMap(), off.ConfigMap())
+	if len(boundary) != 1 || boundary[0] != "LLAMA_ARG_LAZY_MODE" || off.Options[boundary[0]].Source != "argv_env_conflict" {
+		t.Fatal(boundary)
+	}
+}
