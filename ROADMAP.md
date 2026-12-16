@@ -46,8 +46,8 @@ See [shipped history](docs/shipped-history.md) for previous releases and
 
 | Horizon | Release | Outcome |
 |---|---|---|
-| Released | [0.11.28](docs/release-acceptance.md#01128-release-receipt) | Linux owned runtime supervision, library checks and environment isolation. Daily dependency proposals require review. Live Linux owned Ollama acceptance is still open. |
-| Candidate | 0.11.29 | Consistent advice and inventory windows, private updater diagnostics, stricter depth evidence, corrected owned fitting receipts and a shorter first-run guide. |
+| Released | [0.11.29](docs/release-acceptance.md#01129-release-receipt) | Consistent advice and inventory windows, private updater diagnostics, stricter depth evidence, corrected owned fitting receipts and a shorter first-run guide. |
+| Candidate | 0.11.30 | [Recorded buffer logs](docs/choosing-hardware.md#read-an-existing-llamacpp-allocation-log), [Linux listener observations](docs/choosing-hardware.md#read-linux-listener-counters), platform-specific launch receipts and [paired prefix controls](docs/usage.md#paired-tool-checks-behind-a-prefix). |
 | Now | 0.11 | Rows 7 and 8 stay open for those live checks. The model-set simultaneous observation, spill and eviction receipt, and exact-context OTHER stay open. A derived requalification report on main names the claims a changed installation leaves stale. `fitr discover requalify` prints that report from an operator-supplied document or two sealed run records without reading the host. Source-claim extraction, an owned download, and binding a listening daemon remain open. See [discovery](docs/discovery.md). The configuration account names the reading on each present start-time knob. A listener-environment copy is not a restore source. fitr does not restore a value. |
 | Then | 1.0 | A clean-machine, evidence-backed local decision system with native acceptance |
 | Later | Trust C | Stronger confinement, release provenance, and calibrated profile provenance |
@@ -132,8 +132,8 @@ front door over the current auto and run paths. With no subcommand it asks
 for what the machine cannot observe and starts inference only after the
 sealed plan is approved. A pipe or `--display json` does not read stdin.
 Owned launch supports Windows and Linux and is refused on unsupported operating
-systems before a session is prepared (CI verifies Linux owned launch with
-mock-binary race tests; live Linux Ollama hardware acceptance remains open).
+systems before a session is prepared. The [Linux runtime check](docs/release-acceptance.md#linux-owned-runtime-december-16-2026)
+covers a real Ollama process in Ubuntu on WSL2.
 It seals one plan and does
 not close the live checks in rows 7 and 8. Endpoint assessments show validated observations, but cannot adopt a winner. The
 [context task foundation](docs/context-quality.md) already supplies the document pack, the verifier, the sealed phase, and `fitr run --context-tiers`.
@@ -206,7 +206,8 @@ native evidence still missing from these tracks.
 - **Owned fitting.** The [Windows readback](docs/release-acceptance.md#windows-owned-fitting-december-16-2026)
   confirmed the output-health role at 8,192 tokens under the 13 GiB ceiling
   ([#53](https://github.com/blisspixel/fitr/issues/53)). Adoption stayed pending.
-  Verify Linux ownership on real Ollama hardware ([#185](https://github.com/blisspixel/fitr/issues/185)).
+  The [Linux readback](docs/release-acceptance.md#linux-owned-runtime-december-16-2026)
+  exercises ownership separately from role qualification ([#185](https://github.com/blisspixel/fitr/issues/185)).
   The exploration ceiling in [#184](https://github.com/blisspixel/fitr/issues/184)
   is a feasibility calculation. A replayable early stop still needs a sealed
   disposition and must leave confirmation at full length.
@@ -252,8 +253,9 @@ role requirements, and local evidence from the shortlist to confirmation.
 | 5: confirm without order bias | Counterbalanced paired experiments and confirmation ordering [#149](https://github.com/blisspixel/fitr/issues/149), after configuration and depth identity are available. | Fixture second-run slowdown disappears under the sealed schedule; a real paired effect remains; underpowered, order-sensitive and overlapping results stay unresolved. Historical schedules replay unchanged. Two resident endpoints need explicit contamination handling. |
 | 6: earn native workflow acceptance | Complete the Jinja refusal check, pinned Pi process and repeated state-preservation checks [#3](https://github.com/blisspixel/fitr/issues/3), overnight sizing [#38](https://github.com/blisspixel/fitr/issues/38), and qualified Omarchy selection/click [#27](https://github.com/blisspixel/fitr/issues/27). Then resume model-set, soak and coverage in rows 9--12. | Separate native receipts in release acceptance for each actual platform, runtime and named process. Fixtures cannot close hardware or named-host acceptance. Streamable HTTP and A2A remain separately scoped work under #3. |
 
-When implementing wave 3, reconcile the proposed formulas with the evidence
-contract. Subtracting a baseline taken after a model was loaded cannot recover
+Wave 3 now includes three recorded llama.cpp builds, per-phase Linux
+listener counters and pressure warnings. See [Linux listener evidence](docs/choosing-hardware.md#read-linux-listener-counters).
+Native AMD attribution and measured speed cliffs remain open. Subtracting a baseline taken after a model was loaded cannot recover
 its full resident allocation. Adding independent peaks can overstate a
 simultaneous footprint; host and GPU accounting may overlap. Adapter-wide GTT
 cannot be assigned to one PID from a quiet-looking sample alone. File size

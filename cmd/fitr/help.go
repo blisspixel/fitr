@@ -64,7 +64,7 @@ roles and tailoring:
   fitr role define <role.json> | list | show <name> | review <name>
   fitr role attach <name> <result.json> | detach <name> <evidence-sha256>
   fitr role confirm <name|bundle.json> | adopt <name> <bundle.json> | status <name> | rollback <name>
-  fitr auto runtime <ollama.exe> --models <directory> --out runtime.json
+  fitr auto runtime <ollama-executable> --models <directory> --out runtime.json
   fitr auto start <role> --mode establish|improve --runtime runtime.json --candidate <model> --candidate <model>
   fitr auto status|resume|adopt <session-id>
   fitr tailor plan --role <name> --outcome <need> --candidate <model> --ctx N (--capacity-budget-gb N | --capacity-reserve-gb N --memory-gb N)

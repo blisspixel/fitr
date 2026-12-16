@@ -10,7 +10,7 @@ checks your hardware and serving runtime, estimates memory at the context
 you need, then tests the exact configuration you choose. Each result keeps
 the evidence behind it, including what remains unmeasured.
 
-<img src="docs/assets/inventory.svg?v=0.11.29" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.30" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Install
 
@@ -60,6 +60,7 @@ uses the input.
 - [Investigate a model you heard about](docs/discovery.md) before downloading it.
 - [Fit a model to a role](docs/personal-fitting.md) with explicit [quality and memory requirements](docs/roles.md).
 - [Run a bounded fitting](docs/auto-mode.md) with two to four installed candidates.
+- [Read a llama.cpp allocation log](docs/choosing-hardware.md#read-an-existing-llamacpp-allocation-log) without loading the model.
 - [Review model storage](docs/cleanup.md) without deleting files.
 - [Display role evidence on the Omarchy bar](docs/omarchy.md).
 

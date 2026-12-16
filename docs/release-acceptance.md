@@ -9,6 +9,53 @@ revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
 
+### Linux owned runtime, December 16, 2026
+
+`TestLiveLinuxOwnedRuntime` passed on Ubuntu amd64 under WSL2 with an
+RTX 4090, Ollama 0.40.22 and the installed `mistral-openorca:7b` model.
+The Linux process used a private loopback listener and home. The server and
+runner shared the dedicated process group. An eight-token generation request
+completed. The runtime reported the single requested artifact at 8,192
+tokens and 5,368,279,203 accelerator bytes. The test checked the launch,
+configuration and artifact binding, rechecked listener ownership and verified
+the process group and private home were gone on close. No model was pulled
+and no existing service was stopped.
+
+The official Linux amd64 archive had SHA-256
+`6145ff43ff5238ad5ff4ddec271f45ab87e6f068dd6be8c288b95417e78c4bc2`.
+This was a physical test copy. Its 28 library symlinks were materialized
+as hard links to verified in-tree targets. The verifier still refuses
+symlinks. The standalone test used Linux tmpfs after an installation hash
+on a Windows-mounted drive exceeded its deadline. This does not cover a
+stock symlinked installation, bare-metal Linux or AMD memory attribution.
+
+To reproduce with a reviewed physical installation and an installed model,
+set `FITR_LIVE_OWNED_EXE`, `FITR_LIVE_OWNED_STORE` and `FITR_LIVE_OWNED_MODEL`
+and run `go test ./internal/autoruntime -run '^TestLiveLinuxOwnedRuntime$' -count=1 -v`.
+This test launches its own runtime, loads the specified local model and
+checks ownership. It does not grade replies.
+
+Three separate two-candidate fitting attempts stopped before qualification.
+One lost listener evidence during confirmation after both exploration points.
+One lost the required memory headroom. One could not verify resident identity
+and context together. Each stopped its private processes. No role was
+confirmed or adopted.
+
+### Windows prefix experiment, December 16, 2026
+
+A pre-release Windows amd64 executable with SHA-256
+`831961dddd23625e35b19c8e7b616c9b6adcf4c4c93393f132ef18a0fa1960a4`
+ran `fitr experiment prefix` against llama-server b12774 on CPU with one
+8,192-token slot and SmolLM2-135M-Instruct-Q4_K_M. The model SHA-256 was
+`ed5fa30c487b282ec156c29062f1222e5c20875a944ac98289dbd242e947f747`.
+The serving tokenizer counted 2,813 prefix tokens. A declaration of 2,814
+was refused before chat. The saved report omitted the private text marker.
+
+Each of `tool_call`, `tool_args_exact` and `tool_result_injection` received one
+short and one prefixed request. Three replies reached the 512-token output
+limit and were excluded from quality counts. No family had a complete
+scorable pair. This exercises the native request and reporting paths only.
+
 ### Windows owned fitting, December 16, 2026
 
 A Windows amd64 build of [6492349](https://github.com/blisspixel/fitr/commit/6492349d9e62cda295872093c7de435314ce7fd3)
@@ -39,6 +86,19 @@ returned 4 and `auto status` returned 0. Adoption stayed pending. The
 profile was uncalibrated and the boundary probe was shorter than the
 window. This run leaves long-context quality, coding and harness behavior
 unmeasured. The user's serving runtime was left in place.
+
+### 0.11.29 release receipt
+
+[Release 0.11.29](https://github.com/blisspixel/fitr/releases/tag/v0.11.29)
+points at [c5bc327](https://github.com/blisspixel/fitr/commit/c5bc3278fdf487456f0cfa48cf60198fc58c2abe).
+[Main CI](https://github.com/blisspixel/fitr/actions/runs/49891593352)
+passed all 18 checks with 82.22% aggregate coverage.
+[Native acceptance](https://github.com/blisspixel/fitr/actions/runs/49891616962)
+passed on Linux x64 and macOS Arm64. The
+[release workflow](https://github.com/blisspixel/fitr/actions/runs/49892933115)
+passed with 82.23% coverage. The installed Windows amd64 executable printed
+`fitr 0.11.29` and matched SHA-256
+`eddc4974de76f81aec3efa0703a2405ab03412bca477986237382f7322be3e35`.
 
 ### 0.11.28 release receipt
 

@@ -173,8 +173,9 @@ and hashes. The response is not retained and is not reconstructed.
 
 `fitr auto` collects an explicit installed shortlist for one role under a fixed
 runtime configuration. The owned Ollama runtime supports Windows and Linux on
-CPU-only machines or one NVIDIA GPU. Linux tests use a mock binary and live
-Linux ownership acceptance remains open. It checks feasibility and resources
+CPU-only machines or one NVIDIA GPU. See the
+[Linux runtime check](release-acceptance.md#linux-owned-runtime-december-16-2026)
+for the WSL2 scope and installation constraints. It checks feasibility and resources
 before inference, charges each actual request before dispatch, protects a
 fresh confirmation allowance, and retains uncertainty and failed quality
 floors. Manual adoption is the default.
@@ -528,7 +529,8 @@ fingerprint records `listener-startup` when the same listener and process
 start time bracket bounded command-line and environment reads. The parser
 uses [b12774 option names](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/arg.cpp)
 and [speculative mode names](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/speculative.cpp).
-It preserves option sources, conflicting values and the order of repeated
+It tracks `--load-mode` and `--lazy-mode` independently and preserves
+option sources, conflicting values and the order of repeated
 `--spec-type` settings. Unknown flags are counted. Paths, template bodies
 and free-form values contribute only digests. A path digest cannot identify
 the file's contents. Presets, effective defaults and accepted draft token
