@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
 	"syscall"
 	"unsafe"
 
@@ -29,7 +32,12 @@ func openLockedRead(path string) (*os.File, error) {
 	return os.NewFile(uintptr(handle), path), nil
 }
 
-type processGuard struct{ job, process windows.Handle }
+type processGuard struct {
+	job, process windows.Handle
+	cmd          *exec.Cmd
+	waitOnce     sync.Once
+	waitErr      error
+}
 
 func startProcess(cmd *exec.Cmd) (*processGuard, error) {
 	job, err := windows.CreateJobObject(nil, nil)
@@ -68,7 +76,17 @@ func startProcess(cmd *exec.Cmd) (*processGuard, error) {
 		_ = windows.CloseHandle(job)
 		return nil, err
 	}
-	return &processGuard{job: job, process: process}, nil
+	return &processGuard{job: job, process: process, cmd: cmd}, nil
+}
+
+func (g *processGuard) wait() error {
+	if g == nil || g.cmd == nil {
+		return errors.New("owned runtime process is not started")
+	}
+	g.waitOnce.Do(func() {
+		g.waitErr = g.cmd.Wait()
+	})
+	return g.waitErr
 }
 
 func (g *processGuard) stop() error {
@@ -151,6 +169,21 @@ func systemEnvironment() ([]string, error) {
 		return nil, err
 	}
 	return []string{"SystemRoot=" + root, "WINDIR=" + root, "PATH=" + system}, nil
+}
+
+func runtimeLibraryEnvironment(string) []string { return nil }
+
+func resolveLibraryRoot(executable string) (string, error) {
+	base := filepath.Dir(executable)
+	root, err := physicalPath(filepath.Join(base, "lib", "ollama"), true)
+	if err != nil {
+		return "", fmt.Errorf("owned runtime requires its physical adjacent lib/ollama tree: %w", err)
+	}
+	return root, nil
+}
+
+func isTopLevelLibrary(name string) bool {
+	return strings.EqualFold(filepath.Ext(name), ".dll")
 }
 
 func protectDirectory(path string) error {

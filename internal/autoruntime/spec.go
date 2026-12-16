@@ -110,7 +110,7 @@ func Inspect(ctx context.Context, executable, modelStore string) (Spec, error) {
 	if err := lease.verify(ctx); err != nil {
 		return Spec{}, err
 	}
-	version, err := inspectVersion(ctx, executable)
+	version, err := inspectVersion(ctx, executable, lease.root)
 	if err != nil {
 		return Spec{}, err
 	}

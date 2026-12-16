@@ -73,7 +73,7 @@ func Start(ctx context.Context, p Prepared) (*Runtime, error) {
 		_ = lease.close()
 		return nil, errors.New("owned runtime changed after preparation")
 	}
-	version, err := inspectVersion(ctx, p.Spec.Executable)
+	version, err := inspectVersion(ctx, p.Spec.Executable, lease.root)
 	if err == nil && version != p.Spec.RuntimeVersion {
 		err = errors.New("owned runtime version changed after preparation")
 	}
@@ -120,7 +120,7 @@ func startPrepared(ctx context.Context, p Prepared, lease *installationLease) (*
 		PID, Port int
 	}{
 		hex.EncodeToString(nonce), r.cmd.Process.Pid, r.port})
-	go func() { _ = r.cmd.Wait(); close(r.done) }()
+	go func() { _ = r.guard.wait(); close(r.done) }()
 	r.client = &http.Client{Transport: newOwnedTransport(r),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("owned runtime redirects are refused") }}
 	ready, cancel := context.WithTimeout(ctx, StartupTimeout)
@@ -340,7 +340,7 @@ func prepareRuntimeLaunch(ctx context.Context, p Prepared, lease *installationLe
 	address := listener.Addr().String()
 	_, portText, _ := net.SplitHostPort(address)
 	port, _ := strconv.Atoi(portText)
-	env, err := childEnvironment(p.Spec, home, address)
+	env, err := childEnvironment(p.Spec, lease.root, home, address)
 	if err != nil {
 		_ = listener.Close()
 		_ = removePrivateHome(home)

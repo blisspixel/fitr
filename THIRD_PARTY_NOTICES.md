@@ -10,9 +10,9 @@ in `go.mod` and `go.sum`.
 | `github.com/lucasb-eyer/go-colorful` | 1.4.1 | MIT |
 | `github.com/clipperhouse/displaywidth` | 0.11.0 | MIT, Copyright 2025 Matt Sherman |
 | `github.com/clipperhouse/uax29/v2` | 2.7.0 | MIT, Copyright 2020 Matt Sherman |
-| `golang.org/x/sys` | 0.50.0 | BSD-3-Clause, Copyright The Go Authors |
-| `golang.org/x/term` | 0.48.0 | BSD-3-Clause, Copyright The Go Authors |
-| `golang.org/x/text` | 0.44.0 | BSD-3-Clause, Copyright The Go Authors |
+| `golang.org/x/sys` | 0.51.0 | BSD-3-Clause, Copyright The Go Authors |
+| `golang.org/x/term` | 0.49.0 | BSD-3-Clause, Copyright The Go Authors |
+| `golang.org/x/text` | 0.45.0 | BSD-3-Clause, Copyright The Go Authors |
 
 The complete license texts ship in source distributions with each module and
 are available from their pinned source repositories:

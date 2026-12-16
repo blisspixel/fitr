@@ -43,7 +43,7 @@ to see the installed inventory and the next step.
 See [backend setup and limits](docs/backends.md) and the
 [setup guide](docs/auto-mode.md#start-on-a-new-machine).
 
-The [0.11.20 release receipt](docs/release-acceptance.md#01120-release-receipt)
+The [0.11.23 release receipt](docs/release-acceptance.md#01123-release-receipt)
 records the Linux, macOS and Windows checks. The Windows Defender detection
 on 0.11.13 remains [under investigation](docs/release-acceptance.md#windows-antivirus-investigation-december-2-2026).
 
@@ -117,7 +117,7 @@ supported. The skill helps an agent turn a workload, memory reserve and target
 context into a shortlist and one local test. See the [Claude Code plugin](docs/agent-interop.md#use-the-skill-in-claude-code)
 or the [portable skill and hosted handoff](docs/agent-interop.md#use-fitr-from-a-shell).
 
-<img src="docs/assets/inventory.svg?v=0.11.27" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.28" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Start with something you heard about
 
@@ -227,7 +227,9 @@ window, and one capacity policy, then measures that plan. One model stays a non-
 assessment. Two to four models, with a reserve and an approved owned runtime,
 use the bounded auto lifecycle. An absolute ceiling is not rewritten into
 that reserve. A reserve also names `--memory-gb`, the role's resident limit.
-Owned launch outside Windows is refused before a session is prepared. This
+Owned launch supports Windows and Linux and is refused on unsupported operating
+systems before a session is prepared; CI verifies Linux owned launch with
+mock-binary race tests while live Linux Ollama hardware acceptance remains open. This
 front door does not close the live document-pack or Pi checks.
 
 ```powershell

@@ -44,7 +44,10 @@ func lockInstallation(ctx context.Context, executable string) (*installationLeas
 		return nil, err
 	}
 	base := filepath.Dir(executable)
-	root := filepath.Join(base, "lib", "ollama")
+	root, err := resolveLibraryRoot(executable)
+	if err != nil {
+		return nil, err
+	}
 	paths, err := installationFiles(ctx, base, root)
 	if err != nil {
 		return nil, err
@@ -90,6 +93,10 @@ func (l *installationLease) open(ctx context.Context, path string, total *int64)
 }
 
 func (l *installationLease) verify(ctx context.Context) error {
+	root, err := resolveLibraryRoot(l.executable)
+	if err != nil || root != l.root {
+		return errors.New("runtime dependency root changed while leased")
+	}
 	paths, err := installationFiles(ctx, l.base, l.root)
 	if err != nil {
 		return err
