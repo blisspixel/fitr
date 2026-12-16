@@ -123,8 +123,11 @@ set -eu
 # counter validation, pressure decisions and report warnings (#143, #146)
 # add 37,888 bytes to the Go 1.27.5 Windows amd64 release build relative
 # to 0.11.29 (17,572,352 -> 17,610,240). Retain the same 936 byte margin.
+# Prefix condition sealing, strict tokenizer readback, paired fault handling
+# and grader controls (#150) add 13,312 bytes (17,610,240 -> 17,623,552)
+# with the same toolchain and remaining margin. No dependency was added.
 # CI and releases use this single measured gate.
-max_bytes=17611176
+max_bytes=17624488
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

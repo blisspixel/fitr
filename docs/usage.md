@@ -1358,11 +1358,29 @@ artifact digests so model changes cannot masquerade as runtime changes):
 fitr experiment ab --a plain --b patched --digest-a sha256:... --digest-b sha256:... --depths 0,32768 --rounds 4 --seed 7 --plan-out ab-plan.json
 ```
 
+### Paired tool checks behind a prefix
+
 `fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [-k N] [--out PATH]`
 runs generated tool-channel families (including `tool_args_exact` and
 `tool_result_injection`) in short and long-prefixed paired cells without ever
-pooling their rates or storing raw prefix text. Prefixes exceeding the
-verified effective context are refused before inference.
+pooling their rates or storing raw prefix text. Use `--plan-only` to inspect
+the ordered family list and condition digest without contacting a backend.
+The preview uses the declared count and window.
+
+A live run sends the prefix to the selected server. Use only content that
+server may receive. fitr requires an observed effective window and reserves
+512 tokens for the task and 512 for output. llama-server also checks the
+declared count with `/tokenize` before chat (plain content, no special tokens).
+The wire fields follow [llama.cpp b12774](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/README.md).
+Other backends with an observed window record an operator count. Neither
+count establishes how many prefix tokens survived chat formatting.
+
+Each seed runs short then prefixed. A regression label requires every pair
+to be scorable, all short cells to pass and a prefixed failure. Transport
+faults, explicit refusals and truncation stay outside quality counts.
+Cached tokens are shown for a single repeat only when reported. The tool
+result is a simulated record in the prompt. No tool executes. These paired
+diagnostics cannot establish a usable context limit or a speed comparison.
 
 ```bash
 fitr experiment prefix qwen3:8b --prefix-content corpus.txt --prefix-tokens 8192 --ctx 16384 --families tool_call,tool_args_exact,tool_result_injection --out prefix-report.json
