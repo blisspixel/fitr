@@ -349,7 +349,7 @@ func (f Fingerprint) Diff(o Fingerprint) [][3]string {
 // itself, not from this process's environment and not from an absent reading.
 func (f Fingerprint) RuntimeConfigObserved() bool {
 	return f.ConfigSource == ConfigSourceServerLog || f.ConfigSource == ConfigSourceOwnedLaunch ||
-		f.ConfigSource == ConfigSourceListener
+		f.ConfigSource == ConfigSourceListener || f.ConfigSource == ConfigSourceLlamaStartup
 }
 
 // AcceleratorObserved reports that a serving runtime named its compute backend.
@@ -395,6 +395,8 @@ func Detect(ctx context.Context, b llm.Backend) Fingerprint {
 	isOllama := b != nil && b.Name() == "ollama"
 	if isOllama {
 		cfg, configSource = observeOllamaConfig(b.URL())
+	} else if b != nil && b.Name() == "llama-server" {
+		cfg, configSource = observeLlamaStartup(b.URL())
 	}
 	if b != nil {
 		version = b.Version(probeCtx)

@@ -222,6 +222,7 @@ func performanceFrom(result *record.Record, identityUnbound bool) Performance {
 	}
 	contaminated := len(result.Contamination) > 0 || identityUnbound
 	return Performance{
+		Speculation: result.Device.SpeculationNote(),
 		DecodeTPS: observation(result.DecodeSum, decode, UnitTokensPerSecond,
 			timingAcquisition(result.Speed), decodeSupport, contaminated, true),
 		PrefillTPS: observation(result.PrefillSum, prefill, UnitTokensPerSecond,

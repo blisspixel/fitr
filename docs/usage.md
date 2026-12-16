@@ -523,6 +523,17 @@ is a copy of the listening process environment, and a later restore must not
 cite it. An absent key does not inherit the map's reading. fitr does not
 restore a value.
 
+For a local Linux `llama-server` on a literal loopback address, the device
+fingerprint records `listener-startup` when the same listener and process
+start time bracket bounded command-line and environment reads. The parser
+uses [b12774 option names](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/arg.cpp)
+and [speculative mode names](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/speculative.cpp).
+It preserves option sources, conflicting values and the order of repeated
+`--spec-type` settings. Unknown flags are counted. Paths, template bodies
+and free-form values contribute only digests. A path digest cannot identify
+the file's contents. Presets, effective defaults and accepted draft token
+counts remain unverified. No server option is changed.
+
 `--display auto` chooses `rich` on a capable terminal and `plain` when stdout
 is redirected. `rich` can be forced for a capture; `plain`, `json`, and `none`
 are stable automation surfaces. Unknown mode names are usage errors.

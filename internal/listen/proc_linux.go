@@ -114,15 +114,7 @@ func parseProcCmdline(data []byte) []string {
 	if len(data) == 0 {
 		return nil
 	}
-	parts := bytes.Split(data, []byte{0})
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if len(p) == 0 {
-			continue
-		}
-		out = append(out, string(p))
-	}
-	return out
+	return strings.Split(strings.TrimSuffix(string(data), "\x00"), "\x00")
 }
 
 func listenerEnviron(root string, ep Endpoint, read func(string, int) (map[string]string, error)) (map[string]string, error) {

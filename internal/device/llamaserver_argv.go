@@ -4,11 +4,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"sort"
+	"strconv"
 	"strings"
 )
 
 const (
-	LlamaServerParserVersion = "llama.cpp-b12774/v1"
+	LlamaServerParserVersion = "llama.cpp-b12774/v2"
 	maxLlamaServerArgvTokens = 512
 )
 
@@ -40,13 +41,17 @@ type llamaOptSpec struct {
 	isPath      bool
 }
 
-// Versioned against llama.cpp b12774 (common/arg.cpp).
+// Checked against ggml-org/llama.cpp b12774 common/arg.cpp and
+// common/speculative.cpp at 171527522610996f5f0acf12334e185156ca8f44.
+// Historical canonical keys are preserved even where upstream env names differ.
 var llamaServerFlagTable = map[string]llamaOptSpec{
 	"-c":                   {canonical: "LLAMA_ARG_CTX_SIZE", envKey: "LLAMA_ARG_CTX_SIZE", effectClass: "window", takesValue: true},
 	"--ctx-size":           {canonical: "LLAMA_ARG_CTX_SIZE", envKey: "LLAMA_ARG_CTX_SIZE", effectClass: "window", takesValue: true},
 	"-np":                  {canonical: "LLAMA_ARG_N_PARALLEL", envKey: "LLAMA_ARG_N_PARALLEL", effectClass: "window", takesValue: true},
 	"--parallel":           {canonical: "LLAMA_ARG_N_PARALLEL", envKey: "LLAMA_ARG_N_PARALLEL", effectClass: "window", takesValue: true},
 	"-kvu":                 {canonical: "LLAMA_ARG_KV_UNIFIED", envKey: "LLAMA_ARG_KV_UNIFIED", effectClass: "window", takesValue: false},
+	"-no-kvu":              {canonical: "LLAMA_ARG_KV_UNIFIED", envKey: "LLAMA_ARG_KV_UNIFIED", effectClass: "window", takesValue: false},
+	"--no-kv-unified":      {canonical: "LLAMA_ARG_KV_UNIFIED", envKey: "LLAMA_ARG_KV_UNIFIED", effectClass: "window", takesValue: false},
 	"--kv-unified":         {canonical: "LLAMA_ARG_KV_UNIFIED", envKey: "LLAMA_ARG_KV_UNIFIED", effectClass: "window", takesValue: false},
 	"-ctk":                 {canonical: "LLAMA_ARG_CACHE_TYPE_K", envKey: "LLAMA_ARG_CACHE_TYPE_K", effectClass: "memory_quality", takesValue: true},
 	"--cache-type-k":       {canonical: "LLAMA_ARG_CACHE_TYPE_K", envKey: "LLAMA_ARG_CACHE_TYPE_K", effectClass: "memory_quality", takesValue: true},
@@ -61,7 +66,6 @@ var llamaServerFlagTable = map[string]llamaOptSpec{
 	"--ubatch-size":        {canonical: "LLAMA_ARG_UBATCH", envKey: "LLAMA_ARG_UBATCH", effectClass: "compute", takesValue: true},
 	"-lm":                  {canonical: "LLAMA_ARG_LOAD_MODE", envKey: "LLAMA_ARG_LOAD_MODE", effectClass: "placement", takesValue: true},
 	"--load-mode":          {canonical: "LLAMA_ARG_LOAD_MODE", envKey: "LLAMA_ARG_LOAD_MODE", effectClass: "placement", takesValue: true},
-	"--mlock":              {canonical: "LLAMA_ARG_MLOCK", envKey: "LLAMA_ARG_MLOCK", effectClass: "placement", takesValue: false},
 	"-ot":                  {canonical: "LLAMA_ARG_OVERRIDE_TENSOR", envKey: "LLAMA_ARG_OVERRIDE_TENSOR", effectClass: "placement", takesValue: true},
 	"--override-tensor":    {canonical: "LLAMA_ARG_OVERRIDE_TENSOR", envKey: "LLAMA_ARG_OVERRIDE_TENSOR", effectClass: "placement", takesValue: true},
 	"-cmoe":                {canonical: "LLAMA_ARG_CPU_MOE", envKey: "LLAMA_ARG_CPU_MOE", effectClass: "placement", takesValue: false},
@@ -71,17 +75,25 @@ var llamaServerFlagTable = map[string]llamaOptSpec{
 	"-fit":                 {canonical: "LLAMA_ARG_FIT", envKey: "LLAMA_ARG_FIT", effectClass: "placement", takesValue: true},
 	"--fit":                {canonical: "LLAMA_ARG_FIT", envKey: "LLAMA_ARG_FIT", effectClass: "placement", takesValue: true},
 	"--spec-type":          {canonical: "LLAMA_ARG_SPEC_TYPE", envKey: "LLAMA_ARG_SPEC_TYPE", effectClass: "speculative", takesValue: true},
-	"-md":                  {canonical: "LLAMA_ARG_MODEL_DRAFT", envKey: "LLAMA_ARG_MODEL_DRAFT", effectClass: "speculative", takesValue: true, isPath: true},
-	"--model-draft":        {canonical: "LLAMA_ARG_MODEL_DRAFT", envKey: "LLAMA_ARG_MODEL_DRAFT", effectClass: "speculative", takesValue: true, isPath: true},
+	"-md":                  {canonical: "LLAMA_ARG_MODEL_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_MODEL", effectClass: "speculative", takesValue: true, isPath: true},
+	"--spec-draft-model":   {canonical: "LLAMA_ARG_MODEL_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_MODEL", effectClass: "speculative", takesValue: true, isPath: true},
+	"--model-draft":        {canonical: "LLAMA_ARG_MODEL_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_MODEL", effectClass: "speculative", takesValue: true, isPath: true},
 	"-ngld":                {canonical: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", envKey: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", effectClass: "speculative", takesValue: true},
+	"--n-gpu-layers-draft": {canonical: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", envKey: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", effectClass: "speculative", takesValue: true},
+	"--spec-draft-ngl":     {canonical: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", envKey: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", effectClass: "speculative", takesValue: true},
 	"--gpu-layers-draft":   {canonical: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", envKey: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", effectClass: "speculative", takesValue: true},
-	"--cache-type-k-draft": {canonical: "LLAMA_ARG_CACHE_TYPE_K_DRAFT", envKey: "LLAMA_ARG_CACHE_TYPE_K_DRAFT", effectClass: "speculative", takesValue: true},
-	"--cache-type-v-draft": {canonical: "LLAMA_ARG_CACHE_TYPE_V_DRAFT", envKey: "LLAMA_ARG_CACHE_TYPE_V_DRAFT", effectClass: "speculative", takesValue: true},
+	"--cache-type-k-draft": {canonical: "LLAMA_ARG_CACHE_TYPE_K_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_K", effectClass: "speculative", takesValue: true},
+	"-ctkd":                {canonical: "LLAMA_ARG_CACHE_TYPE_K_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_K", effectClass: "speculative", takesValue: true},
+	"--spec-draft-type-k":  {canonical: "LLAMA_ARG_CACHE_TYPE_K_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_K", effectClass: "speculative", takesValue: true},
+	"--cache-type-v-draft": {canonical: "LLAMA_ARG_CACHE_TYPE_V_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_V", effectClass: "speculative", takesValue: true},
+	"-ctvd":                {canonical: "LLAMA_ARG_CACHE_TYPE_V_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_V", effectClass: "speculative", takesValue: true},
+	"--spec-draft-type-v":  {canonical: "LLAMA_ARG_CACHE_TYPE_V_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_V", effectClass: "speculative", takesValue: true},
 	"--jinja":              {canonical: "LLAMA_ARG_JINJA", envKey: "LLAMA_ARG_JINJA", effectClass: "template", takesValue: false},
+	"--no-jinja":           {canonical: "LLAMA_ARG_JINJA", envKey: "LLAMA_ARG_JINJA", effectClass: "template", takesValue: false},
 	"--chat-template":      {canonical: "LLAMA_ARG_CHAT_TEMPLATE", envKey: "LLAMA_ARG_CHAT_TEMPLATE", effectClass: "template", takesValue: true},
 	"--chat-template-file": {canonical: "LLAMA_ARG_CHAT_TEMPLATE_FILE", envKey: "LLAMA_ARG_CHAT_TEMPLATE_FILE", effectClass: "template", takesValue: true, isPath: true},
-	"--reasoning-format":   {canonical: "LLAMA_ARG_REASONING_FORMAT", envKey: "LLAMA_ARG_REASONING_FORMAT", effectClass: "template", takesValue: true},
-	"--reasoning-budget":   {canonical: "LLAMA_ARG_REASONING_BUDGET", envKey: "LLAMA_ARG_REASONING_BUDGET", effectClass: "template", takesValue: true},
+	"--reasoning-format":   {canonical: "LLAMA_ARG_REASONING_FORMAT", envKey: "LLAMA_ARG_THINK", effectClass: "template", takesValue: true},
+	"--reasoning-budget":   {canonical: "LLAMA_ARG_REASONING_BUDGET", envKey: "LLAMA_ARG_THINK_BUDGET", effectClass: "template", takesValue: true},
 	"-m":                   {canonical: "LLAMA_ARG_MODEL", envKey: "LLAMA_ARG_MODEL", effectClass: "identity", takesValue: true, isPath: true},
 	"--model":              {canonical: "LLAMA_ARG_MODEL", envKey: "LLAMA_ARG_MODEL", effectClass: "identity", takesValue: true, isPath: true},
 }
@@ -95,8 +107,8 @@ func ParseLlamaServerArgv(argv []string, env map[string]string) LlamaServerLaunc
 		Parser:  LlamaServerParserVersion,
 		Options: map[string]LlamaServerOptionReading{},
 	}
-	parseLlamaEnvInto(&cfg, env)
 	parseLlamaTokensInto(&cfg, argv)
+	parseLlamaEnvInto(&cfg, env)
 	if len(cfg.Options) == 0 {
 		cfg.Options = nil
 	}
@@ -112,6 +124,9 @@ func (c LlamaServerLaunchConfig) ConfigMap() map[string]string {
 	out := make(map[string]string, len(c.Options))
 	for k, opt := range c.Options {
 		out[k] = opt.Value
+		if opt.Source == "argv_env_conflict" {
+			out[k] = FormatArgvEnvConflict(opt.Value, opt.EnvValue)
+		}
 	}
 	return out
 }
@@ -130,10 +145,19 @@ func parseLlamaEnvInto(cfg *LlamaServerLaunchConfig, env map[string]string) {
 		if !ok || strings.TrimSpace(val) == "" {
 			continue
 		}
+		clean := sanitizeLlamaOptionValue(val, spec)
+		if arg, present := cfg.Options[spec.canonical]; present {
+			if arg.Value != clean {
+				arg.Source = "argv_env_conflict"
+				arg.EnvValue = clean
+				cfg.Options[spec.canonical] = arg
+			}
+			continue
+		}
 		cfg.Options[spec.canonical] = LlamaServerOptionReading{
 			CanonicalKey: spec.canonical,
 			EffectClass:  spec.effectClass,
-			Value:        sanitizeLlamaOptionValue(val, spec.isPath),
+			Value:        clean,
 			Source:       "environment",
 		}
 	}
@@ -150,7 +174,10 @@ func parseLlamaTokensInto(cfg *LlamaServerLaunchConfig, argv []string) {
 	}
 	for i := 0; i < len(tokens); i++ {
 		tok := tokens[i]
-		if !strings.HasPrefix(tok, "-") || tok == "-" || tok == "--" {
+		if tok == "--" {
+			break
+		}
+		if !strings.HasPrefix(tok, "-") || tok == "-" {
 			continue
 		}
 		flagName, inlineVal, hasInline := strings.Cut(tok, "=")
@@ -160,16 +187,19 @@ func parseLlamaTokensInto(cfg *LlamaServerLaunchConfig, argv []string) {
 			continue
 		}
 		val, advance, okVal := resolveLlamaTokenValue(flagName, inlineVal, hasInline, spec, tokens, i)
-		if !okVal {
+		if !okVal || val == "" {
 			cfg.UnrecognizedOptionCount++
 			continue
 		}
 		i += advance
-		recordLlamaArgvOption(cfg, spec, sanitizeLlamaOptionValue(val, spec.isPath))
+		recordLlamaArgvOption(cfg, spec, sanitizeLlamaOptionValue(val, spec))
 	}
 }
 
 func resolveLlamaTokenValue(flagName, inlineVal string, hasInline bool, spec llamaOptSpec, tokens []string, idx int) (string, int, bool) {
+	if flagName == "--no-jinja" || flagName == "--no-kv-unified" || flagName == "-no-kvu" {
+		return "false", 0, !hasInline
+	}
 	if !spec.takesValue {
 		if hasInline {
 			return inlineVal, 0, true
@@ -178,6 +208,9 @@ func resolveLlamaTokenValue(flagName, inlineVal string, hasInline bool, spec lla
 	}
 	if hasInline {
 		return inlineVal, 0, true
+	}
+	if idx+1 < len(tokens) && tokens[idx+1] == "-1" && (spec.canonical == "LLAMA_ARG_REASONING_BUDGET" || spec.canonical == "LLAMA_ARG_N_PARALLEL") {
+		return "-1", 1, true
 	}
 	if idx+1 < len(tokens) && !strings.HasPrefix(tokens[idx+1], "-") {
 		return tokens[idx+1], 1, true
@@ -189,35 +222,48 @@ func resolveLlamaTokenValue(flagName, inlineVal string, hasInline bool, spec lla
 }
 
 func recordLlamaArgvOption(cfg *LlamaServerLaunchConfig, spec llamaOptSpec, val string) {
-	existing, hadEnv := cfg.Options[spec.canonical]
-	if hadEnv && existing.Source == "environment" && existing.Value != val {
-		cfg.Options[spec.canonical] = LlamaServerOptionReading{
-			CanonicalKey: spec.canonical,
-			EffectClass:  spec.effectClass,
-			Value:        val,
-			Source:       "argv_env_conflict",
-			EnvValue:     existing.Value,
-		}
-		return
+	if prev, ok := cfg.Options[spec.canonical]; ok && spec.canonical == "LLAMA_ARG_SPEC_TYPE" {
+		// common/arg.cpp appends --spec-type occurrences in argument order.
+		val = prev.Value + "," + val
 	}
-	cfg.Options[spec.canonical] = LlamaServerOptionReading{
-		CanonicalKey: spec.canonical,
-		EffectClass:  spec.effectClass,
-		Value:        val,
-		Source:       "argv",
-	}
+	cfg.Options[spec.canonical] = LlamaServerOptionReading{CanonicalKey: spec.canonical, EffectClass: spec.effectClass, Value: val, Source: "argv"}
 }
 
-func sanitizeLlamaOptionValue(raw string, isPath bool) string {
-	trimmed := strings.TrimSpace(raw)
-	if isPath {
-		sum := sha256.Sum256([]byte(trimmed))
+// Never copy arbitrary launch text into a fingerprint. Keep an opaque
+// equality boundary for templates, tensor expressions and unknown values.
+func sanitizeLlamaOptionValue(raw string, spec llamaOptSpec) string {
+	if spec.isPath {
+		sum := sha256.Sum256([]byte(raw))
 		return "path_sha256:" + hex.EncodeToString(sum[:8])
 	}
-	if len(trimmed) > 128 {
-		trimmed = trimmed[:128]
+	if spec.canonical == "LLAMA_ARG_SPEC_TYPE" {
+		if validSpecTypes(raw) {
+			return raw
+		}
+	} else if spec.canonical != "LLAMA_ARG_CHAT_TEMPLATE" && spec.canonical != "LLAMA_ARG_OVERRIDE_TENSOR" {
+		if n, err := strconv.ParseInt(raw, 10, 32); err == nil && strconv.FormatInt(n, 10) == raw {
+			return raw
+		}
+		switch raw {
+		case "true", "false", "on", "off", "auto", "none", "all", "mmap", "mlock", "mmap+mlock", "dio", "deepseek", "deepseek-legacy",
+			"f32", "f16", "bf16", "f8_e4m3", "q8_0", "q4_0", "q4_1", "iq4_nl", "q5_0", "q5_1":
+			return raw
+		}
 	}
-	return trimmed
+	sum := sha256.Sum256([]byte(raw))
+	return "value_sha256:" + hex.EncodeToString(sum[:])
+}
+
+func validSpecTypes(raw string) bool {
+	for mode := range strings.SplitSeq(raw, ",") {
+		switch mode {
+		case "none", "draft-simple", "draft-eagle3", "draft-mtp", "draft-dflash", "draft-dspark", "draft-dflash2", "draft-lilicorr",
+			"ngram-simple", "ngram-map-k", "ngram-map-k4v", "ngram-mod", "ngram-cache":
+		default:
+			return false
+		}
+	}
+	return raw != ""
 }
 
 // ExpectedBuild declares operator-expected runtime build metadata checked
@@ -266,4 +312,39 @@ func CheckBuildExpectation(expected ExpectedBuild, buildInfo, systemInfo string)
 		return BuildExpectationResult{State: "build_expectation_unmet", Mismatches: mismatches}
 	}
 	return BuildExpectationResult{State: "met"}
+}
+
+const ConfigSourceLlamaStartup = "listener-startup"
+
+// Only typed, redacted fields cross into the fingerprint. Record the
+// parser and provenance of each setting. Unknown option text stays local.
+func llamaStartupConfig(launch LlamaServerLaunchConfig) (map[string]string, string) {
+	if launch.Truncated || len(launch.Options) == 0 {
+		return map[string]string{}, ConfigSourceUnobserved
+	}
+	config := launch.ConfigMap()
+	config["FITR_LLAMA_PARSER"] = launch.Parser
+	if launch.UnrecognizedOptionCount > 0 {
+		config["FITR_LLAMA_UNKNOWN_COUNT"] = strconv.Itoa(launch.UnrecognizedOptionCount)
+	}
+	for key, option := range launch.Options {
+		config["FITR_SOURCE_"+key] = option.Source
+	}
+	return config, ConfigSourceLlamaStartup
+}
+
+// SpeculationNote never interprets a launch request as a measured draft
+// acceptance count. Avoid rendering arbitrary input from imported records.
+func (f Fingerprint) SpeculationNote() string {
+	if f.ConfigSource != ConfigSourceLlamaStartup {
+		return ""
+	}
+	mode := f.Config["LLAMA_ARG_SPEC_TYPE"]
+	if mode == "" && f.Config["LLAMA_ARG_MODEL_DRAFT"] == "" {
+		return ""
+	}
+	if !validSpecTypes(mode) {
+		mode = "unresolved"
+	}
+	return "speculative decoding setting " + mode + ". Draft acceptance unobserved."
 }

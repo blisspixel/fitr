@@ -631,6 +631,9 @@ func (d *textDisplay) resultPerformance(w io.Writer, m Meta, width int) {
 	}
 	fmt.Fprintf(w, "\n%s\n", d.pal.wrap(d.pal.Head, "performance"))
 	d.resultPrimaryPerformance(w, m, width)
+	if m.Analysis != nil && m.Analysis.Performance.Speculation != "" {
+		d.footer(w, m.Analysis.Performance.Speculation, width, 2, 4, d.pal.Muted)
+	}
 	d.resultAuxiliaryLatency(w, m.Analysis, width)
 	if m.FirstRunSlow {
 		d.footer(w, fmt.Sprintf("! first decode repeat was %.1fx slower than the settled repeats",

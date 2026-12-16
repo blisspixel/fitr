@@ -110,6 +110,7 @@ type PerformanceObservation struct {
 }
 
 type Performance struct {
+	Speculation                string                 `json:"speculation,omitempty"`
 	DecodeTPS                  PerformanceObservation `json:"decode_tps"`
 	PrefillTPS                 PerformanceObservation `json:"prefill_tps"`
 	TTFTSeconds                PerformanceObservation `json:"ttft_seconds"`

@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strconv"
 	"time"
 
@@ -14,15 +12,7 @@ import (
 // Resolve the listener at phase boundaries, and check its start ticks
 // during sampling. Never persist a PID, an executable path or a boot tick.
 func startListenerObservation(ctx context.Context, ep listen.Endpoint) *listenerObservation {
-	pid, err := listen.ListeningPID(ep)
-	if err != nil {
-		return nil
-	}
-	exe, err := os.Readlink(filepath.Join("/proc", strconv.Itoa(pid), "exe"))
-	if err != nil || filepath.Base(exe) != "llama-server" {
-		return nil
-	}
-	ticks, err := listen.ProcessStartTicks(pid)
+	pid, ticks, err := listen.LlamaListener(ep)
 	if err != nil {
 		return nil
 	}
