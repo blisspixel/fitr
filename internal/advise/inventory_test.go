@@ -599,6 +599,17 @@ func TestJoinLowMemoryUnprovenUsesCtxRemedy(t *testing.T) {
 	}
 }
 
+func TestJoinStarsExactWindowInNextCommand(t *testing.T) {
+	table := Join(InventoryQuery{
+		Tags:   []InstalledModel{{Name: "llama", Size: 5 * GiB, Arch: llama8B()}},
+		HaveGB: 5.75, HaveSrc: "nvidia-smi",
+	})
+	row := table.Rows[0]
+	if !strings.Contains(row.Next, "--ctx 6144") || !strings.Contains(row.Windows, "*6k ok") {
+		t.Fatalf("next %q disagrees with %q", row.Next, row.Windows)
+	}
+}
+
 func TestJoinNVIDIAUnifiedIdentityDoesNotTurnProbeIntoFitBudget(t *testing.T) {
 	table := Join(InventoryQuery{
 		Tags:    []InstalledModel{{Name: "llama3.1:8b", Size: 5 * GiB, Arch: llama8B()}},

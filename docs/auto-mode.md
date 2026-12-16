@@ -172,6 +172,8 @@ fitr auto resume auto-<id>
 fitr auto adopt auto-<id>
 ```
 
+<img src="assets/auto.svg?v=0.11.3" alt="Auto fitting fixture with a confirmed preselected model, separate evidence progress and consumed allowances, and explicit adoption" width="820">
+
 Status leads with the role, current selection, candidate and acceptance state.
 The fixed preselected choice remains visible while other candidates collect
 confirmation evidence and before manual adoption.

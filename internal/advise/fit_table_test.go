@@ -58,8 +58,8 @@ func TestContextFitLlamaTable(t *testing.T) {
 	if saw32k.Tier != Incompatible || !saw32k.Requested {
 		t.Fatalf("32k = %+v, want requested incompatible", saw32k)
 	}
-	if !saw8k.Suggested && !suggestedAt(tble, 16384) {
-		t.Fatal("largest compatible window should be suggested when requested does not fit")
+	if !suggestedAt(tble, 24576) || saw8k.Suggested || suggestedAt(tble, 16384) {
+		t.Fatalf("want the 24k remedy, got %q", CompactWindows(tble))
 	}
 	got := CompactWindows(tble)
 	if !strings.Contains(got, "8k ok") || !strings.Contains(got, ">32k no") {
@@ -67,6 +67,44 @@ func TestContextFitLlamaTable(t *testing.T) {
 	}
 	if !strings.Contains(got, "*") {
 		t.Fatalf("suggested window must be marked: %q", got)
+	}
+}
+
+func TestFitSuggestionMatchesRemedy(t *testing.T) {
+	for _, want := range []int{512, 8192, 22784} {
+		in := Input{
+			WeightsB: 5 * GiB, HaveGB: 5 + float64(want+127)/8192, HaveSrc: "--vram-gb",
+			Ctx: 32768, Arch: llama8B(), Backend: "ollama",
+			Timings: []SavedTiming{{Ctx: want, DecodeTPS: 11}},
+		}
+		r := Evaluate(in)
+		if r.Tier != LowMemory || r.FlagValue != want || !suggestedAt(r.Fit, want) {
+			t.Errorf("want %d, got %q with %q", want, r.Remedy, CompactWindows(r.Fit))
+			continue
+		}
+		last := 0
+		for _, p := range r.Fit.Points {
+			if p.Ctx <= last || p.Suggested != (p.Ctx == want) || p.Requested != (p.Ctx == in.Ctx) {
+				t.Errorf("unexpected order or marker in %q", CompactWindows(r.Fit))
+			}
+			if p.Suggested && (p.Tier != Compatible || p.NeedGB != r.FitsGB || p.OtherKnown ||
+				p.AllocationEvidence != allocationProjection || p.DecodeTPS != 11) {
+				t.Errorf("incorrect evidence on suggested point %+v", p)
+			}
+			last = p.Ctx
+		}
+	}
+}
+
+func TestFitRemedyRespectsArtifactLimit(t *testing.T) {
+	arch := llama8B()
+	arch.MaxCtx = 16384
+	r := Evaluate(Input{Arch: arch, WeightsB: 5 * GiB, HaveGB: 8, Ctx: 32768, Backend: "ollama"})
+	if r.KVRemedy != "" {
+		t.Errorf("alternate cache cannot keep a context beyond the declared limit: %s", r.KVRemedy)
+	}
+	if r.FlagValue != arch.MaxCtx || !suggestedAt(r.Fit, r.FlagValue) {
+		t.Fatalf("remedy %q exceeds model window in %q", r.Remedy, CompactWindows(r.Fit))
 	}
 }
 

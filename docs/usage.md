@@ -60,6 +60,11 @@ If the executable directory is not writable or a package manager owns the
 path, use that package manager or rerun the installer. No automatic update
 check occurs during ordinary commands.
 
+If GitHub rate limits the anonymous check, fitr reports the HTTP status and
+any valid retry delay or quota reset time in UTC. It omits the response body.
+You can still use the [installer](#install), which downloads release assets
+directly. The updater continues to require the stable release metadata.
+
 The checksum binds the binary to the manifest published with the same GitHub
 release. It detects corruption and mismatched assets; it is not an independent
 publisher signature.
@@ -96,6 +101,27 @@ Terminal views of the loop, regenerated from the real printers:
 <img src="assets/apply.svg?v=0.11.3" alt="fitr apply (demo data)" width="820">
 <img src="assets/board.svg?v=0.11.3" alt="fitr board (demo data)" width="820">
 <img src="assets/top.svg?v=0.11.3" alt="fitr top (demo data)" width="820">
+
+### After the first run
+
+A quick run checks setup and can reveal a failure. To compare two models,
+keep the context, repeats and `--seedset` fixed. Use `fitr compare` or
+`fitr board` to inspect comparable results. A [decision spec](decisions.md)
+can apply requirements to the same sealed evidence. Missing required
+evidence leaves the decision unresolved with exit code 4.
+
+For a long document or repository, [test the task at depth](context-quality.md).
+A short prompt can exercise the allocation without exercising that much input.
+For a loaded llama-server router, use `fitr advise <router-model-id> --runtime-memory`
+to see [allocations by pool](backends.md#llama-server-router-memory).
+`--ctx N` checks the total across slots.
+
+For a shared server, start with [serving experiments](#serving-experiments).
+A [staging probe](#staging-endpoint-probes) starts with a network-free preview.
+[Saved vLLM windows](#saved-vllm-counter-windows) can reveal foreign traffic
+without sending requests. See the [team endpoint roadmap](../ROADMAP.md#team-endpoint-qualification)
+for the remaining deployment checks. A [shell agent](agent-interop.md#use-fitr-from-a-shell)
+can follow the same commands and request JSON where supported.
 
 ### Bounded fitting
 
@@ -146,8 +172,9 @@ requires a new plan before start or resume. Failed checks keep the task, seed, p
 and hashes. The response is not retained and is not reconstructed.
 
 `fitr auto` collects an explicit installed shortlist for one role under a fixed
-runtime configuration. The first runtime owner supports Windows CPU-only
-machines or one NVIDIA GPU with Ollama. It checks feasibility and resources
+runtime configuration. The owned Ollama runtime supports Windows and Linux on
+CPU-only machines or one NVIDIA GPU. Linux tests use a mock binary and live
+Linux ownership acceptance remains open. It checks feasibility and resources
 before inference, charges each actual request before dispatch, protects a
 fresh confirmation allowance, and retains uncertainty and failed quality
 floors. Manual adoption is the default.
@@ -624,8 +651,11 @@ another exact-context runtime receipt provides a total. `--fit` remains a
 descriptive allocator projection and is not attached to a context row until
 its final context and placement are captured.
 Decode/prefill appear only from a saved run at that ctx. Hybrid recurrent
-models skip the algebraic table until a measurement exists. The suggested
-row is the largest window that still fits when the requested one does not.
+models skip the algebraic table until a measurement exists. When memory
+requires a shorter window, the starred row shows the same context as the
+remedy and next command, even between the usual rows. This projection rounds
+down to a multiple of 256 tokens, with a minimum of 512 and the model's
+declared maximum when available. Verify it with a run at that context.
 
 ## Reading performance and capacity
 
@@ -1305,12 +1335,21 @@ eviction receipt remains open.
 ### Depth ladder and counterbalanced A/B plans
 
 Seal a speed-by-depth ladder plan without contacting a runtime. Private
-operator content passed via `--content` is hashed by SHA-256 and byte length
-only; raw text never enters plans or receipts:
+operator content passed via `--content` contributes only a SHA-256 digest
+and byte count. Supply one regular file or a flat directory of up to 1,024
+regular files, at most 32 MiB total. Directory inputs are concatenated in
+filename order. A link or subdirectory stops the plan. Specify ascending
+token targets and a nonnegative time limit in whole seconds.
 
 ```bash
 fitr experiment depth qwen3:8b --targets 2048,32768,131072 --content ./corpus --step-time-limit 3h --plan-out depth-plan.json
 ```
+
+This command writes a plan only. A `cold_prefill_seconds_at` decision needs
+one measured step for the planned target, a prompt reaching that target,
+verified zero cached tokens and a positive finite duration. A changed plan,
+duplicate step, missing measurement or projected skip remains unresolved.
+An elapsed time does not establish task quality at that depth.
 
 Seal a counterbalanced two-endpoint runtime A/B plan (refusing differing
 artifact digests so model changes cannot masquerade as runtime changes):

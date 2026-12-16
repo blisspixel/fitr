@@ -53,7 +53,7 @@ const (
 	maxRowName         = 256
 )
 
-var modelSetDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+var sha256DigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // ModelSetMember is one declared participant. PlacementIntention is the
 // operator's intention, not an observed placement.
@@ -167,7 +167,7 @@ func (plan ModelSetPlan) validateWithoutDigest() error {
 	if err := plainToken(plan.DeviceKey, 8, 512); err != nil {
 		return fmt.Errorf("model-set plan device key: %w", err)
 	}
-	if plan.CapacityPolicySHA256 != "" && !modelSetDigest.MatchString(plan.CapacityPolicySHA256) {
+	if plan.CapacityPolicySHA256 != "" && !sha256DigestPattern.MatchString(plan.CapacityPolicySHA256) {
 		return errors.New("model-set capacity policy digest is invalid")
 	}
 	if len(plan.Members) < minModelSetMembers || len(plan.Members) > maxModelSetMembers {
@@ -189,7 +189,7 @@ func (plan ModelSetPlan) validateWithoutDigest() error {
 }
 
 func (member ModelSetMember) validate() error {
-	if !modelSetDigest.MatchString(member.ArtifactDigest) {
+	if !sha256DigestPattern.MatchString(member.ArtifactDigest) {
 		return errors.New("model-set member artifact digest is invalid")
 	}
 	if err := token(member.Role); err != nil {
@@ -377,7 +377,7 @@ func oneRowProblem(kind string, row ResidentRow) string {
 	if row.Name == "" || len(row.Name) > maxRowName || hasControl(row.Name) || strings.TrimSpace(row.Name) != row.Name {
 		return "a recorded row name is missing or not plain"
 	}
-	if row.Digest != "" && !modelSetDigest.MatchString(row.Digest) {
+	if row.Digest != "" && !sha256DigestPattern.MatchString(row.Digest) {
 		return "a recorded row digest is not a sha256"
 	}
 	if !knownRowState(row.State) {

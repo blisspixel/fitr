@@ -4,10 +4,31 @@ This document tracks the evidence required for the 1.0 release. Automated
 protocol tests are necessary, but they do not replace a native binary running
 against real serving runtimes on clean operating-system installs.
 
-Last updated: 2026-12-05. The recent receipts below cover their exact tagged
+Last updated on 2026-12-16. The recent receipts below cover their exact tagged
 revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
+
+### 0.11.28 release receipt
+
+[Release 0.11.28](https://github.com/blisspixel/fitr/releases/tag/v0.11.28)
+points to `36ad14e753756777c49dcdda61f9d3bd24cdceb0`.
+[Main CI](https://github.com/blisspixel/fitr/actions/runs/49702198733)
+passed at 82.18% aggregate coverage. The same revision passed
+[Linux x64 and macOS Arm64 native acceptance](https://github.com/blisspixel/fitr/actions/runs/49704560845)
+and all three [tagged installer checks](https://github.com/blisspixel/fitr/actions/runs/49708843912).
+The first upload stopped because the owner draft was absent. Creating the
+draft and rerunning the failed job completed verification without moving
+the tag. For future releases, create the owner draft before pushing the tag.
+
+The downloaded release contained ten files. All nine payloads matched
+`SHA256SUMS`. A clean Windows amd64 build with Go 1.27.5, `CGO_ENABLED=0`,
+`-trimpath` and `-ldflags="-s -w"` matched the release executable. The
+installed update from 0.11.25 printed `fitr 0.11.28` and matched SHA-256
+`427b0dc9b2a716dbffa36905d36f39ebcfc4d9858adaf97f02f573135d9c483c`.
+Linux owned runtime checks used a mock executable. Live Linux Ollama
+acceptance and the [historical Defender investigation](#windows-antivirus-investigation-december-2-2026)
+remain open.
 
 ### 0.11.23 release receipt
 

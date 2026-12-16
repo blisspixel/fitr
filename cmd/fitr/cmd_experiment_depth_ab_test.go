@@ -10,6 +10,18 @@ import (
 	"github.com/blisspixel/fitr/internal/experiment"
 )
 
+func TestDepthRefusesLossyPlanInputs(t *testing.T) {
+	for _, args := range [][]string{
+		{"model", "--step-time-limit", "500ms"},
+		{"model", "--targets", "2048,,32768"},
+	} {
+		_, _, code := captureCommandOutput(t, func() int { return cmdExperimentDepth(args) })
+		if code != exitUsage {
+			t.Errorf("%v: exit=%d, want usage", args, code)
+		}
+	}
+}
+
 func TestExperimentDepthAndABCLIPlanSealing(t *testing.T) {
 	dir := t.TempDir()
 	corpus := filepath.Join(dir, "corpus.txt")

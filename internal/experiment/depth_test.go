@@ -1,6 +1,7 @@
 package experiment
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,66 @@ import (
 
 	"github.com/blisspixel/fitr/internal/record"
 )
+
+func TestSealPrivateContentRejectsPartialDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "file"), []byte("sample"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "subdir"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SealPrivateContent(dir); err == nil {
+		t.Fatal("silently sealed only the top-level file")
+	}
+}
+
+func TestDepthRejectsUnsealedOrUnplannedColdEvidence(t *testing.T) {
+	model := record.ModelIdentity{Resolved: "sample"}
+	plan, err := NewDepthPlan(model, "dev", []int{2048}, SealedContentDescriptor{Kind: "synthetic"}, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero := 0
+	step := DepthStepObservation{TargetTokens: 2048, PromptTokens: 2048, Outcome: "measured",
+		CacheKnown: true, CachedTokens: &zero, PrefillSeconds: 5}
+	check := func(report DepthReport, target int) {
+		t.Helper()
+		if state, reason := report.SatisfiesColdPrefillRequirement(target, 10, false); state != "unresolved" {
+			t.Errorf("unexpected %s: %s", state, reason)
+		}
+	}
+	report := AnalyzeDepth(plan, []DepthStepObservation{step})
+	report.Plan.DeviceKey = "changed"
+	check(report, 2048)
+	check(AnalyzeDepth(plan, []DepthStepObservation{step, step}), 2048)
+	unplanned := step
+	unplanned.TargetTokens = 1024
+	check(AnalyzeDepth(plan, []DepthStepObservation{unplanned}), 1024)
+	step.PrefillSeconds = 0
+	missing := AnalyzeDepth(plan, []DepthStepObservation{step})
+	check(missing, 2048)
+	if !strings.Contains(missing.Summary, "measured=0") {
+		t.Errorf("missing duration counted as measured: %s", missing.Summary)
+	}
+	step.PrefillSeconds = math.MaxFloat64
+	if seconds, ok := ProjectColdPrefillSeconds([]DepthStepObservation{step}, 4096); ok {
+		t.Errorf("overflow produced a projection of %g seconds", seconds)
+	}
+}
+
+func TestNewDepthPlanRequiresConsistentContent(t *testing.T) {
+	for _, content := range []SealedContentDescriptor{
+		{Kind: "real", ByteLength: 1},
+		{Kind: "real", SHA256: "sha256:abc", ByteLength: 1},
+		{Kind: "real", SHA256: OutputDigest("x")},
+		{Kind: "synthetic", ByteLength: 1},
+	} {
+		if _, err := NewDepthPlan(record.ModelIdentity{Resolved: "sample"}, "dev", []int{1024}, content, 0); err == nil {
+			t.Errorf("accepted invalid descriptor %+v", content)
+		}
+	}
+}
 
 func TestSealPrivateContentAndDepthPlanProjectionAndGating(t *testing.T) {
 	dir := t.TempDir()
@@ -62,7 +123,7 @@ func TestSealPrivateContentAndDepthPlanProjectionAndGating(t *testing.T) {
 }
 
 func TestSatisfiesColdPrefillThreeRowFixtureAndUnderTargetPrompt(t *testing.T) {
-	realContent := SealedContentDescriptor{Kind: "real", SHA256: "sha256:abc", ByteLength: 4096}
+	realContent := SealedContentDescriptor{Kind: "real", SHA256: OutputDigest(strings.Repeat("x", 4096)), ByteLength: 4096}
 	plan, err := NewDepthPlan(record.ModelIdentity{Resolved: "qwen3"}, "dev1", []int{245760}, realContent, 1800)
 	if err != nil {
 		t.Fatal(err)

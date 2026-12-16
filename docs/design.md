@@ -240,6 +240,27 @@ repeat of one artifact. The method is in [statistics](statistics.md).
 
 ---
 
+## What fitr refuses to claim
+
+- A file size, a cache projection, a pool limit, available memory, observed
+  allocation and sustained residency answer different questions. One model's
+  memory use cannot establish that two models fit at once.
+- A fast reply can fail a structured check, repeat a removed tool call or
+  degenerate. A timing ratio alone cannot identify a hardware cause.
+- A capability declaration can route a test. Only a behavioral observation
+  can earn a PASS. Missing evidence stays unresolved.
+- A changed runtime-bound artifact needs a new measurement. Exploration can
+  select a candidate, and only a fresh sealed confirmation can qualify it.
+- The harness verifies the outcome independently. With `fitr run` on Linux,
+  coding and agent scores require bubblewrap. A missing sandbox stays SKIP
+  and `--allow-unsafe-exec` stays inconclusive.
+- `fitr apply` prints a recipe. fitr leaves the user's serving runtime
+  untouched. The [Omarchy panel](omarchy.md) only displays existing evidence.
+
+CLI, TUI, JSON and HTML read the same analysis of validated records.
+Renderers never decide a verdict. See [privacy and storage](privacy.md)
+for the boundaries on sharing results.
+
 ## Known limits
 
 Current schema-6 results have one derived analysis boundary. After the sealed
@@ -286,10 +307,12 @@ bytes and derives only the non-accelerator remainder. On unified-memory systems
 that arithmetic does not identify exclusive pools, spill, layer placement, or
 host traffic.
 
-New results use `fitr.scoring.policy.v9`. Policy v4 keeps auxiliary latency
+New results use `fitr.scoring.policy.v10`. The [interval policy](statistics.md)
+fixes within-family correlation at one before the run to keep verdicts
+monotone. Policy v4 keeps auxiliary latency
 states out of behavior-verdict prose; v5 additionally requires the gated
 request's own residency receipt before a loaded-TTFT gate can clear. Sealed
-schema-6 results written with policies v3 through v8 are reconstructed with
+schema-6 results written with policies v3 through v9 are reconstructed with
 their original scorers and remain valid. Policy v6 separates declared
 capability availability from behavioral PASS and replaces broad need labels
 with the exact evidence each row establishes. Policy v6 also describes every
@@ -481,14 +504,14 @@ quality still require separate evidence. See [source resolution](source-resoluti
 
 A verdict without a remedy is half an answer. `fitr advise` prints
 Compatible / Low memory / Incompatible, and every negative tier carries the
-flag that fixes it and the GB that results (`try num_ctx=4096 -> fits in
-19.4 GB`). `fitr run --ctx 4096` measures that setting; `fitr apply` prints
+flag that fixes it and the GiB that results (`try num_ctx=4096 -> fits in
+19.4 GiB`). `fitr run --ctx 4096` measures that setting; `fitr apply` prints
 how to persist it and does not restart the server. "Too large" is a dead
 end; the flag is the product. MoE decode class uses active parameters, not
 total. The request context is on the scorecard, the HTML fingerprint, and
 the board header, because a number without its config is meaningless.
 `fitr advise` also prints a context-fit table at several windows so the
-4k / 8k / 16k choice is a row with a GB, not folklore. The derived other
+4k / 8k / 16k choice is visible in GiB. The derived other
 resident remainder stays `n/a` until `--load` observes total allocation at
 that exact context. `--fit` is shown separately as an unbound projection until
 its effective context and placement can be sealed.

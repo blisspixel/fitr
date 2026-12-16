@@ -23,6 +23,8 @@ test. All ideas remain `unmeasured`. A plan prints the next evidence steps;
 it does not claim an experiment has run. Different claims, roles, or harnesses
 remain different ideas. Identical ideas retain their original capture time.
 
+<img src="assets/discovery.svg?v=0.11.3" alt="Discovery inbox fixture with a linked metadata receipt, an unverified claim and an unmeasured classifier idea" width="820">
+
 The inbox lives in `<results directory>/.discovery/`, with one digest-named
 JSON file per idea and a 1,000-entry limit. Files use the private results
 storage conventions. Source URLs and claims are retained locally, including

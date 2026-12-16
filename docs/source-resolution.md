@@ -26,6 +26,8 @@ fitr source resolve hf --repo owner/model --revision main \
   --allow-architecture qwen3 --require-first-party
 ```
 
+<img src="assets/source.svg?v=0.11.3" alt="Source metadata fixture with a pinned file, declared size, a projector candidate and unresolved local fit" width="1000">
+
 ## Who published it, and from what
 
 The receipt records the repository's author, every base model it declares, and

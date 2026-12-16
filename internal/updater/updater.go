@@ -338,10 +338,31 @@ func (c *Client) request(ctx context.Context, url, accept string) (*http.Respons
 	}
 	if response.StatusCode != http.StatusOK {
 		defer response.Body.Close()
-		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		return nil, fmt.Errorf("%s returned HTTP %d: %s", url, response.StatusCode, strings.TrimSpace(string(body)))
+		return nil, releaseHTTPError(response)
 	}
 	return response, nil
+}
+
+// Error bodies can contain the caller's address and asset URLs can carry
+// signed parameters. Only report the status and validated retry information.
+func releaseHTTPError(response *http.Response) error {
+	status, h := response.StatusCode, response.Header
+	exhausted := h.Get("X-RateLimit-Remaining") == "0"
+	retry, _ := strconv.ParseUint(h.Get("Retry-After"), 10, 32)
+	limited := status == http.StatusTooManyRequests || status == http.StatusForbidden && (exhausted || retry > 0)
+	if !limited {
+		return fmt.Errorf("GitHub HTTP %d", status)
+	}
+	message := fmt.Sprintf("GitHub rate limit reached (HTTP %d)", status)
+	if retry > 0 {
+		return fmt.Errorf("%s, retry in %d seconds", message, retry)
+	}
+	if exhausted {
+		if reset, err := strconv.ParseUint(h.Get("X-RateLimit-Reset"), 10, 32); err == nil && reset > 0 {
+			return fmt.Errorf("%s, resets at %s", message, time.Unix(int64(reset), 0).UTC().Format(time.DateTime+" MST"))
+		}
+	}
+	return errors.New(message)
 }
 
 func (c *Client) fetch(ctx context.Context, url string, limit int64, accept string) ([]byte, error) {

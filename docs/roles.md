@@ -86,6 +86,8 @@ are not a joint confidence interval, probability, or adoption trigger.
 
 ## Read the result
 
+<img src="assets/roles.svg?v=0.11.3" alt="Role review fixture showing a qualified daily model and a smaller model that fails the quality floor" width="900">
+
 | State | Meaning |
 |---|---|
 | `empty` | No candidate evidence is attached. |

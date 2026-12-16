@@ -199,6 +199,37 @@ func TestDownloadRejectsChecksumMismatchAndRemovesStage(t *testing.T) {
 	}
 }
 
+func TestLookupKeepsHTTPFailuresPrivate(t *testing.T) {
+	for _, tc := range []struct {
+		name                    string
+		status                  int
+		remaining, reset, retry string
+		want                    string
+	}{
+		{"quota", 403, "0", "1800000000", "", "rate limit reached (HTTP 403), resets at 2027-01-15 08:00:00 UTC"},
+		{"throttled", 429, "", "", "45", "rate limit reached (HTTP 429), retry in 45 seconds"},
+		{"bad reset", 403, "0", "not-a-time", "", "rate limit reached (HTTP 403)"},
+		{"overflow", 429, "0", "9223372036854775807", "-1", "rate limit reached (HTTP 429)"},
+		{"forbidden", 403, "10", "1800000000", "", "HTTP 403"},
+		{"gateway", 502, "0", "1800000000", "", "HTTP 502"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("X-RateLimit-Remaining", tc.remaining)
+				w.Header().Set("X-RateLimit-Reset", tc.reset)
+				w.Header().Set("Retry-After", tc.retry)
+				http.Error(w, `{"message":"private address 192.0.2.1"}`, tc.status)
+			}))
+			defer server.Close()
+			client := &Client{HTTPClient: server.Client(), LatestURL: server.URL + "?private=1"}
+			_, err := client.Lookup(t.Context(), "1.2.3")
+			if err == nil || err.Error() != "read latest release: GitHub "+tc.want {
+				t.Fatalf("unexpected diagnostic: %v", err)
+			}
+		})
+	}
+}
+
 func TestFetchRejectsOversizedResponseAndHTTPFailure(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/failure" {
