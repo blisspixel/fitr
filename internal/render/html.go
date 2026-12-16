@@ -453,6 +453,9 @@ func htmlContextTasksFrom(tasks *analysis.ContextTasks) *htmlContextTasks {
 
 func htmlCapacityFacts(capacity analysis.Capacity) []htmlKV {
 	var facts []htmlKV
+	if capacity.PagingReason != "" {
+		facts = append(facts, htmlKV{K: "memory pressure", V: capacity.PagingReason})
+	}
 	if policy := capacity.Policy; policy != nil {
 		facts = append(facts, htmlKV{K: "resource domain", V: strings.ReplaceAll(policy.ResourceDomain, "_", " ")})
 		facts = appendHTMLBytes(facts, "addressable", policy.AddressableBytes, policy.AddressableSource)

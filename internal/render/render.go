@@ -753,10 +753,13 @@ func (d *textDisplay) resultCapacity(w io.Writer, m Meta, width int) {
 		capacityReport = &m.Analysis.Capacity
 	}
 	if m.ResidentGB <= 0 && (capacityReport == nil ||
-		capacityReport.Policy == nil && capacityReport.Prediction == nil) {
+		capacityReport.Policy == nil && capacityReport.Prediction == nil && capacityReport.PagingReason == "") {
 		return
 	}
 	fmt.Fprintf(w, "\n%s\n", d.pal.wrap(d.pal.Head, "capacity"))
+	if capacityReport != nil && capacityReport.PagingReason != "" {
+		d.footer(w, capacityReport.PagingReason, width, 2, 4, d.pal.Warn)
+	}
 	if capacityReport != nil && capacityReport.Policy != nil {
 		d.resultCapacityPolicy(w, capacityReport.Policy, width)
 	}

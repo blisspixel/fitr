@@ -466,7 +466,11 @@ func makeBoardRow(result *Result, excluded *boardExclusions) render.BoardRow {
 		}
 	}
 	meta := resultMeta(result, result.Profile)
-	return render.BoardRow{
+	var pagingReason string
+	if meta.Analysis != nil {
+		pagingReason = meta.Analysis.Capacity.PagingReason
+	}
+	return render.BoardRow{PagingReason: pagingReason,
 		Model: result.Model, ParamSize: result.ModelMeta.Details.ParameterSize,
 		Quant:      result.ModelMeta.Details.QuantizationLevel,
 		DecodeMean: meta.DecodeMean, DecodeSD: meta.DecodeSD,

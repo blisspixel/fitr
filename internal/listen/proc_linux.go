@@ -147,6 +147,9 @@ func listenerEnviron(root string, ep Endpoint, read func(string, int) (map[strin
 	return env, nil
 }
 
+// ProcessStartTicks identifies the process instance currently using pid.
+func ProcessStartTicks(pid int) (uint64, error) { return processStartTicks(procRoot, pid) }
+
 func processStartTicks(root string, pid int) (uint64, error) {
 	data, err := boundedio.ReadFile(filepath.Join(root, strconv.Itoa(pid), "stat"), maxProcStatBytes)
 	if err != nil {

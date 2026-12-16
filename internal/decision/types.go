@@ -426,6 +426,7 @@ type Action struct {
 }
 
 type Evaluation struct {
+	PagingReason string                 `json:"paging_reason,omitempty"`
 	Schema       string                 `json:"schema"`
 	SpecSHA256   string                 `json:"spec_sha256"`
 	SpecName     string                 `json:"spec_name"`

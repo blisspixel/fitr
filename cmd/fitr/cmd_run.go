@@ -592,6 +592,7 @@ func executeUnderLease(ctx context.Context, c llm.Backend, model string, opts ru
 }
 
 type runExecution struct {
+	listener       *listenerObservation
 	ctx            context.Context
 	backend        llm.Backend
 	model          string
@@ -768,6 +769,7 @@ func (run *runExecution) initializeSeedSet() {
 }
 
 func (run *runExecution) sealTaskPlans() error {
+	run.planListener()
 	var err error
 	if len(run.opts.contextTiers) > 0 {
 		if err := run.sealContextTaskPlan(); err != nil {
@@ -1007,7 +1009,7 @@ func (run *runExecution) step(name, detail string, fn func() error) error {
 	// now stated.
 	run.display.Phase(name, detail)
 	started := time.Now()
-	if err := fn(); err != nil {
+	if err := run.listener.measure(name, fn); err != nil {
 		run.display.Note(fmt.Sprintf(
 			"%s failed, so this run is abandoned and nothing is saved; %s. "+
 				"Measurements taken before a fault are not kept, because the conditions "+
@@ -1030,6 +1032,7 @@ func (run *runExecution) measureBattery(work string) error {
 	if err := run.stopAll(); err != nil {
 		return fmt.Errorf("establish clean runtime state: %w", err)
 	}
+	defer run.observeListener(run.ctx)()
 	if run.opts.level == levelContext {
 		return run.measureContextQuality()
 	}

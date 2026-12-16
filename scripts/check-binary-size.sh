@@ -119,8 +119,12 @@ set -eu
 # #38) adds 78,848 bytes in local Go 1.27.5 Windows amd64 builds
 # (17,487,360 -> 17,566,208). The envelope moves by the measured delta,
 # retaining 7,080 bytes of headroom. No dependency was added.
+# Recorded llama.cpp buffer reconciliation (#145), sealed listener evidence,
+# counter validation, pressure decisions and report warnings (#143, #146)
+# add 37,888 bytes to the Go 1.27.5 Windows amd64 release build relative
+# to 0.11.29 (17,572,352 -> 17,610,240). Retain the same 936 byte margin.
 # CI and releases use this single measured gate.
-max_bytes=17573288
+max_bytes=17611176
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

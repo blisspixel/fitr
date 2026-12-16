@@ -7,6 +7,8 @@ package analysis
 import (
 	"fmt"
 	"strconv"
+
+	"github.com/blisspixel/fitr/internal/device"
 )
 
 const (
@@ -165,13 +167,15 @@ type PlacementObservation struct {
 }
 
 type Capacity struct {
-	Resident     *ResidentObservation           `json:"resident,omitempty"`
-	Placement    *PlacementObservation          `json:"placement,omitempty"`
-	Policy       *CapacityPolicyObservation     `json:"policy,omitempty"`
-	Prediction   *CapacityPredictionObservation `json:"prediction,omitempty"`
-	Budget       *CapacityBudgetObservation     `json:"budget,omitempty"`
-	Paged        bool                           `json:"paged,omitempty"`
-	PagingReason string                         `json:"paging_reason,omitempty"`
+	Paging          []device.PhasePagingObservation `json:"paging,omitempty"`
+	PressureFailure bool                            `json:"pressure_failure,omitempty"`
+	Resident        *ResidentObservation            `json:"resident,omitempty"`
+	Placement       *PlacementObservation           `json:"placement,omitempty"`
+	Policy          *CapacityPolicyObservation      `json:"policy,omitempty"`
+	Prediction      *CapacityPredictionObservation  `json:"prediction,omitempty"`
+	Budget          *CapacityBudgetObservation      `json:"budget,omitempty"`
+	Paged           bool                            `json:"paged,omitempty"`
+	PagingReason    string                          `json:"paging_reason,omitempty"`
 }
 
 type CapacityPolicyObservation struct {

@@ -2,7 +2,6 @@ package device
 
 import (
 	"context"
-	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -38,35 +37,11 @@ type FootprintSampleSources struct {
 // when MemAvailable, SwapTotal, and SwapFree are all present and valid so a
 // missing swap counter is never reported as measured zero swap usage.
 func ParseProcMemInfoCounters(data []byte) (memAvailable, swapUsed uint64, ok bool) {
-	var haveAvail, haveSwapTotal, haveSwapFree bool
-	var swapTotal, swapFree uint64
-	for _, line := range strings.Split(string(data), "\n") {
-		k, rest, cut := strings.Cut(line, ":")
-		if !cut {
-			continue
-		}
-		fields := strings.Fields(rest)
-		if len(fields) == 0 {
-			continue
-		}
-		kb, err := strconv.ParseUint(fields[0], 10, 64)
-		if err != nil || kb > math.MaxUint64/1024 {
-			continue
-		}
-		val := kb * 1024
-		switch strings.TrimSpace(k) {
-		case "MemAvailable":
-			memAvailable, haveAvail = val, true
-		case "SwapTotal":
-			swapTotal, haveSwapTotal = val, true
-		case "SwapFree":
-			swapFree, haveSwapFree = val, true
-		}
-	}
-	if !haveAvail || !haveSwapTotal || !haveSwapFree || swapTotal < swapFree {
+	v, ok := procKB(data, [3]string{"MemAvailable", "SwapTotal", "SwapFree"})
+	if !ok || v[1] < v[2] {
 		return 0, 0, false
 	}
-	return memAvailable, swapTotal - swapFree, true
+	return v[0], v[1] - v[2], true
 }
 
 // DefaultLinuxFootprintSources returns bounded procfs/sysfs readers anchored at
@@ -97,7 +72,7 @@ func DefaultLinuxFootprintSources(procRoot, sysDRMRoot string, pid int) Footprin
 			return pswp, oom, true
 		},
 		ReadGTTUsed: func() (string, uint64, bool) {
-			return readFirstDRMGTTUsed(sysDRMRoot)
+			return readSingleDRMGTTUsed(sysDRMRoot)
 		},
 		OtherRenderHolders: func() []int {
 			return DetectOtherRenderNodeHolders(procRoot, pid)
@@ -105,31 +80,36 @@ func DefaultLinuxFootprintSources(procRoot, sysDRMRoot string, pid int) Footprin
 	}
 }
 
-func readFirstDRMGTTUsed(sysDRMRoot string) (string, uint64, bool) {
+func readSingleDRMGTTUsed(sysDRMRoot string) (string, uint64, bool) {
 	entries, err := os.ReadDir(sysDRMRoot)
 	if err != nil {
 		return "", 0, false
 	}
-	names := make([]string, 0, len(entries))
+	var adapter string
+	var used uint64
 	for _, ent := range entries {
-		if strings.HasPrefix(ent.Name(), "card") && !strings.Contains(ent.Name(), "-") {
-			names = append(names, ent.Name())
-		}
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		p := filepath.Join(sysDRMRoot, name, "device", "mem_info_gtt_used")
-		b, err := boundedio.ReadFile(p, 4096)
-		if err != nil {
+		suffix, ok := strings.CutPrefix(ent.Name(), "card")
+		if !ok {
 			continue
 		}
-		v, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64)
-		if err != nil {
+		if _, err := strconv.ParseUint(suffix, 10, 32); err != nil {
 			continue
 		}
-		return name, v, true
+		path := filepath.Join(sysDRMRoot, ent.Name(), "device", "mem_info_gtt_used")
+		b, err := boundedio.ReadFile(path, 4096)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || adapter != "" {
+			return "", 0, false
+		}
+		used, err = strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64)
+		if err != nil {
+			return "", 0, false
+		}
+		adapter = ent.Name()
 	}
-	return "", 0, false
+	return adapter, used, adapter != ""
 }
 
 // ProcessFootprintSampler continuously records host RSS, adapter-wide GTT,
@@ -371,6 +351,11 @@ func (s *ProcessFootprintSampler) sampleVMStatLocked() {
 	}
 	pswp, oom, ok := s.sources.ReadVMStat()
 	if !ok {
+		return
+	}
+	if pswp < s.pswpBase+s.pswpDeltaMax || oom < s.oomBase+s.oomDeltaMax {
+		s.haveVMBase = false
+		s.pswpDeltaObserved, s.oomDeltaObserved = false, false
 		return
 	}
 	s.pswpDeltaObserved = true

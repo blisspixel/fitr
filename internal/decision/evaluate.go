@@ -106,6 +106,9 @@ func evaluateValidatedWithDepth(result *record.Record, report analysis.Report, s
 		State: DecisionEligible, Requirements: make([]RequirementResult, 0, len(spec.Requirements)),
 	}
 	integrityIssue := result.EvidenceIntegrityIssue()
+	if integrityIssue == "" {
+		evaluation.PagingReason = report.Capacity.PagingReason
+	}
 	for _, requirement := range spec.Requirements {
 		var outcome RequirementResult
 		if integrityIssue != "" {
@@ -498,10 +501,13 @@ func performanceObservation(performance analysis.Performance, metric Performance
 }
 
 func evaluateCapacity(report analysis.Report, id string, requirement CapacityRequirement) RequirementResult {
+	if report.Capacity.PressureFailure {
+		return RequirementResult{ID: id, State: RequirementDisproven, Reason: report.Capacity.PagingReason, EvidenceRefs: []string{"analysis.capacity.pressure_failure"}}
+	}
 	if report.Capacity.Paged && !requirement.AllowPaged {
-		detail := "configuration relies on paging weights from storage; set allow_paged to permit paged execution"
+		detail := "paging observed. Set allow_paged to permit paged execution"
 		if report.Capacity.PagingReason != "" {
-			detail = "configuration relies on paging (" + report.Capacity.PagingReason + "); set allow_paged to permit paged execution"
+			detail = "paging observed. " + report.Capacity.PagingReason + ". Set allow_paged to permit paged execution"
 		}
 		return RequirementResult{
 			ID:           id,
