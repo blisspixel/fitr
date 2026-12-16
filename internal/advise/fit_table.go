@@ -53,6 +53,11 @@ var defaultFitCtx = []int{2048, 4096, 8192, 16384, 32768}
 // stay SKIP on the algebraic path; a measured resident at one ctx is a
 // single-point table, not a projection.
 func ContextFit(in Input) *FitTable {
+	return contextFit(in, evaluateCore(in).FlagValue)
+}
+
+// Use the same aligned remedy as the next command, even between ladder rows.
+func contextFit(in Input, remedy int) *FitTable {
 	t := &FitTable{HaveSrc: in.HaveSrc}
 	if in.HaveGB <= 0 {
 		t.Note = "GPU memory was not measured; no context table"
@@ -66,10 +71,10 @@ func ContextFit(in Input) *FitTable {
 	if in.Arch.Hybrid {
 		return hybridFit(in, t)
 	}
-	return conventionalFit(in, t)
+	return conventionalFit(in, t, remedy)
 }
 
-func conventionalFit(in Input, t *FitTable) *FitTable {
+func conventionalFit(in Input, t *FitTable, remedy int) *FitTable {
 	if !in.Arch.KVReady() {
 		t.Note = "KV cache not sized (no architecture metadata); pass a GGUF or --load"
 		return t
@@ -85,10 +90,10 @@ func conventionalFit(in Input, t *FitTable) *FitTable {
 	if automaticSharedMemoryCapacity(in) {
 		t.HaveSemantics = "addressable_capacity"
 	}
-	for _, ctx := range fitCtxPoints(in.Arch.MaxCtx, in.Ctx) {
+	for _, ctx := range fitCtxPoints(in.Arch.MaxCtx, in.Ctx, remedy) {
 		t.Points = append(t.Points, makeFitPoint(in, ctx, weightsB, perTok, haveB))
 	}
-	markSuggested(t)
+	markSuggested(t, remedy)
 	if automaticSharedMemoryCapacity(in) {
 		t.Note = "automatic shared-memory capacity is not a safe budget; ? is unproven"
 	} else if !anyOtherKnown(t.Points) {
@@ -172,7 +177,7 @@ func hybridFit(in Input, t *FitTable) *FitTable {
 	if automaticSharedMemoryCapacity(in) {
 		t.Note = "automatic shared-memory capacity is not a safe budget; only observed points fit"
 	}
-	markSuggested(t)
+	markSuggested(t, 0)
 	return t
 }
 
@@ -190,7 +195,7 @@ func fitPointTier(in Input, evidence string, needB, haveB float64) string {
 	return Incompatible
 }
 
-func fitCtxPoints(maxCtx, requested int) []int {
+func fitCtxPoints(maxCtx int, extra ...int) []int {
 	var out []int
 	seen := map[int]bool{}
 	add := func(n int) {
@@ -207,7 +212,9 @@ func fitCtxPoints(maxCtx, requested int) []int {
 		add(n)
 	}
 	add(maxCtx)
-	add(requested)
+	for _, ctx := range extra {
+		add(ctx)
+	}
 	sort.Ints(out)
 	return out
 }
@@ -234,13 +241,13 @@ func attachTiming(p *FitPoint, timings []SavedTiming) {
 	}
 }
 
-func markSuggested(t *FitTable) {
+func markSuggested(t *FitTable, remedy int) {
 	requested, bestCompat := -1, -1
 	for i, p := range t.Points {
 		if p.Requested {
 			requested = i
 		}
-		if p.Tier == Compatible {
+		if p.Tier == Compatible && (remedy == 0 || p.Ctx == remedy) {
 			bestCompat = i
 		}
 	}

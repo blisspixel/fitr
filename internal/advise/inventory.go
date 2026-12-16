@@ -251,7 +251,7 @@ func attachFit(row *InventoryRow, tag InstalledModel, ev *InventoryEvidence, q I
 	if row.Loaded && r.Tier == Incompatible {
 		row.Fit = Skip
 	}
-	row.Windows = CompactWindows(ContextFit(in))
+	row.Windows = CompactWindows(contextFit(in, r.FlagValue))
 	if row.State != StateUnproven {
 		return
 	}

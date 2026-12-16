@@ -60,6 +60,11 @@ If the executable directory is not writable or a package manager owns the
 path, use that package manager or rerun the installer. No automatic update
 check occurs during ordinary commands.
 
+If GitHub rate limits the anonymous check, fitr reports the HTTP status and
+any valid retry delay or quota reset time in UTC. It omits the response body.
+You can still use the [installer](#install), which downloads release assets
+directly. The updater continues to require the stable release metadata.
+
 The checksum binds the binary to the manifest published with the same GitHub
 release. It detects corruption and mismatched assets; it is not an independent
 publisher signature.
@@ -624,8 +629,11 @@ another exact-context runtime receipt provides a total. `--fit` remains a
 descriptive allocator projection and is not attached to a context row until
 its final context and placement are captured.
 Decode/prefill appear only from a saved run at that ctx. Hybrid recurrent
-models skip the algebraic table until a measurement exists. The suggested
-row is the largest window that still fits when the requested one does not.
+models skip the algebraic table until a measurement exists. When memory
+requires a shorter window, the starred row shows the same context as the
+remedy and next command, even between the usual rows. This projection rounds
+down to a multiple of 256 tokens, with a minimum of 512 and the model's
+declared maximum when available. Verify it with a run at that context.
 
 ## Reading performance and capacity
 

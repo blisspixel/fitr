@@ -261,7 +261,7 @@ func kvCacheRemedy(in Input, elem float64, ctx, fitCtx int, haveB float64) strin
 	if ctx <= 0 {
 		ctx = in.Arch.MaxCtx
 	}
-	if ctx <= 0 {
+	if ctx <= 0 || (in.Arch.MaxCtx > 0 && ctx > in.Arch.MaxCtx) {
 		return ""
 	}
 	perTok := in.Arch.kvBytesPerToken(q8Elem)
@@ -375,7 +375,7 @@ func Evaluate(in Input) Report {
 	r.Schema = ReportSchema
 	r.MemoryUnit = "GiB"
 	r.FreeGB = in.FreeGB
-	r.Fit = ContextFit(in)
+	r.Fit = contextFit(in, r.FlagValue)
 	r.Configuration = configurationFrom(in)
 	r.Residency = residencyFrom(in)
 	if r.Residency != nil && r.Residency.State == ResidencyPaged && r.Residency.Consequence != "" {
@@ -795,9 +795,9 @@ func evaluateKVContext(in Input, haveB float64, prepared weightsAndKVEstimate) R
 	// Largest context that still fits, aligned down to 256. Below 512 is not
 	// a useful chat window - treat as incompatible even though weights fit.
 	maxTok := (haveB - float64(in.WeightsB) - fixedB) / perTok
-	fitCtx := ctxTokens(maxTok)
-	if fitCtx > ctx {
-		fitCtx = ctx
+	fitCtx := min(ctxTokens(maxTok), ctx)
+	if in.Arch.MaxCtx > 0 {
+		fitCtx = min(fitCtx, in.Arch.MaxCtx)
 	}
 	fitCtx = (fitCtx / 256) * 256
 	if fitCtx < 512 {
