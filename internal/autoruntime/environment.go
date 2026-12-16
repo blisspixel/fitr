@@ -29,7 +29,10 @@ func privateHome() (string, error) {
 	return root, nil
 }
 
-func childEnvironment(spec Spec, home, host string) ([]string, error) {
+func childEnvironment(spec Spec, libRoot, home, host string) ([]string, error) {
+	if libRoot == "" {
+		return nil, errors.New("owned runtime library root is required")
+	}
 	env, err := systemEnvironment()
 	if err != nil {
 		return nil, err
@@ -39,9 +42,10 @@ func childEnvironment(spec Spec, home, host string) ([]string, error) {
 	}
 	for i, value := range env {
 		if strings.HasPrefix(value, "PATH=") {
-			env[i] += string(os.PathListSeparator) + filepath.Dir(spec.Executable) + string(os.PathListSeparator) + filepath.Join(filepath.Dir(spec.Executable), "lib", "ollama")
+			env[i] += string(os.PathListSeparator) + filepath.Dir(spec.Executable) + string(os.PathListSeparator) + libRoot
 		}
 	}
+	env = append(env, runtimeLibraryEnvironment(libRoot)...)
 	return append(env,
 		"OLLAMA_HOST="+host, "OLLAMA_MODELS="+spec.ModelStore,
 		"OLLAMA_NO_CLOUD=true", "OLLAMA_NOPRUNE=true", "OLLAMA_NOHISTORY=true", "OLLAMA_DEBUG_LOG_REQUESTS=false",
@@ -75,7 +79,7 @@ func (b *logBuffer) snapshot() (string, bool) {
 	return string(b.data), b.overflow
 }
 
-func inspectVersion(ctx context.Context, executable string) (string, error) {
+func inspectVersion(ctx context.Context, executable, libRoot string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	home, err := privateHome()
@@ -96,7 +100,7 @@ func inspectVersion(ctx context.Context, executable string) (string, error) {
 	}), ReadHeaderTimeout: time.Second}
 	go func() { _ = server.Serve(listener) }()
 	defer server.Close()
-	env, err := childEnvironment(Spec{Executable: executable, ModelStore: models, NumCtx: 8192, KVCacheType: "f16"}, home, listener.Addr().String())
+	env, err := childEnvironment(Spec{Executable: executable, ModelStore: models, NumCtx: 8192, KVCacheType: "f16"}, libRoot, home, listener.Addr().String())
 	if err != nil {
 		return "", err
 	}
@@ -110,7 +114,7 @@ func inspectVersion(ctx context.Context, executable string) (string, error) {
 	}
 	defer guard.stop() //nolint:errcheck // also closes job after the version process has exited
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	go func() { done <- guard.wait() }()
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()

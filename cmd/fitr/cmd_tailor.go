@@ -56,8 +56,9 @@ is downloaded, and an existing Ollama process is not stopped.
   --approve-owned-runtime  optional; only with a reserve. The one-session door inspects
                        the installation and writes a new session runtime file.
                        fitr tailor start still needs --runtime for a script that
-                       already has a matching file. Owned launch outside Windows
-                       stops before a session is prepared.
+                       already has a matching file. Owned launch supports
+                       Windows and Linux; unsupported operating systems stop
+                       before a session is prepared.
   --workload       conversation, repository-planning, agentic-coding,
                    code-review, document-research, or structured-extraction
   --desired-context  tokens the work needs; a smaller --ctx does not satisfy it

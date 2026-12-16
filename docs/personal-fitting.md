@@ -5,9 +5,11 @@ choice for a person's work and machine. The guided entry is `fitr tailor`.
 With no subcommand it asks only for what the machine cannot observe, shows
 one preview, and starts inference only after that sealed plan is approved.
 A pipe or `--display json` never reads stdin. `plan`, `start`, `status`,
-`resume`, and `adopt` remain the script surface. Owned launch outside
-Windows stops before a session is prepared and names the endpoint assessment
-as the next step. It seals one plan for the work, the candidates, the context, the effective
+`resume`, and `adopt` remain the script surface. Owned launch supports
+Windows and Linux; on unsupported operating systems it stops before a session
+is prepared and names the endpoint assessment as the next step (CI verifies
+Linux owned launch with mock-binary race tests, while live Linux Ollama
+hardware acceptance remains open). It seals one plan for the work, the candidates, the context, the effective
 task definitions and one capacity policy, then either measures that plan through an explicit local endpoint or,
 when the policy is a reserve and an owned runtime is approved, hands the same
 settings to `fitr auto`. It does not download models, stop an existing Ollama,

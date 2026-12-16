@@ -1,0 +1,25 @@
+# Daily version-update discovery only. Do not add GITHUB_TOKEN auto-merge:
+# release.yml requires a passing main push CI run on the exact tagged commit,
+# and merges performed with GITHUB_TOKEN do not trigger downstream push workflows.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    commit-message:
+      prefix: "ci"
+
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: "pip"
+    directory: "/reference-python"
+    schedule:
+      interval: "daily"
+    commit-message:
+      prefix: "deps"

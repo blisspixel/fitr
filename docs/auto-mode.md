@@ -44,17 +44,27 @@ code execution or arbitrary agent workflows fail feasibility before inference.
 Multimodal models and additional projector, adapter or draft components are
 outside this first runtime profile.
 
-Inspect an explicitly installed Windows Ollama executable and existing model
-store. The output path must be new:
+Inspect an explicitly installed Windows or Linux Ollama executable and existing
+model store. The output path must be new:
 
 ```powershell
 fitr auto runtime C:/runtime/ollama.exe --models D:/ollama-models --out runtime.json
 ```
 
-Pass the physical model-store directory. If you moved the store to another
-drive and left a junction under your Windows user profile, use the target
+On Linux, both standard `<prefix>/bin/ollama` (with sibling `../lib/ollama`)
+and unpacked `<dir>/ollama` (with adjacent `lib/ollama`) layouts are supported.
+CI verifies Linux owned launch with mock-binary race tests; live Linux Ollama
+hardware acceptance remains open:
+
+```bash
+fitr auto runtime /usr/local/bin/ollama --models /var/lib/ollama/models --out runtime.json
+```
+
+Pass the physical model-store directory. On Windows, if you moved the store to
+another drive and left a junction under your user profile, use the target
 directory in `--models`. The owned process validates the executable, its
-adjacent libraries, and the physical store before it starts.
+verified library tree (`lib/ollama` on Windows; `lib/ollama` or sibling
+`../lib/ollama` on Linux), and the physical store before it starts.
 
 Review the runtime file's context, KV precision, flash-attention setting and
 memory reserve. Defaults are 8192 tokens, f16 KV, flash attention and a 2 GiB
@@ -213,10 +223,12 @@ binding before serving traffic. On Windows, fitr retains installation read
 handles that deny ordinary writes and replacement, starts the child in its own
 process job, checks the listener's PID, clears inherited provider credentials
 and proxies, and disables cloud execution. On Linux, fitr verifies the server
-binary via `O_RDONLY|O_NOFOLLOW|O_CLOEXEC` regular-file checks, starts the
-child in its own process group with `Pdeathsig: SIGTERM`, verifies the
-loopback listener PID through procfs (`internal/listen`), keeps private
-directories mode `0700`, and clears inherited provider credentials and proxies.
+binary via `O_RDONLY|O_NOFOLLOW|O_CLOEXEC` regular-file checks, starts and
+waits on the child from a dedicated OS-thread-locked goroutine in its own
+process group with `Pdeathsig: SIGTERM`, verifies the loopback listener PID
+through procfs (`internal/listen`), keeps private directories mode `0700`,
+strips ambient `HOME`, `LD_LIBRARY_PATH`, provider credentials, and proxies,
+and derives `LD_LIBRARY_PATH` strictly from the verified `lib/ollama` tree.
 Both terminate only their own process group or job and private temporary home
 when the session ends. Metadata and inference have separate bounded header
 waits so a cold model load can complete without extending metadata operations.
@@ -231,8 +243,10 @@ Session seals detect inconsistent edits; they do not authenticate an authorized
 writer who replaces the entire local state. No model deletion is part of auto.
 
 Static specification validation and saved status are portable. Owned runtime
-launch supports Windows and Linux; macOS and other platforms remain unsupported
-until an equivalent host process-tree and listener ownership owner is added.
+launch supports Windows and Linux (CI verifies Linux with mock-binary race
+tests; live Linux Ollama hardware acceptance remains open); macOS and other
+platforms remain unsupported until an equivalent host process-tree and listener
+ownership owner is added.
 Continuous scheduling, source-driven downloads, automatic context-size search,
 named-harness task evaluation and A2A execution remain separate work. A
 declared document pack is collected with the fitting. It is not a search over

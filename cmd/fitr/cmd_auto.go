@@ -57,8 +57,9 @@ func cmdAuto(ctx context.Context, args []string) int {
   fitr auto adopt <session-id>
 
 Start runs the sealed schedule. Quality floors precede preferences. Confirmation
-has protected request, output-token and time allowances. The first runtime owner
-supports Windows Ollama, existing local models and execution-disabled batteries.
+has protected request, output-token and time allowances. The runtime owner
+supports Windows and Linux Ollama, existing local models and execution-disabled
+batteries.
 Adoption changes fitr's role selection. Interrupted confirmation ends that
 session's adoption path.`)
 		return exitOK

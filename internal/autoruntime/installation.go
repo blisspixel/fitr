@@ -102,9 +102,9 @@ func installationDigests(ctx context.Context, executable string) (string, string
 		return "", "", err
 	}
 	base := filepath.Dir(executable)
-	root, err := physicalPath(filepath.Join(base, "lib", "ollama"), true)
+	root, err := resolveLibraryRoot(executable)
 	if err != nil {
-		return "", "", fmt.Errorf("owned runtime requires its physical adjacent lib/ollama tree: %w", err)
+		return "", "", err
 	}
 	paths, err := installationFiles(ctx, base, root)
 	if err != nil {
@@ -186,7 +186,10 @@ func (v *runtimeInventory) entry(dir string, entry os.DirEntry, top bool) error 
 	}
 	path := filepath.Join(dir, entry.Name())
 	if top {
-		if !entry.IsDir() && strings.EqualFold(filepath.Ext(path), ".dll") {
+		if !entry.IsDir() && isTopLevelLibrary(entry.Name()) {
+			if entry.Type()&os.ModeSymlink != 0 {
+				return errors.New("runtime dependencies cannot contain symbolic links")
+			}
 			v.files = append(v.files, path)
 		}
 		return nil
