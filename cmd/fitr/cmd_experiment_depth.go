@@ -36,8 +36,8 @@ func cmdExperimentDepth(args []string) int {
 		return exitUsage
 	}
 	stepLimit, err := time.ParseDuration(strings.TrimSpace(*stepLimitRaw))
-	if err != nil || stepLimit < 0 {
-		errPrint("invalid --step-time-limit", *stepLimitRaw, "use a non-negative duration such as 30m or 3h")
+	if err != nil || stepLimit < 0 || stepLimit%time.Second != 0 {
+		errPrint("invalid --step-time-limit", *stepLimitRaw, "use a non-negative whole number of seconds, such as 30m or 3h")
 		return exitUsage
 	}
 	contentDesc, err := experiment.SealPrivateContent(*contentPath)
@@ -47,7 +47,7 @@ func cmdExperimentDepth(args []string) int {
 	}
 	plan, err := experiment.NewDepthPlan(
 		record.ModelIdentity{Resolved: strings.TrimSpace(fs.Arg(0))},
-		*deviceKey, targets, contentDesc, int64(stepLimit.Seconds()),
+		*deviceKey, targets, contentDesc, int64(stepLimit/time.Second),
 	)
 	if err != nil {
 		errPrint("invalid depth plan", err.Error(), "")
@@ -86,16 +86,13 @@ func parsePositiveIntList(raw string) ([]int, error) {
 	for _, p := range parts {
 		p = strings.TrimSpace(p)
 		if p == "" {
-			continue
+			return nil, errors.New("empty entry in integer list")
 		}
 		v, err := strconv.Atoi(p)
 		if err != nil {
 			return nil, fmt.Errorf("invalid integer %q", p)
 		}
 		out = append(out, v)
-	}
-	if len(out) == 0 {
-		return nil, errors.New("at least one integer is required")
 	}
 	return out, nil
 }

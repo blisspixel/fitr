@@ -1313,12 +1313,21 @@ eviction receipt remains open.
 ### Depth ladder and counterbalanced A/B plans
 
 Seal a speed-by-depth ladder plan without contacting a runtime. Private
-operator content passed via `--content` is hashed by SHA-256 and byte length
-only; raw text never enters plans or receipts:
+operator content passed via `--content` contributes only a SHA-256 digest
+and byte count. Supply one regular file or a flat directory of up to 1,024
+regular files, at most 32 MiB total. Directory inputs are concatenated in
+filename order. A link or subdirectory stops the plan. Specify ascending
+token targets and a nonnegative time limit in whole seconds.
 
 ```bash
 fitr experiment depth qwen3:8b --targets 2048,32768,131072 --content ./corpus --step-time-limit 3h --plan-out depth-plan.json
 ```
+
+This command writes a plan only. A `cold_prefill_seconds_at` decision needs
+one measured step for the planned target, a prompt reaching that target,
+verified zero cached tokens and a positive finite duration. A changed plan,
+duplicate step, missing measurement or projected skip remains unresolved.
+An elapsed time does not establish task quality at that depth.
 
 Seal a counterbalanced two-endpoint runtime A/B plan (refusing differing
 artifact digests so model changes cannot masquerade as runtime changes):

@@ -9,7 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/blisspixel/fitr/internal/decision"
@@ -74,21 +74,19 @@ func SealPrivateContent(path string) (SealedContentDescriptor, error) {
 }
 
 func hashBoundedDir(dir string, h io.Writer, budget int64) (int64, error) {
-	entries, err := os.ReadDir(dir)
+	f, err := os.Open(dir)
 	if err != nil {
 		return 0, err
 	}
-	names := make([]string, 0, len(entries))
-	for _, e := range entries {
-		if e.IsDir() || e.Type()&os.ModeSymlink != 0 {
-			continue
-		}
-		names = append(names, e.Name())
+	defer f.Close()
+	names, err := f.Readdirnames(maxDepthDirFiles + 1)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return 0, err
 	}
-	sort.Strings(names)
 	if len(names) > maxDepthDirFiles {
 		return 0, fmt.Errorf("content directory exceeds %d files", maxDepthDirFiles)
 	}
+	slices.Sort(names)
 	var total int64
 	for _, name := range names {
 		p := filepath.Join(dir, name)
@@ -107,7 +105,7 @@ func hashBoundedRegularFile(path string, dst io.Writer, remaining int64) (int64,
 		return 0, err
 	}
 	if !info.Mode().IsRegular() {
-		return 0, fmt.Errorf("content entry %s is not a regular file", filepath.Base(path))
+		return 0, errors.New("content directory must contain only regular files")
 	}
 	if info.Size() > remaining {
 		return 0, fmt.Errorf("content exceeds %d byte limit", maxDepthContentLen)
@@ -117,12 +115,19 @@ func hashBoundedRegularFile(path string, dst io.Writer, remaining int64) (int64,
 		return 0, err
 	}
 	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		return 0, errors.New("content changed before hashing")
+	}
 	n, err := io.Copy(dst, io.LimitReader(f, remaining+1))
 	if err != nil {
 		return 0, err
 	}
 	if n > remaining {
 		return 0, fmt.Errorf("content exceeds %d byte limit", maxDepthContentLen)
+	}
+	if n != info.Size() {
+		return 0, errors.New("content size changed during hashing")
 	}
 	return n, nil
 }
@@ -154,7 +159,16 @@ func NewDepthPlan(model record.ModelIdentity, deviceKey string, targets []int, c
 	if content.Kind == "" {
 		content.Kind = "synthetic"
 	}
-	if content.Kind != "real" && content.Kind != "synthetic" {
+	switch content.Kind {
+	case "real":
+		if !sha256DigestPattern.MatchString(content.SHA256) || content.ByteLength <= 0 || content.ByteLength > maxDepthContentLen {
+			return DepthPlan{}, errors.New("real content needs a SHA-256 digest and a bounded positive byte count")
+		}
+	case "synthetic":
+		if content.SHA256 != "" || content.ByteLength != 0 {
+			return DepthPlan{}, errors.New("synthetic content cannot claim a private file")
+		}
+	default:
 		return DepthPlan{}, fmt.Errorf("unsupported content kind %q", content.Kind)
 	}
 	if stepTimeLimitSec < 0 {
@@ -174,6 +188,14 @@ func NewDepthPlan(model record.ModelIdentity, deviceKey string, targets []int, c
 	}
 	plan.PlanSHA256 = digest
 	return plan, nil
+}
+
+func (plan DepthPlan) validSeal() bool {
+	if plan.Schema != DepthPlanSchema || plan.Content.Kind == "" || plan.DeviceKey != strings.TrimSpace(plan.DeviceKey) {
+		return false
+	}
+	expected, err := NewDepthPlan(plan.Model, plan.DeviceKey, plan.Targets, plan.Content, plan.StepTimeLimitSeconds)
+	return err == nil && expected.PlanSHA256 == plan.PlanSHA256
 }
 
 type DepthStepObservation struct {
@@ -197,8 +219,7 @@ type DepthStepObservation struct {
 func ProjectColdPrefillSeconds(measured []DepthStepObservation, targetTokens int) (float64, bool) {
 	var valid []DepthStepObservation
 	for _, s := range measured {
-		if s.Outcome == "measured" && s.PromptTokens > 0 && s.PrefillSeconds > 0 &&
-			!math.IsNaN(s.PrefillSeconds) && !math.IsInf(s.PrefillSeconds, 0) && isColdCacheValid(s) {
+		if s.Outcome == "measured" && s.PromptTokens > 0 && validSeconds(s.PrefillSeconds) && isColdCacheValid(s) {
 			valid = append(valid, s)
 		}
 	}
@@ -208,15 +229,26 @@ func ProjectColdPrefillSeconds(measured []DepthStepObservation, targetTokens int
 	last := valid[len(valid)-1]
 	linear := last.PrefillSeconds * (float64(targetTokens) / float64(last.PromptTokens))
 	if len(valid) == 1 || targetTokens <= last.PromptTokens {
-		return linear, true
+		return boundedProjection(linear)
 	}
 	prev := valid[len(valid)-2]
 	if last.PromptTokens > prev.PromptTokens && last.PrefillSeconds > prev.PrefillSeconds {
 		marginalSlope := (last.PrefillSeconds - prev.PrefillSeconds) / float64(last.PromptTokens-prev.PromptTokens)
 		extrap := last.PrefillSeconds + marginalSlope*float64(targetTokens-last.PromptTokens)
-		return math.Max(linear, extrap), true
+		return boundedProjection(math.Max(linear, extrap))
 	}
-	return linear, true
+	return boundedProjection(linear)
+}
+
+func validSeconds(seconds float64) bool {
+	return seconds > 0 && seconds <= math.MaxFloat64
+}
+
+func boundedProjection(seconds float64) (float64, bool) {
+	if !validSeconds(seconds) {
+		return 0, false
+	}
+	return seconds, true
 }
 
 func isColdCacheValid(s DepthStepObservation) bool {
@@ -235,21 +267,31 @@ type DepthReport struct {
 func AnalyzeDepth(plan DepthPlan, steps []DepthStepObservation) DepthReport {
 	out := make([]DepthStepObservation, 0, len(steps))
 	measuredCount, skippedCount, invalidCount := 0, 0, 0
+	valid := plan.validSeal()
+	counts := make(map[int]int)
+	for _, s := range steps {
+		counts[s.TargetTokens]++
+	}
 	for _, s := range steps {
 		cp := s
-		if cp.Outcome == "measured" && !isColdCacheValid(cp) {
+		switch {
+		case !valid || !slices.Contains(plan.Targets, cp.TargetTokens) || counts[cp.TargetTokens] != 1:
+			cp.Outcome = "unavailable"
+			cp.Reason = "depth observation requires a unique target in a valid sealed plan"
+		case cp.Outcome == "measured" && !isColdCacheValid(cp):
 			cp.Outcome = "cache_invalid"
 			cp.Reason = "cold prefill requires cache_known=true and cached_tokens=0"
+		case cp.Outcome == "measured" && (cp.PromptTokens <= 0 || !validSeconds(cp.PrefillSeconds)):
+			cp.Outcome = "unavailable"
+			cp.Reason = "missing or invalid prompt count or prefill duration"
+		}
+		switch cp.Outcome {
+		case "measured":
+			measuredCount++
+		case "skipped_projected_over_limit":
+			skippedCount++
+		default:
 			invalidCount++
-		} else {
-			switch cp.Outcome {
-			case "measured":
-				measuredCount++
-			case "skipped_projected_over_limit":
-				skippedCount++
-			default:
-				invalidCount++
-			}
 		}
 		out = append(out, cp)
 	}
@@ -267,47 +309,26 @@ func AnalyzeDepth(plan DepthPlan, steps []DepthStepObservation) DepthReport {
 // token coverage, and leaving skipped-on-projection steps unresolved with their
 // projected estimate and reason (never disproven).
 func (r DepthReport) SatisfiesColdPrefillRequirement(targetTokens int, maxSeconds float64, requireRealContent bool) (state, reason string) {
-	if requireRealContent && r.Plan.Content.Kind != "real" {
-		return "unresolved", "requirement demands real content, but depth plan used synthetic content"
+	req := decision.ColdPrefillAtRequirement{TargetTokens: targetTokens, MaxSeconds: maxSeconds}
+	if requireRealContent {
+		req.Content = "real"
 	}
-	for _, step := range r.Steps {
-		if step.TargetTokens != targetTokens {
-			continue
-		}
-		switch step.Outcome {
-		case "measured":
-			if !isColdCacheValid(step) {
-				return "unresolved", fmt.Sprintf("step at %d tokens did not prove cold uncached prefill", targetTokens)
-			}
-			if step.PromptTokens < targetTokens {
-				return "unresolved", fmt.Sprintf("observed prompt had %d tokens (< requested target %d tokens); target not qualified", step.PromptTokens, targetTokens)
-			}
-			if step.PrefillSeconds <= maxSeconds {
-				return "established", fmt.Sprintf("cold prefill at %d tokens took %.2fs (<= %.2fs)", targetTokens, step.PrefillSeconds, maxSeconds)
-			}
-			return "disproven", fmt.Sprintf("cold prefill at %d tokens took %.2fs (> %.2fs)", targetTokens, step.PrefillSeconds, maxSeconds)
-		case "skipped_projected_over_limit":
-			msg := fmt.Sprintf("step at %d tokens skipped as unmeasured (projected cold prefill exceeded limit", targetTokens)
-			if step.ProjectedPrefillSeconds != nil {
-				msg = fmt.Sprintf("step at %d tokens skipped as unmeasured (projected %.2fs exceeded limit", targetTokens, *step.ProjectedPrefillSeconds)
-			}
-			if step.Reason != "" {
-				msg += ": " + step.Reason
-			}
-			msg += ")"
-			return "unresolved", msg
-		default:
-			return "unresolved", fmt.Sprintf("step at %d tokens did not produce a valid cold prefill (%s)", targetTokens, step.Outcome)
-		}
-	}
-	return "unresolved", fmt.Sprintf("no depth observation recorded at %d tokens", targetTokens)
+	evidence := r.DecisionEvidence()
+	result := decision.EvaluateColdPrefillRequirement("depth", req, &evidence)
+	return string(result.State), result.Reason
 }
 
 // DecisionEvidence converts a DepthReport into decision.ColdPrefillEvidence
 // for use with decision.EvaluateWithColdPrefill (#147).
 func (r DepthReport) DecisionEvidence() decision.ColdPrefillEvidence {
+	if r.Schema != DepthReportSchema || !r.Plan.validSeal() {
+		return decision.ColdPrefillEvidence{}
+	}
 	steps := make([]decision.ColdPrefillStep, 0, len(r.Steps))
 	for _, s := range r.Steps {
+		if !slices.Contains(r.Plan.Targets, s.TargetTokens) {
+			continue
+		}
 		step := decision.ColdPrefillStep{
 			TargetTokens:   s.TargetTokens,
 			Outcome:        s.Outcome,

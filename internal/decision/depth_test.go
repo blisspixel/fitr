@@ -1,11 +1,36 @@
 package decision
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestColdPrefillRejectsMissingOrAmbiguousEvidence(t *testing.T) {
+	zero := 0
+	req := ColdPrefillAtRequirement{TargetTokens: 2048, MaxSeconds: 10}
+	step := ColdPrefillStep{TargetTokens: 2048, PromptTokens: 2048, Outcome: "measured",
+		CacheKnown: true, CachedTokens: &zero, PrefillSeconds: 5}
+	check := func(kind string, steps ...ColdPrefillStep) {
+		t.Helper()
+		got := EvaluateColdPrefillRequirement("cold", req, &ColdPrefillEvidence{ContentKind: kind, Steps: steps})
+		if got.State != RequirementUnresolved || got.Observed != nil || got.NextAction == nil {
+			t.Errorf("content %q steps %+v got %+v", kind, steps, got)
+		}
+	}
+	check("", step)
+	check("unknown", step)
+	slow := step
+	slow.PrefillSeconds = 12
+	check("real", step, slow)
+	check("real", slow, step)
+	for _, seconds := range []float64{0, -1, math.NaN(), math.Inf(1)} {
+		step.PrefillSeconds = seconds
+		check("real", step)
+	}
+}
 
 func TestColdPrefillAtRequirementThreeRowFixtureAndUnderTarget(t *testing.T) {
 	req := ColdPrefillAtRequirement{TargetTokens: 245760, MaxSeconds: 1800, Content: "real"}

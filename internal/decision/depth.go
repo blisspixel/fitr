@@ -72,72 +72,87 @@ func EvaluateWithColdPrefill(result *record.Record, spec DecisionSpec, evidence 
 // under-target prompts, cached steps, and synthetic plans when real content is
 // required all remain unresolved (never disproven or established).
 func EvaluateColdPrefillRequirement(id string, req ColdPrefillAtRequirement, evidence *ColdPrefillEvidence) RequirementResult {
+	if err := req.validate(); err != nil {
+		return unresolvedRequirement(id, err.Error(), []string{"valid cold prefill requirement"}, nil)
+	}
 	if evidence == nil {
-		return unresolvedRequirement(id,
+		return unresolvedDepth(id, req.TargetTokens,
 			fmt.Sprintf("no depth-ladder cold-prefill observation at %d tokens", req.TargetTokens),
-			[]string{"depth-ladder cold-prefill receipt"}, depthAction(req.TargetTokens))
+			"depth-ladder cold-prefill receipt")
+	}
+	if evidence.ContentKind != "real" && evidence.ContentKind != "synthetic" {
+		return unresolvedDepth(id, req.TargetTokens,
+			"depth content kind is missing or invalid", "known depth content kind")
 	}
 	if strings.TrimSpace(req.Content) == "real" && evidence.ContentKind != "real" {
-		return unresolvedRequirement(id,
-			"requirement demands real content, but depth plan used synthetic content",
-			[]string{"real-content depth-ladder receipt"}, depthAction(req.TargetTokens))
+		return unresolvedDepth(id, req.TargetTokens,
+			"requirement demands real content, but depth plan used synthetic content", "real-content depth-ladder receipt")
 	}
-	for _, step := range evidence.Steps {
+	var match *ColdPrefillStep
+	for i, step := range evidence.Steps {
 		if step.TargetTokens != req.TargetTokens {
 			continue
 		}
-		return evaluateColdPrefillStep(id, req, step)
+		if match != nil {
+			return unresolvedDepth(id, req.TargetTokens,
+				"duplicate depth observations for one target", "one observation per target")
+		}
+		match = &evidence.Steps[i]
 	}
-	return unresolvedRequirement(id,
+	if match != nil {
+		return evaluateColdPrefillStep(id, req, *match)
+	}
+	return unresolvedDepth(id, req.TargetTokens,
 		fmt.Sprintf("no depth observation recorded at %d tokens", req.TargetTokens),
-		[]string{fmt.Sprintf("cold prefill observation at %d tokens", req.TargetTokens)},
-		depthAction(req.TargetTokens))
+		fmt.Sprintf("cold prefill observation at %d tokens", req.TargetTokens))
 }
 
 func evaluateColdPrefillStep(id string, req ColdPrefillAtRequirement, step ColdPrefillStep) RequirementResult {
 	switch step.Outcome {
 	case "measured":
 		if !step.CacheKnown || step.CachedTokens == nil || *step.CachedTokens != 0 {
-			return unresolvedRequirement(id,
+			return unresolvedDepth(id, req.TargetTokens,
 				fmt.Sprintf("step at %d tokens did not prove cold uncached prefill", req.TargetTokens),
-				[]string{"verified uncached cold prefill receipt"}, depthAction(req.TargetTokens))
+				"verified uncached cold prefill receipt")
 		}
 		if step.PromptTokens < req.TargetTokens {
-			return unresolvedRequirement(id,
+			return unresolvedDepth(id, req.TargetTokens,
 				fmt.Sprintf("observed prompt had %d tokens (< requested target %d tokens); target not qualified", step.PromptTokens, req.TargetTokens),
-				[]string{fmt.Sprintf("prompt reaching at least %d tokens", req.TargetTokens)}, depthAction(req.TargetTokens))
+				fmt.Sprintf("prompt reaching at least %d tokens", req.TargetTokens))
+		}
+		if !finite(step.PrefillSeconds) || step.PrefillSeconds <= 0 {
+			return unresolvedDepth(id, req.TargetTokens,
+				"cold prefill duration is missing or invalid", "positive finite duration in seconds")
+		}
+		state, relation := RequirementEstablished, "<="
+		if step.PrefillSeconds > req.MaxSeconds {
+			state, relation = RequirementDisproven, ">"
 		}
 		observed := step.PrefillSeconds
-		if step.PrefillSeconds <= req.MaxSeconds {
-			return RequirementResult{
-				ID: id, State: RequirementEstablished, Observed: &observed, Unit: analysis.UnitSeconds,
-				Reason:       fmt.Sprintf("cold prefill at %d tokens took %.2fs (<= %.2fs)", req.TargetTokens, step.PrefillSeconds, req.MaxSeconds),
-				EvidenceRefs: []string{"experiment.depth.cold_prefill_seconds_at"},
-			}
-		}
 		return RequirementResult{
-			ID: id, State: RequirementDisproven, Observed: &observed, Unit: analysis.UnitSeconds,
-			Reason:       fmt.Sprintf("cold prefill at %d tokens took %.2fs (> %.2fs)", req.TargetTokens, step.PrefillSeconds, req.MaxSeconds),
+			ID: id, State: state, Observed: &observed, Unit: analysis.UnitSeconds,
+			Reason:       fmt.Sprintf("cold prefill at %d tokens took %.2fs (%s %.2fs)", req.TargetTokens, observed, relation, req.MaxSeconds),
 			EvidenceRefs: []string{"experiment.depth.cold_prefill_seconds_at"},
 		}
 	case "skipped_projected_over_limit":
 		reason := fmt.Sprintf("step at %d tokens skipped as unmeasured (projected cold prefill exceeded limit", req.TargetTokens)
-		if step.ProjectedPrefillSeconds != nil {
+		if v := step.ProjectedPrefillSeconds; v != nil && finite(*v) && *v > 0 {
 			reason = fmt.Sprintf("step at %d tokens skipped as unmeasured (projected %.2fs exceeded limit", req.TargetTokens, *step.ProjectedPrefillSeconds)
 		}
 		if step.Reason != "" {
 			reason += ": " + step.Reason
 		}
 		reason += ")"
-		return unresolvedRequirement(id, reason,
-			[]string{fmt.Sprintf("measured cold prefill at %d tokens", req.TargetTokens)},
-			depthAction(req.TargetTokens))
+		return unresolvedDepth(id, req.TargetTokens,
+			reason, fmt.Sprintf("measured cold prefill at %d tokens", req.TargetTokens))
 	default:
-		return unresolvedRequirement(id,
-			fmt.Sprintf("step at %d tokens did not produce a valid cold prefill (%s)", req.TargetTokens, step.Outcome),
-			[]string{fmt.Sprintf("valid cold prefill observation at %d tokens", req.TargetTokens)},
-			depthAction(req.TargetTokens))
+		return unresolvedDepth(id, req.TargetTokens,
+			fmt.Sprintf("step at %d tokens did not produce a valid cold prefill (%s)", req.TargetTokens, step.Outcome), fmt.Sprintf("valid cold prefill observation at %d tokens", req.TargetTokens))
 	}
+}
+
+func unresolvedDepth(id string, targetTokens int, reason, missing string) RequirementResult {
+	return unresolvedRequirement(id, reason, []string{missing}, depthAction(targetTokens))
 }
 
 func depthAction(targetTokens int) *Action {
