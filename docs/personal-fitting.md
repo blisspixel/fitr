@@ -7,9 +7,10 @@ one preview, and starts inference only after that sealed plan is approved.
 A pipe or `--display json` never reads stdin. `plan`, `start`, `status`,
 `resume`, and `adopt` remain the script surface. Owned launch supports
 Windows and Linux; on unsupported operating systems it stops before a session
-is prepared and names the endpoint assessment as the next step (CI verifies
-Linux owned launch with mock-binary race tests, while live Linux Ollama
-hardware acceptance remains open). It seals one plan for the work, the candidates, the context, the effective
+is prepared and names the endpoint assessment as the next step.
+The [Linux runtime check](release-acceptance.md#linux-owned-runtime-december-16-2026)
+covers process ownership. A role still requires its own fresh confirmation.
+fitr seals one plan for the work, the candidates, the context, the effective
 task definitions and one capacity policy, then either measures that plan through an explicit local endpoint or,
 when the policy is a reserve and an owned runtime is approved, hands the same
 settings to `fitr auto`. It does not download models, stop an existing Ollama,

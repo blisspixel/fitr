@@ -26,7 +26,7 @@ const (
 )
 
 type RuntimeBufferEntry struct {
-	Kind   string `json:"kind"` // "model" | "kv" | "indexer_kv" | "compute" | "host"
+	Kind   string `json:"kind"` // "model" | "kv" | "indexer_kv" | "compute" | "host" | "output" | "rs"
 	Device string `json:"device"`
 	Bytes  uint64 `json:"bytes"`
 	KType  string `json:"k_type,omitempty"`
@@ -51,10 +51,12 @@ type RuntimeBuffersReceipt struct {
 }
 
 var (
-	reLlamaBuild      = regexp.MustCompile(`(?i)(?:build|version)\s*:\s*(b?\d+(?:\s*\([0-9a-f]+\))?)`)
-	reLlamaContext    = regexp.MustCompile(`(?i)\bn_ctx(?:\s*=\s*|\s*:\s*)(\d+)`)
+	// See testdata/runtime-buffers for the three recorded build revisions.
+	reLlamaBuild      = regexp.MustCompile(`(?i)(?:common_params_print_info:\s*build\s+|\b(?:build|version)\s*:\s*b?)(\d+(?:\s*\([0-9a-f]{5,40}\))?)(?:\s|$)`)
+	reLlamaContext    = regexp.MustCompile(`(?i)(?:^|\bllama_context:\s*)n_ctx\s*[:=]\s*(\S+)`)
+	reKVSummary       = regexp.MustCompile(`(?i)llama_kv_cache:\s+size\s*=.*,\s*K \(([a-z0-9_]+)\):.*,\s*V \(([a-z0-9_]+)\):`)
 	reLlamaKVTypes    = regexp.MustCompile(`(?i)\btype_k\s*=\s*([a-z0-9_]+).*\btype_v\s*=\s*([a-z0-9_]+)`)
-	reLlamaBufferLine = regexp.MustCompile(`(?i)(?:^|:\s+)([A-Za-z0-9_]+)\s+(model|indexer\s+kv|kv|compute|host)\s+buffer\s+size\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*(MiB|GiB|KiB|B)\b`)
+	reLlamaBufferLine = regexp.MustCompile(`(?i)(?:^|:\s+)([A-Za-z0-9_]{1,48}|Meta\(\))\s+(model|indexer\s+kv|kv|compute|host|output|RS)\s+buffer\s+size\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*(MiB|GiB|KiB|B)\s*$`)
 	reLlamaFailAlloc  = regexp.MustCompile(`(?i)([A-Za-z0-9_]+)\s*:\s*failed to allocate\s+([0-9]+(?:\.[0-9]+)?)\s*(MiB|GiB|KiB|B)\s*(model|indexer\s+kv|kv|compute|host)?\s*buffer`)
 	reLlamaFailBytes  = regexp.MustCompile(`(?i)failed to allocate(?: ([A-Za-z0-9_]+))? buffer of size (\d+)`)
 )
@@ -81,81 +83,102 @@ func ReadLlamaLoadLogFile(path string) (RuntimeBuffersReceipt, error) {
 // followed by an actual load) reset prior provisional buffer entries. Unknown
 // buffer lines increment UnparsedLines rather than fabricating zero sizes.
 func ParseLlamaLoadLog(data []byte) RuntimeBuffersReceipt {
-	receipt := RuntimeBuffersReceipt{
-		Schema: RuntimeBuffersSchema,
-		Parser: LlamaLoadLogParser,
-	}
-	var curKType, curVType string
+	var epoch loadEpoch
+	epoch.reset("")
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	scanner.Buffer(make([]byte, 0, 64*1024), 256*1024)
-	lines := 0
-	for scanner.Scan() {
-		lines++
-		if lines > maxLlamaLoadLogLines {
-			receipt.UnparsedLines++
+	for lines := 0; scanner.Scan(); lines++ {
+		if lines >= maxLlamaLoadLogLines {
+			epoch.UnparsedLines++
 			break
 		}
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		parseLlamaLoadLine(line, &receipt, &curKType, &curVType)
+		epoch.parse(strings.TrimSpace(scanner.Text()))
 	}
-	return receipt
+	if scanner.Err() != nil {
+		epoch.UnparsedLines++
+	}
+	return epoch.RuntimeBuffersReceipt
 }
 
-func parseLlamaLoadLine(line string, receipt *RuntimeBuffersReceipt, curKType, curVType *string) {
-	if m := reLlamaBuild.FindStringSubmatch(line); m != nil && receipt.RuntimeBuild == "" {
-		receipt.RuntimeBuild = strings.TrimSpace(m[1])
+type loadEpoch struct {
+	RuntimeBuffersReceipt
+	k, v                            string
+	pending                         int
+	modelSeen, realModel, pastModel bool
+}
+
+func (e *loadEpoch) reset(build string) {
+	*e = loadEpoch{RuntimeBuffersReceipt: RuntimeBuffersReceipt{Schema: RuntimeBuffersSchema, Parser: LlamaLoadLogParser, RuntimeBuild: build}}
+}
+
+func (e *loadEpoch) parse(line string) {
+	if m := reLlamaBuild.FindStringSubmatch(line); m != nil {
+		e.reset("b" + m[1])
+		return
 	}
 	if m := reLlamaContext.FindStringSubmatch(line); m != nil {
-		if ctx, err := strconv.Atoi(m[1]); err == nil && ctx > 0 {
-			// A new context line after a dry-run probe epoch begins a fresh epoch.
-			if isDryRunEpoch(receipt.Buffers) {
-				receipt.Buffers = nil
-			}
-			receipt.Context = ctx
+		ctx, err := strconv.Atoi(m[1])
+		if err != nil || ctx <= 0 {
+			e.Context = 0
+			e.UnparsedLines++
+			return
 		}
+		if e.Context != 0 && e.Context != ctx {
+			e.reset(e.RuntimeBuild)
+		}
+		e.Context = ctx
+		return
 	}
 	if m := reLlamaKVTypes.FindStringSubmatch(line); m != nil {
-		*curKType = strings.ToLower(m[1])
-		*curVType = strings.ToLower(m[2])
-	}
-	if parseLlamaFailureLine(line, receipt) {
+		e.k, e.v = strings.ToLower(m[1]), strings.ToLower(m[2])
 		return
 	}
-	if parseLlamaBufferEntry(line, receipt, *curKType, *curVType) {
+	if m := reKVSummary.FindStringSubmatch(line); m != nil {
+		// llama.cpp reports K and V after the per-device allocation rows.
+		// Only annotate the current group. The summary is not an allocation.
+		for i := e.pending; i < len(e.Buffers); i++ {
+			b := &e.Buffers[i]
+			if b.Kind == "kv" {
+				b.KType, b.VType = strings.ToLower(m[1]), strings.ToLower(m[2])
+			}
+		}
+		e.pending = len(e.Buffers)
 		return
 	}
-	if strings.Contains(strings.ToLower(line), "buffer size") {
-		receipt.UnparsedLines++
+	if parseLlamaFailureLine(line, &e.RuntimeBuffersReceipt) {
+		return
+	}
+	if m := reLlamaBufferLine.FindStringSubmatch(line); m != nil {
+		n, ok := parseSizedBytes(m[3], m[4])
+		if !ok {
+			e.UnparsedLines++
+			return
+		}
+		e.add(RuntimeBufferEntry{Kind: normalizeBufferKind(m[2]), Device: m[1], Bytes: n})
+	} else if strings.Contains(strings.ToLower(line), "buffer size") {
+		e.UnparsedLines++
 	}
 }
 
-func parseLlamaBufferEntry(line string, receipt *RuntimeBuffersReceipt, kType, vType string) bool {
-	m := reLlamaBufferLine.FindStringSubmatch(line)
-	if m == nil {
-		return false
+func (e *loadEpoch) add(b RuntimeBufferEntry) {
+	if b.Kind == "model" {
+		dry := e.modelSeen && !e.realModel && b.Bytes > 0
+		if dry || e.FailedAllocation != nil || e.pastModel {
+			ctx := e.Context
+			e.reset(e.RuntimeBuild)
+			if dry {
+				e.Context = ctx
+			}
+		}
+		e.modelSeen = true
+		e.realModel = e.realModel || b.Bytes > 0
+	} else {
+		e.pastModel = true
 	}
-	bytesVal, ok := parseSizedBytes(m[3], m[4])
-	if !ok {
-		receipt.UnparsedLines++
-		return true
+	if b.Kind == "kv" || b.Kind == "indexer_kv" {
+		b.KType, b.VType = e.k, e.v
 	}
-	kind := normalizeBufferKind(m[2])
-	entry := RuntimeBufferEntry{Kind: kind, Device: m[1], Bytes: bytesVal}
-	if kind == "kv" || kind == "indexer_kv" {
-		entry.KType = kType
-		entry.VType = vType
-	}
-	// If a real non-zero model buffer arrives after a 0.00 MiB dry-run probe
-	// (even if the probe also printed provisional compute buffers), reset the
-	// dry-run epoch so provisional rows are never double-counted.
-	if kind == "model" && bytesVal > 0 && isDryRunEpoch(receipt.Buffers) {
-		receipt.Buffers = nil
-	}
-	receipt.Buffers = append(receipt.Buffers, entry)
-	return true
+	e.Buffers = append(e.Buffers, b)
 }
 
 func parseLlamaFailureLine(line string, receipt *RuntimeBuffersReceipt) bool {
@@ -198,45 +221,35 @@ func parseLlamaFailureLine(line string, receipt *RuntimeBuffersReceipt) bool {
 	return false
 }
 
+// Both allocation patterns restrict the kind to a fixed vocabulary.
 func normalizeBufferKind(raw string) string {
-	switch strings.ToLower(strings.Join(strings.Fields(raw), " ")) {
-	case "model":
-		return "model"
-	case "kv":
-		return "kv"
-	case "indexer kv":
-		return "indexer_kv"
-	case "compute":
-		return "compute"
-	case "host":
-		return "host"
-	default:
-		return ""
-	}
+	return strings.ToLower(strings.Join(strings.Fields(raw), "_"))
 }
 
 func failedAllocationLeverHint(kind string) string {
 	switch kind {
 	case "compute":
-		return "compute buffer failed to allocate; reduce context (-c) or ubatch size (-ub)"
+		return "compute buffer failed to allocate. Review context (-c) or ubatch size (-ub)"
 	case "kv", "indexer_kv":
-		return "KV cache failed to allocate; reduce context (-c), slot count (-np), or quantize KV types (-ctk/-ctv)"
+		return "KV cache failed to allocate. Review context (-c), slot count (-np) or KV types (-ctk/-ctv)"
 	case "model":
-		return "model weights failed to allocate; choose a smaller quantization or adjust layer offload (-ngl)"
+		return "model weights failed to allocate. Review quantization or layer offload (-ngl)"
 	default:
-		return "allocation failed; reduce context (-c), ubatch (-ub), or KV precision (-ctk/-ctv)"
+		return "allocation failed. Check the failing buffer before changing settings"
 	}
 }
 
 func parseSizedBytes(numText, unit string) (uint64, bool) {
+	if strings.EqualFold(unit, "B") {
+		n, err := strconv.ParseUint(numText, 10, 63)
+		return n, err == nil
+	}
 	v, err := strconv.ParseFloat(numText, 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
 		return 0, false
 	}
 	var scale float64
 	switch strings.ToLower(unit) {
-	case "b":
-		scale = 1
 	case "kib":
 		scale = 1024
 	case "mib":
@@ -247,41 +260,10 @@ func parseSizedBytes(numText, unit string) (uint64, bool) {
 		return 0, false
 	}
 	out := math.Round(v * scale)
-	if out > float64(math.MaxUint64/2) {
+	if out >= float64(math.MaxInt64) {
 		return 0, false
 	}
 	return uint64(out), true
-}
-
-func isDryRunEpoch(entries []RuntimeBufferEntry) bool {
-	if len(entries) == 0 {
-		return false
-	}
-	if allBuffersZero(entries) {
-		return true
-	}
-	hasModel := false
-	for _, e := range entries {
-		if e.Kind == "model" {
-			hasModel = true
-			if e.Bytes > 0 {
-				return false
-			}
-		}
-	}
-	return hasModel
-}
-
-func allBuffersZero(entries []RuntimeBufferEntry) bool {
-	if len(entries) == 0 {
-		return false
-	}
-	for _, e := range entries {
-		if e.Bytes > 0 {
-			return false
-		}
-	}
-	return true
 }
 
 // BufferComponentReconciliation compares one projected component against the
@@ -302,15 +284,21 @@ type BufferReconciliation struct {
 	Notes      []string                        `json:"notes,omitempty"`
 }
 
+// ReconcileRuntimeBuffers compares components within a caller-bound configuration.
+// Standalone user logs are unbound and must use reconcileReportBuffers.
 func ReconcileRuntimeBuffers(projected map[string]int64, projectedContext int, projectedKType, projectedVType string, receipt RuntimeBuffersReceipt) BufferReconciliation {
-	runtimeSums, hasModel, hasKV, kvMatchesConfig := sumRuntimeBuffers(projectedContext, projectedKType, projectedVType, receipt)
+	runtimeSums, kvMatchesConfig := sumRuntimeBuffers(projectedContext, projectedKType, projectedVType, receipt)
 	rec := BufferReconciliation{Coverage: "incomplete"}
-	if hasModel && hasKV {
+	if runtimeSums["model"] > 0 && runtimeSums["kv"] > 0 {
 		rec.Coverage = "complete"
 	} else {
-		rec.Notes = append(rec.Notes, "runtime buffer receipt is incomplete (missing model or KV buffer); allocation coverage is partial")
+		rec.Notes = append(rec.Notes, "runtime buffer receipt is incomplete (missing or invalid model or KV total); allocation coverage is partial")
 	}
-	for _, kind := range []string{"model", "kv", "indexer_kv", "compute"} {
+	if receipt.FailedAllocation != nil || receipt.UnparsedLines != 0 || rec.Coverage != "complete" {
+		kvMatchesConfig = false
+		rec.Notes = append(rec.Notes, "Partial log or failed allocation. Buffer totals do not establish a successful load.")
+	}
+	for _, kind := range []string{"model", "kv", "indexer_kv", "compute", "host", "output", "rs"} {
 		if comp, ok := reconcileComponent(kind, projected, runtimeSums, kvMatchesConfig); ok {
 			rec.Components = append(rec.Components, comp)
 		}
@@ -318,28 +306,26 @@ func ReconcileRuntimeBuffers(projected map[string]int64, projectedContext int, p
 	return rec
 }
 
-func sumRuntimeBuffers(projectedContext int, projectedKType, projectedVType string, receipt RuntimeBuffersReceipt) (sums map[string]int64, hasModel, hasKV, kvMatches bool) {
+func sumRuntimeBuffers(projectedContext int, projectedKType, projectedVType string, receipt RuntimeBuffersReceipt) (sums map[string]int64, kvMatches bool) {
 	sums = map[string]int64{}
-	kvMatches = projectedContext > 0 && receipt.Context == projectedContext
+	kvMatches = projectedContext > 0 && receipt.Context == projectedContext && projectedKType != "" && projectedVType != ""
+	invalid := map[string]bool{}
 	for _, b := range receipt.Buffers {
-		add := int64(min(b.Bytes, uint64(math.MaxInt64)))
-		if add > math.MaxInt64-sums[b.Kind] {
-			sums[b.Kind] = math.MaxInt64
-		} else {
-			sums[b.Kind] += add
+		if invalid[b.Kind] {
+			continue
 		}
-		if b.Kind == "model" {
-			hasModel = true
+		if b.Bytes > uint64(math.MaxInt64-sums[b.Kind]) {
+			delete(sums, b.Kind)
+			invalid[b.Kind] = true
+			kvMatches = false
+			continue
 		}
-		if b.Kind == "kv" {
-			hasKV = true
-			if (projectedKType != "" && b.KType != "" && !strings.EqualFold(b.KType, projectedKType)) ||
-				(projectedVType != "" && b.VType != "" && !strings.EqualFold(b.VType, projectedVType)) {
-				kvMatches = false
-			}
+		sums[b.Kind] += int64(b.Bytes)
+		if (b.Kind == "kv" || b.Kind == "indexer_kv") && (!strings.EqualFold(b.KType, projectedKType) || !strings.EqualFold(b.VType, projectedVType)) {
+			kvMatches = false
 		}
 	}
-	return sums, hasModel, hasKV, kvMatches
+	return sums, kvMatches
 }
 
 func reconcileComponent(kind string, projected, runtimeSums map[string]int64, superseded bool) (BufferComponentReconciliation, bool) {
@@ -349,13 +335,13 @@ func reconcileComponent(kind string, projected, runtimeSums map[string]int64, su
 		return BufferComponentReconciliation{}, false
 	}
 	comp := BufferComponentReconciliation{Kind: kind}
-	if hasP {
+	if hasP && pVal >= 0 {
 		comp.ProjectedBytes = &pVal
 	}
 	if hasR {
 		comp.RuntimeBytes = &rVal
 	}
-	if hasP && hasR {
+	if hasP && pVal >= 0 && hasR {
 		d := rVal - pVal
 		comp.DeltaBytes = &d
 		comp.Superseded = superseded
@@ -405,11 +391,17 @@ func ProjectLoopedAttentionKV(desc LoopedAttentionDescriptor) LoopedKVProjection
 	if cacheLayers <= 0 || desc.KVHeads <= 0 || desc.HeadDim <= 0 || desc.ContextPositions <= 0 {
 		return LoopedKVProjection{Resolved: false, Reason: "missing positive looped KV dimensions"}
 	}
+	if desc.KVHeads > math.MaxInt/desc.HeadDim {
+		return LoopedKVProjection{Reason: "KV dimensions overflow"}
+	}
 	rowElems := desc.KVHeads * desc.HeadDim
 	kRow, okK := KVRowBytes(desc.KType, rowElems)
 	vRow, okV := KVRowBytes(desc.VType, rowElems)
 	if !okK || !okV {
 		return LoopedKVProjection{Resolved: false, Reason: fmt.Sprintf("unsupported KV row layout for %s/%s (%d elements)", desc.KType, desc.VType, rowElems)}
+	}
+	if kRow > math.MaxInt64-vRow || int64(cacheLayers) > math.MaxInt64/(kRow+vRow) {
+		return LoopedKVProjection{Reason: "KV bytes per token overflow"}
 	}
 	perToken := int64(cacheLayers) * (kRow + vRow)
 	if desc.ContextPositions > math.MaxInt64/perToken {
@@ -448,6 +440,11 @@ func reconcileReportBuffers(in Input, r Report) *BufferReconciliation {
 	}
 	kvType := projectedKVTypeName(in)
 	rec := ReconcileRuntimeBuffers(projected, ctx, kvType, kvType, *in.RuntimeBuffers)
+	// Matching a window and dtype alone cannot bind a pasted log to a GGUF.
+	for i := range rec.Components {
+		rec.Components[i].Superseded = false
+	}
+	rec.Notes = append(rec.Notes, "Operator log is unbound. Differences are descriptive only. Allocation does not establish residency or fit.")
 	return &rec
 }
 
@@ -472,8 +469,8 @@ func projectedKVTypeName(in Input) string {
 	}
 }
 
-func writeRuntimeBuffers(w io.Writer, r Report, width int) {
-	rb := r.RuntimeBuffers
+// WriteRuntimeBuffers shows the same allocation rows with or without a GGUF.
+func WriteRuntimeBuffers(w io.Writer, rb *RuntimeBuffersReceipt, rec *BufferReconciliation, width int) {
 	if rb == nil {
 		return
 	}
@@ -486,7 +483,7 @@ func writeRuntimeBuffers(w io.Writer, r Report, width int) {
 	}
 	render.Field(w, "  runtime log", adviseLabelWidth, summary, width)
 	for _, b := range rb.Buffers {
-		line := fmt.Sprintf("%s  %s  %s GiB (%d bytes)", b.Kind, b.Device, trim1(round1(float64(b.Bytes)/GiB)), b.Bytes)
+		line := fmt.Sprintf("%s %s %.2f MiB (%d bytes)", b.Kind, b.Device, float64(b.Bytes)/mibBytesFloat, b.Bytes)
 		if b.KType != "" || b.VType != "" {
 			line += fmt.Sprintf("  k=%s v=%s", b.KType, b.VType)
 		}
@@ -495,12 +492,13 @@ func writeRuntimeBuffers(w io.Writer, r Report, width int) {
 	if rb.FailedAllocation != nil {
 		fa := rb.FailedAllocation
 		render.Field(w, "  failed alloc", adviseLabelWidth,
-			fmt.Sprintf("%s %s (%d bytes); %s", fa.Device, fa.Kind, fa.Bytes, fa.LeverHint), width)
+			fmt.Sprintf("%s %s (%d bytes)", fa.Device, fa.Kind, fa.Bytes), width)
+		render.Field(w, "  lever_hint", adviseLabelWidth, fa.LeverHint, width)
 	}
 	if rb.UnparsedLines > 0 {
 		render.Field(w, "  unparsed", adviseLabelWidth, fmt.Sprintf("%d unrecognized buffer line(s)", rb.UnparsedLines), width)
 	}
-	if rec := r.BufferReconciliation; rec != nil {
+	if rec != nil {
 		render.Field(w, "  reconcile", adviseLabelWidth, "coverage="+rec.Coverage, width)
 		for _, c := range rec.Components {
 			render.Field(w, "  component", adviseLabelWidth, formatReconciledComponent(c), width)

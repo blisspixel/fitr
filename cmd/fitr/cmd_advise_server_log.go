@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 
 	"github.com/blisspixel/fitr/internal/advise"
@@ -25,24 +24,7 @@ func adviseServerLog(path, mode string) int {
 		}
 	case "none":
 	default:
-		fmt.Fprintln(os.Stdout, "  runtime buffer receipt (read-only load log):")
-		if receipt.RuntimeBuild != "" {
-			fmt.Fprintf(os.Stdout, "    build            %s\n", terminalText(receipt.RuntimeBuild))
-		}
-		if receipt.Context > 0 {
-			fmt.Fprintf(os.Stdout, "    context          %d\n", receipt.Context)
-		}
-		for _, b := range receipt.Buffers {
-			fmt.Fprintf(os.Stdout, "    %-16s %s  %d bytes\n", b.Kind, terminalText(b.Device), b.Bytes)
-		}
-		if receipt.FailedAllocation != nil {
-			fmt.Fprintf(os.Stdout, "    failed_alloc     %s %s (%d bytes)\n",
-				terminalText(receipt.FailedAllocation.Device), receipt.FailedAllocation.Kind, receipt.FailedAllocation.Bytes)
-			fmt.Fprintf(os.Stdout, "    lever_hint       %s\n", terminalText(receipt.FailedAllocation.LeverHint))
-		}
-		if receipt.UnparsedLines > 0 {
-			fmt.Fprintf(os.Stdout, "    unparsed_lines   %d\n", receipt.UnparsedLines)
-		}
+		advise.WriteRuntimeBuffers(os.Stdout, &receipt, nil, render.Width())
 	}
 	return exitOK
 }

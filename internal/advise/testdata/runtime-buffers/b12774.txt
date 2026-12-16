@@ -1,0 +1,17 @@
+0.00.131.098 I cmn  common_param: common_params_print_info: build 12774 (171527522) with Clang 22.1.8 for Windows x86_64
+0.00.600.818 I load_tensors:      Vulkan0 model buffer size =     0.00 MiB
+0.00.600.819 I load_tensors:  Vulkan_Host model buffer size =     0.00 MiB
+0.00.601.340 I llama_context: n_ctx                 = 8192
+0.00.601.680 I llama_context: Vulkan_Host  output buffer size =     0.19 MiB
+0.00.601.820 I llama_kv_cache:    Vulkan0 KV buffer size =     0.00 MiB
+0.00.601.823 I llama_kv_cache: size =  180.00 MiB (  8192 cells,  30 layers,  1/1 seqs), K (f16):   90.00 MiB, V (f16):   90.00 MiB
+0.00.915.880 I sched_reserve:    Vulkan0 compute buffer size =    21.51 MiB
+0.00.915.882 I sched_reserve: Vulkan_Host compute buffer size =    12.52 MiB
+0.01.274.912 I load_tensors:   CPU_Mapped model buffer size =    28.69 MiB
+0.01.274.913 I load_tensors:      Vulkan0 model buffer size =    98.87 MiB
+0.01.335.248 I llama_context: n_ctx                 = 8192
+0.01.335.571 I llama_context: Vulkan_Host  output buffer size =     0.19 MiB
+0.01.385.270 I llama_kv_cache:    Vulkan0 KV buffer size =   180.00 MiB
+0.01.385.280 I llama_kv_cache: size =  180.00 MiB (  8192 cells,  30 layers,  1/1 seqs), K (f16):   90.00 MiB, V (f16):   90.00 MiB
+0.01.591.898 I sched_reserve:    Vulkan0 compute buffer size =    21.51 MiB
+0.01.591.899 I sched_reserve: Vulkan_Host compute buffer size =    12.52 MiB

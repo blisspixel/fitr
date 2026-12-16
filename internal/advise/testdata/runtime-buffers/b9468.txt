@@ -1,0 +1,9 @@
+0.00.532.571 I common_params_print_info: build 9468 (354ebac8c) with GNU 14.2.0 for Linux x86_64
+0.01.895.055 I load_tensors:          CPU model buffer size =   402.96 MiB
+0.01.895.056 I load_tensors:       Meta() model buffer size = 18020.62 MiB
+3.49.795.829 I llama_context: n_ctx         = 81920
+3.50.280.510 I llama_context:  CUDA_Host  output buffer size =     0.76 MiB
+3.50.391.219 I llama_kv_cache:     Meta() KV buffer size =  2635.05 MiB
+3.50.403.683 I llama_kv_cache: size = 10540.00 MiB ( 81920 cells,  62 layers,  1/1 seqs), K (q8_0): 5270.00 MiB, V (q8_0): 5270.00 MiB
+3.50.442.706 I sched_reserve:     Meta() compute buffer size =   176.09 MiB
+3.50.442.710 I sched_reserve:  CUDA_Host compute buffer size =    92.09 MiB

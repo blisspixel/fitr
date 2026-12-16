@@ -53,8 +53,9 @@ fitr auto runtime C:/runtime/ollama.exe --models D:/ollama-models --out runtime.
 
 On Linux, both standard `<prefix>/bin/ollama` (with sibling `../lib/ollama`)
 and unpacked `<dir>/ollama` (with adjacent `lib/ollama`) layouts are supported.
-CI verifies Linux owned launch with mock-binary race tests; live Linux Ollama
-hardware acceptance remains open:
+All library entries must be physical files. Symlinked library aliases are
+refused. The [Linux hardware readback](release-acceptance.md#linux-owned-runtime-december-16-2026)
+describes the tested installation and the limits of that evidence.
 
 ```bash
 fitr auto runtime /usr/local/bin/ollama --models /var/lib/ollama/models --out runtime.json
@@ -245,10 +246,10 @@ Session seals detect inconsistent edits; they do not authenticate an authorized
 writer who replaces the entire local state. No model deletion is part of auto.
 
 Static specification validation and saved status are portable. Owned runtime
-launch supports Windows and Linux (CI verifies Linux with mock-binary race
-tests; live Linux Ollama hardware acceptance remains open); macOS and other
-platforms remain unsupported until an equivalent host process-tree and listener
-ownership owner is added.
+launch supports Windows and Linux. Linux now seals the process-group policy
+separately from the Windows job policy. Create a fresh plan after upgrading
+if the earlier launch digest differs. CI tests process ownership with a mock
+binary. macOS and other platforms still need process and listener controls.
 Continuous scheduling, source-driven downloads, automatic context-size search,
 named-harness task evaluation and A2A execution remain separate work. A
 declared document pack is collected with the fitting. It is not a search over

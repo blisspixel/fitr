@@ -94,6 +94,8 @@ func boardDistinctions(groups []BoardGroup) []string {
 }
 
 type BoardRow struct {
+	Speculation  string                                  `json:"speculation,omitempty"`
+	PagingReason string                                  `json:"paging_reason,omitempty"`
 	Model        string                                  `json:"model"`
 	ParamSize    string                                  `json:"parameter_size,omitempty"`
 	Quant        string                                  `json:"quant,omitempty"`
@@ -240,6 +242,12 @@ func boardSpark(row BoardRow, unicode bool) string {
 
 func writeBoardRowTail(w io.Writer, row BoardRow, p palette, g glyphs) {
 	var tail []string
+	if row.Speculation != "" {
+		tail = append(tail, row.Speculation)
+	}
+	if row.PagingReason != "" {
+		tail = append(tail, row.PagingReason)
+	}
 	if build := strings.TrimSpace(row.ParamSize + " " + row.Quant); build != "" {
 		tail = append(tail, build)
 	}

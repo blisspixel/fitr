@@ -222,6 +222,7 @@ func performanceFrom(result *record.Record, identityUnbound bool) Performance {
 	}
 	contaminated := len(result.Contamination) > 0 || identityUnbound
 	return Performance{
+		Speculation: result.Device.SpeculationNote(),
 		DecodeTPS: observation(result.DecodeSum, decode, UnitTokensPerSecond,
 			timingAcquisition(result.Speed), decodeSupport, contaminated, true),
 		PrefillTPS: observation(result.PrefillSum, prefill, UnitTokensPerSecond,
@@ -323,6 +324,7 @@ func timingAcquisition(results []eval.SpeedResult) Acquisition {
 
 func capacityFrom(result *record.Record, identityUnbound bool) Capacity {
 	capacity := capacityPlanFrom(result)
+	capacity.addListenerEvidence(result)
 	memory := result.Memory
 	if !result.TaskPlan.Memory || memory.RequestedCtx <= 0 {
 		return capacity

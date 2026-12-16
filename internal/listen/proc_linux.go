@@ -114,15 +114,7 @@ func parseProcCmdline(data []byte) []string {
 	if len(data) == 0 {
 		return nil
 	}
-	parts := bytes.Split(data, []byte{0})
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if len(p) == 0 {
-			continue
-		}
-		out = append(out, string(p))
-	}
-	return out
+	return strings.Split(strings.TrimSuffix(string(data), "\x00"), "\x00")
 }
 
 func listenerEnviron(root string, ep Endpoint, read func(string, int) (map[string]string, error)) (map[string]string, error) {
@@ -146,6 +138,9 @@ func listenerEnviron(root string, ep Endpoint, read func(string, int) (map[strin
 	}
 	return env, nil
 }
+
+// ProcessStartTicks identifies the process instance currently using pid.
+func ProcessStartTicks(pid int) (uint64, error) { return processStartTicks(procRoot, pid) }
 
 func processStartTicks(root string, pid int) (uint64, error) {
 	data, err := boundedio.ReadFile(filepath.Join(root, strconv.Itoa(pid), "stat"), maxProcStatBytes)

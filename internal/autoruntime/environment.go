@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,7 +16,19 @@ import (
 )
 
 // Changes to this fixed policy invalidate the launch and stable profile digests.
-const launchPolicy = "windows-job-v1;loopback-pid;no-cloud;no-prune;no-history;no-request-log;one-model;one-parallel;one-queue;keepalive=-1;load-timeout=2m;fit=off;no-parent-env;private-home"
+var launchPolicy = platformLaunchPolicy(runtime.GOOS)
+
+func platformLaunchPolicy(goos string) string {
+	guard := "unsupported"
+	switch goos {
+	case "linux":
+		guard = "linux-process-group-v1"
+	case "windows":
+		guard = "windows-job-v1"
+	}
+	return guard + ";loopback-pid;no-cloud;no-prune;no-history;no-request-log;one-model;one-parallel;one-queue;keepalive=-1;load-timeout=2m;fit=off;no-parent-env;private-home"
+}
+
 const MaxLogBytes = 1 << 20
 
 func privateHome() (string, error) {

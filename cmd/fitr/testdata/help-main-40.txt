@@ -1,4 +1,4 @@
-fitr 0.11.29 - evidence for what local
+fitr 0.11.30 - evidence for what local
   AI works on this machine
 
 usage:
@@ -86,7 +86,7 @@ roles and tailoring:
   fitr role confirm <name|bundle.json> |
     adopt <name> <bundle.json> | status
     <name> | rollback <name>
-  fitr auto runtime <ollama.exe>
+  fitr auto runtime <ollama-executable>
     --models <directory> --out
     runtime.json
   fitr auto start <role> --mode

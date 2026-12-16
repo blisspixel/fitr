@@ -237,6 +237,36 @@ They remain readable, but they cannot establish a verified 32K footprint. The
 Result screen labels a verified observation as a requested-32K load probe and
 does not present it as memory at the run's ordinary 8K or 16K context.
 
+### Read Linux listener counters
+
+On Linux, `fitr run` against a `llama-server` executable on a literal loopback
+address seals `linux-listener-v1` before inference. Each observed phase stores
+the listener's major faults and storage read bytes alongside host-wide swap-in
+and swap-out deltas. The PID and start time are checked locally and stay out of
+the receipt. A changed listener discards the observation. Missing or reset
+counters leave a gap. A remote server or unverified listener provides no sample.
+
+`analysis.capacity.paging` marks a phase `paged` when the listener has major
+faults and reads at least 10% of declared artifact bytes, or when the system
+swaps. A first read can include a cold file mapping. Background tasks can
+cause host swap. This signal cannot identify which file was read or predict
+a slowdown. `below_threshold` establishes no resident byte count. A projected
+shortfall in `advise` only describes the gap between weights and the pool.
+
+Results, the board and role review show the phase warning. A capacity requirement
+rejects paging unless its `allow_paged` field explicitly allows it. An allowance
+still needs independent evidence for every requested byte limit. Observed
+swap-out, increased swap use or an OOM kill disproves clean fit even with the
+allowance.
+
+With one readable AMD GTT adapter, fitr also samples every 500 ms. The
+`process_footprint` diagnostic separates anonymous and shared RSS from
+file-backed RSS, which it excludes. GTT is adapter-wide. Other render-node
+holders contaminate the observation. The server is already loaded when the
+first sample is taken, and the independent peaks need not coincide. This path
+cannot establish exact-context resident bytes or assign GTT to one process.
+Native AMD comparison remains open in [#143](https://github.com/blisspixel/fitr/issues/143).
+
 ### Performance
 
 Performance answers how the measured configuration felt:
@@ -354,6 +384,35 @@ remainder from total resident allocation. That observation applies to the
 probe point. It does not prove an exact layer count, dedicated VRAM, host
 spill, exclusive residency on unified memory, or the absence of every
 host-memory transfer.
+
+### Read an existing llama.cpp allocation log
+
+```sh
+fitr advise --server-log load.log
+fitr advise ./model.gguf --ctx 8192 --server-log load.log --display json
+```
+
+The first command reads a regular file of at most 4 MiB. The second
+compares model and cache projections with the allocation rows. The
+difference is runtime bytes minus projected bytes. An omitted figure
+means one side is missing. Logs print rounded sizes, so converted byte
+counts inherit that rounding. `Meta()` is a backend label. Its row
+cannot be multiplied by a guessed device count.
+
+Each launch starts a new receipt. A zero-size probe and its provisional
+compute rows are discarded when the actual model loads. The parser
+uses the context initialization line, ignores later slot lengths, and
+associates K and V types with the preceding device rows. It counts
+unrecognized buffer lines. The summary does not add a second allocation.
+`coverage=complete` means both model and KV totals were found. A failed
+allocation still appears with its own hint. Neither that coverage nor a
+matching context authenticates the log against a GGUF or proves residency,
+peak use or a successful load. The CLI therefore keeps both values and
+does not supersede projections from a standalone file.
+
+Run load, pull, fit and router probes separately. The [recorded log
+fixtures](../internal/advise/testdata/runtime-buffers/README.md) identify
+the builds used to check these formats.
 
 ## Experiments that answer different purchase questions
 

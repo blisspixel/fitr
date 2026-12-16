@@ -35,30 +35,32 @@ type CompletionReceipt struct {
 }
 
 type completedEvidencePayload struct {
-	ManifestSHA256    string                         `json:"manifest_sha256"`
-	RunID             string                         `json:"run_id"`
-	WallSeconds       float64                        `json:"wall_s"`
-	ModelMeta         ollama.ModelInfo               `json:"model_meta"`
-	RuntimeBinding    *RuntimeBinding                `json:"runtime_binding,omitempty"`
-	Speed             []eval.SpeedResult             `json:"speed_repeats"`
-	DecodeSum         stats.Summary                  `json:"decode_summary"`
-	TTFTSum           stats.Summary                  `json:"ttft_summary"`
-	PrefillSum        stats.Summary                  `json:"prefill_summary"`
-	Memory            eval.MemoryResult              `json:"memory"`
-	CodeWrite         []eval.ExecResult              `json:"code_write"`
-	CodeFix           []eval.ExecResult              `json:"code_fix"`
-	Checks            []eval.CheckOutcome            `json:"checks"`
-	Tools             []eval.ToolLoopResult          `json:"tools"`
-	Withdrawal        *eval.ToolLoopResult           `json:"withdrawal"`
-	Agentic           *eval.ToolLoopResult           `json:"agentic"`
-	Refusal           map[string]eval.RefusalVerdict `json:"refusal"`
-	Refused           int                            `json:"refused"`
-	Plumbing          *eval.PlumbingResult           `json:"plumbing"`
-	Rep               score.Repetition               `json:"repetition"`
-	Density           score.Density                  `json:"density"`
-	Contamination     []string                       `json:"contamination"`
-	EvidenceCounts    map[string]eval.OutcomeCounts  `json:"evidence_counts"`
-	AdaptiveDecisions []eval.AdaptiveDecision        `json:"adaptive_decisions"`
+	ManifestSHA256    string                          `json:"manifest_sha256"`
+	RunID             string                          `json:"run_id"`
+	WallSeconds       float64                         `json:"wall_s"`
+	ModelMeta         ollama.ModelInfo                `json:"model_meta"`
+	RuntimeBinding    *RuntimeBinding                 `json:"runtime_binding,omitempty"`
+	Speed             []eval.SpeedResult              `json:"speed_repeats"`
+	DecodeSum         stats.Summary                   `json:"decode_summary"`
+	TTFTSum           stats.Summary                   `json:"ttft_summary"`
+	PrefillSum        stats.Summary                   `json:"prefill_summary"`
+	Memory            eval.MemoryResult               `json:"memory"`
+	ProcessFootprint  *device.ProcessFootprintReceipt `json:"process_footprint,omitempty"`
+	Paging            []device.PagingDelta            `json:"paging,omitempty"`
+	CodeWrite         []eval.ExecResult               `json:"code_write"`
+	CodeFix           []eval.ExecResult               `json:"code_fix"`
+	Checks            []eval.CheckOutcome             `json:"checks"`
+	Tools             []eval.ToolLoopResult           `json:"tools"`
+	Withdrawal        *eval.ToolLoopResult            `json:"withdrawal"`
+	Agentic           *eval.ToolLoopResult            `json:"agentic"`
+	Refusal           map[string]eval.RefusalVerdict  `json:"refusal"`
+	Refused           int                             `json:"refused"`
+	Plumbing          *eval.PlumbingResult            `json:"plumbing"`
+	Rep               score.Repetition                `json:"repetition"`
+	Density           score.Density                   `json:"density"`
+	Contamination     []string                        `json:"contamination"`
+	EvidenceCounts    map[string]eval.OutcomeCounts   `json:"evidence_counts"`
+	AdaptiveDecisions []eval.AdaptiveDecision         `json:"adaptive_decisions"`
 	// ContextQuality carries omitempty so a run without a context phase signs
 	// exactly the bytes it signed before this field existed. Every completion
 	// receipt written earlier must keep verifying unchanged.
@@ -249,7 +251,7 @@ func (r *Record) completedEvidenceJSON(profile device.Profile) ([]byte, error) {
 		ManifestSHA256: manifestSHA256,
 		RunID:          r.RunID, WallSeconds: r.WallSeconds, ModelMeta: r.ModelMeta,
 		Speed: r.Speed, DecodeSum: r.DecodeSum, TTFTSum: r.TTFTSum, PrefillSum: r.PrefillSum,
-		Memory: r.Memory, CodeWrite: r.CodeWrite, CodeFix: r.CodeFix, Checks: r.Checks,
+		Memory: r.Memory, ProcessFootprint: r.ProcessFootprint, Paging: r.Paging, CodeWrite: r.CodeWrite, CodeFix: r.CodeFix, Checks: r.Checks,
 		Tools: r.Tools, Withdrawal: r.Withdrawal, Agentic: r.Agentic, Refusal: r.Refusal,
 		Refused: r.Refused, Plumbing: r.Plumbing, Rep: r.Rep, Density: r.Density,
 		Contamination: r.Contamination, EvidenceCounts: r.EvidenceCounts,
@@ -261,6 +263,9 @@ func (r *Record) completedEvidenceJSON(profile device.Profile) ([]byte, error) {
 }
 
 func (r *Record) validateDerivedEvidence() error {
+	if err := r.validateListenerEvidence(); err != nil {
+		return err
+	}
 	if err := r.validateRuntimeBinding(); err != nil {
 		return err
 	}

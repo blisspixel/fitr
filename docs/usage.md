@@ -173,8 +173,9 @@ and hashes. The response is not retained and is not reconstructed.
 
 `fitr auto` collects an explicit installed shortlist for one role under a fixed
 runtime configuration. The owned Ollama runtime supports Windows and Linux on
-CPU-only machines or one NVIDIA GPU. Linux tests use a mock binary and live
-Linux ownership acceptance remains open. It checks feasibility and resources
+CPU-only machines or one NVIDIA GPU. See the
+[Linux runtime check](release-acceptance.md#linux-owned-runtime-december-16-2026)
+for the WSL2 scope and installation constraints. It checks feasibility and resources
 before inference, charges each actual request before dispatch, protects a
 fresh confirmation allowance, and retains uncertainty and failed quality
 floors. Manual adoption is the default.
@@ -295,7 +296,7 @@ of installed RAM as an unconditional model budget.
 | `fitr run <model> --context-tiers <bytes,bytes[,...]> [--ctx N]` | collect one document-task phase at a fixed window instead of the ordinary battery; Ollama only; see [context quality](context-quality.md) |
 | `fitr` / `fitr advise` | Inventory and next steps |
 | `fitr advise <model> [--vram-gb N] [--ctx N] [--load] [--fit]` | Check model fit and show the next step |
-| `fitr advise --server-log <path> [--display MODE]` | Parse a recorded llama.cpp load log into a bounded `fitr.runtime-buffers.v1` receipt with failed-allocation lever hints |
+| `fitr advise [model.gguf] --server-log <path> [--display MODE]` | [Inspect recorded llama.cpp buffers](choosing-hardware.md#read-an-existing-llamacpp-allocation-log) and compare projected and reported bytes without a load |
 | `fitr advise <router-model-id> --runtime-memory [--ctx N]` | show the loaded llama-server router allocation per pool; optional context checks the allocation across slots |
 | `fitr suggest [model] [--size-gb N] [--ceiling-gb N]` | project one fixed reviewed library set; shared or unmeasured memory is not a fit; `--ceiling-gb` is an operator ceiling, not a measured resident budget; a pull line is a recipe |
 | `fitr apply [model] [--ctx N] [--no-mutate]` | print how to persist a measured context; print-only contract (`--no-mutate=false` is refused) |
@@ -522,6 +523,18 @@ and `owned-launch` are readings a later restore may cite. `listener-environ`
 is a copy of the listening process environment, and a later restore must not
 cite it. An absent key does not inherit the map's reading. fitr does not
 restore a value.
+
+For a local Linux `llama-server` on a literal loopback address, the device
+fingerprint records `listener-startup` when the same listener and process
+start time bracket bounded command-line and environment reads. The parser
+uses [b12774 option names](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/arg.cpp)
+and [speculative mode names](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/speculative.cpp).
+It tracks `--load-mode` and `--lazy-mode` independently and preserves
+option sources, conflicting values and the order of repeated
+`--spec-type` settings. Unknown flags are counted. Paths, template bodies
+and free-form values contribute only digests. A path digest cannot identify
+the file's contents. Presets, effective defaults and accepted draft token
+counts remain unverified. No server option is changed.
 
 `--display auto` chooses `rich` on a capable terminal and `plain` when stdout
 is redirected. `rich` can be forced for a capture; `plain`, `json`, and `none`
@@ -1358,11 +1371,39 @@ artifact digests so model changes cannot masquerade as runtime changes):
 fitr experiment ab --a plain --b patched --digest-a sha256:... --digest-b sha256:... --depths 0,32768 --rounds 4 --seed 7 --plan-out ab-plan.json
 ```
 
-`fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [-k N] [--out PATH]`
+### Paired tool checks behind a prefix
+
+`fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [--components] [-k N] [--out PATH]`
 runs generated tool-channel families (including `tool_args_exact` and
 `tool_result_injection`) in short and long-prefixed paired cells without ever
-pooling their rates or storing raw prefix text. Prefixes exceeding the
-verified effective context are refused before inference.
+pooling their rates or storing raw prefix text. Use `--plan-only` to inspect
+the ordered family list and condition digest without contacting a backend.
+The preview uses the declared count and window.
+
+A live run sends the prefix to the selected server. Use only content that
+server may receive. fitr requires an observed effective window and reserves
+512 tokens for the task and 512 for output. llama-server also checks the
+declared count with `/tokenize` before chat (plain content, no special tokens).
+The wire fields follow [llama.cpp b12774](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/README.md).
+Other backends with an observed window record an operator count. Neither
+count establishes how many prefix tokens survived chat formatting.
+
+Each seed runs short then prefixed. A regression label requires every pair
+to be scorable, all short cells to pass and a prefixed failure. Transport
+faults, explicit refusals and truncation stay outside quality counts.
+Cached tokens are shown for a single repeat only when reported. The tool
+result is a simulated record in the prompt. No tool executes. These paired
+diagnostics cannot establish a usable context limit or a speed comparison.
+
+Add `--components` for an independent set of three cases at both depths.
+One needs a read-only record, one can be answered from the question, and
+one lookup returns no match. The harness answers only a correctly typed
+call using a fixed fixture. It reports selection or abstention, exact
+arguments, lookup fidelity and whether the final answer reflects the
+evidence. The extra checks require 1,536 tokens beyond the prefix and add
+six to ten chat requests per repeat. They never change the family counts.
+If the final turn is unavailable, the report keeps earlier observations
+and marks the gap without grading a missing answer.
 
 ```bash
 fitr experiment prefix qwen3:8b --prefix-content corpus.txt --prefix-tokens 8192 --ctx 16384 --families tool_call,tool_args_exact,tool_result_injection --out prefix-report.json

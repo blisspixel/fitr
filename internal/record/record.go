@@ -54,6 +54,7 @@ type Record struct {
 	PrefillSum       stats.Summary                   `json:"prefill_summary"`
 	Memory           eval.MemoryResult               `json:"memory"`
 	ProcessFootprint *device.ProcessFootprintReceipt `json:"process_footprint,omitempty"`
+	Paging           []device.PagingDelta            `json:"paging,omitempty"`
 	CodeWrite        []eval.ExecResult               `json:"code_write"`
 	CodeFix          []eval.ExecResult               `json:"code_fix"`
 	Checks           []eval.CheckOutcome             `json:"checks,omitempty"`

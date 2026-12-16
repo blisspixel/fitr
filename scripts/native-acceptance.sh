@@ -162,6 +162,23 @@ assert manifest["model"]["binding"] == "observed_only", manifest["model"]
 assert manifest["model"]["kind"] == "local_file_sha256", manifest["model"]
 assert manifest["model"]["value"] == "sha256:" + expected_digest, manifest["model"]
 assert manifest["provenance"]["backend_protocol"] == "fitr.backend.llama-server-native.v1"
+if sys.platform == "linux":
+    assert run["task_plan"]["listener_policy"] == "linux-listener-v1"
+    assert manifest["task_plan"]["listener_policy"] == "linux-listener-v1"
+    startup = run["device_fingerprint_v2"]["device"]
+    assert startup["config_source"] == "listener-startup"
+    assert startup["config"]["LLAMA_ARG_CTX_SIZE"] == str(expected_ctx)
+    assert startup["config"]["FITR_SOURCE_LLAMA_ARG_CTX_SIZE"] == "argv"
+    assert startup["config"]["LLAMA_ARG_MODEL"].startswith("path_sha256:")
+    assert expected_model not in json.dumps(startup["config"])
+    phases = run["paging"]
+    assert sum(p["phase"] == "speed" for p in phases) == 1, phases
+    expected = {"majflt_delta", "read_bytes_delta", "pswpin_delta", "pswpout_delta"}
+    for phase in phases:
+        assert set(phase) == expected | {"phase"}, phase
+        assert all(type(phase[k]) is int and phase[k] >= 0 for k in expected), phase
+else:
+    assert "paging" not in run and "listener_policy" not in run["task_plan"]
 context = run["device_fingerprint_v2"]["context"]
 assert context["requested_tokens"] == expected_ctx, context
 assert context["effective_tokens"] == expected_ctx, context

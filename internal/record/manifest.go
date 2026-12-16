@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/blisspixel/fitr/internal/capacity"
+	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/eval"
 )
 
@@ -108,10 +109,11 @@ func cloneExperimentBinding(binding *ExperimentBinding) *ExperimentBinding {
 // It records what was scheduled so missing observations cannot silently
 // shrink a denominator.
 type TaskPlan struct {
-	SpeedSamples     int  `json:"speed_samples"`
-	Memory           bool `json:"memory"`
-	CodeTrials       int  `json:"code_trials"`
-	CheckTrialsLimit int  `json:"check_trials_limit"`
+	ListenerPolicy   string `json:"listener_policy,omitempty"`
+	SpeedSamples     int    `json:"speed_samples"`
+	Memory           bool   `json:"memory"`
+	CodeTrials       int    `json:"code_trials"`
+	CheckTrialsLimit int    `json:"check_trials_limit"`
 	// CheckPlanSHA256 seals the ordered task/family/need/origin/seed schedule
 	// before inference begins. A count alone cannot detect replacing a hard
 	// check with a duplicate easy one.
@@ -235,6 +237,9 @@ func (p RunProvenance) Validate() error {
 }
 
 func (p TaskPlan) Validate() error {
+	if p.ListenerPolicy != "" && p.ListenerPolicy != device.ListenerPolicyV1 {
+		return errors.New("unsupported listener observation policy")
+	}
 	if p.SpeedSamples < 0 || p.CodeTrials < 0 || p.CheckTrialsLimit < 0 ||
 		p.ToolTrials < 0 || p.RefusalTrials < 0 || p.AgenticTrials < 0 || p.ContextCells < 0 || p.TokenAccountCases < 0 || p.TokenConditionCases < 0 {
 		return errors.New("task plan counts cannot be negative")

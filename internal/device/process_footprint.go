@@ -1,6 +1,7 @@
 package device
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -82,43 +83,60 @@ type ProcStatusRSS struct {
 	RSSFileBytes  uint64
 }
 
-func ParseProcStatusRSS(data []byte) ProcStatusRSS {
-	var out ProcStatusRSS
-	for _, line := range strings.Split(string(data), "\n") {
-		k, rest, ok := strings.Cut(line, ":")
-		if !ok {
+// procKB reads exactly one value per selected key, preserving declared zero.
+func procKB(data []byte, names [3]string) ([3]uint64, bool) {
+	var values [3]uint64
+	var seen [3]bool
+	for line := range strings.SplitSeq(string(data), "\n") {
+		key, rest, found := strings.Cut(line, ":")
+		if !found {
 			continue
 		}
-		fields := strings.Fields(rest)
-		if len(fields) == 0 {
-			continue
-		}
-		kb, err := strconv.ParseUint(fields[0], 10, 64)
-		if err != nil || kb > math.MaxUint64/1024 {
-			continue
-		}
-		bytesVal := kb * 1024
-		switch strings.TrimSpace(k) {
-		case "RssAnon":
-			out.RSSAnonBytes = bytesVal
-		case "RssShmem":
-			out.RSSShmemBytes = bytesVal
-		case "RssFile":
-			out.RSSFileBytes = bytesVal
+		for i, name := range names {
+			if strings.TrimSpace(key) != name {
+				continue
+			}
+			fields := strings.Fields(rest)
+			if seen[i] || len(fields) != 2 || fields[1] != "kB" {
+				return [3]uint64{}, false
+			}
+			kb, err := strconv.ParseUint(fields[0], 10, 64)
+			if err != nil || kb > math.MaxUint64/1024 {
+				return [3]uint64{}, false
+			}
+			seen[i], values[i] = true, kb*1024
 		}
 	}
-	return out
+	return values, seen[0] && seen[1] && seen[2]
+}
+
+func parseStatusRSS(data []byte) (ProcStatusRSS, bool) {
+	v, ok := procKB(data, [3]string{"RssAnon", "RssShmem", "RssFile"})
+	return ProcStatusRSS{RSSAnonBytes: v[0], RSSShmemBytes: v[1], RSSFileBytes: v[2]}, ok
+}
+
+func ParseProcStatusRSS(data []byte) ProcStatusRSS {
+	rss, _ := parseStatusRSS(data)
+	return rss
 }
 
 func ParseProcVMStat(data []byte) map[string]uint64 {
 	out := map[string]uint64{}
-	for _, line := range strings.Split(string(data), "\n") {
+	seen := map[string]bool{}
+	for line := range strings.SplitSeq(string(data), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) != 2 {
+		if len(fields) == 0 {
 			continue
 		}
+		key := fields[0]
+		if seen[key] || len(fields) != 2 {
+			delete(out, key)
+			seen[key] = true
+			continue
+		}
+		seen[key] = true
 		if v, err := strconv.ParseUint(fields[1], 10, 64); err == nil {
-			out[fields[0]] = v
+			out[key] = v
 		}
 	}
 	return out
@@ -265,19 +283,28 @@ func applyFootprintContamination(rec *ProcessFootprintReceipt, obs ProcessFootpr
 	}
 }
 
+// PressureReason uses only measured deltas. A missing counter has no value
+// even when another counter was positive.
+func (sys SystemFootprint) PressureReason() string {
+	var reasons []string
+	add := func(key string, observed bool, value uint64) {
+		if observed && value > 0 {
+			reasons = append(reasons, fmt.Sprintf("%s=%d", key, value))
+		}
+	}
+	add("swap_used_delta", sys.SwapDeltaObserved, sys.SwapUsedDeltaBytes)
+	add("pswpout_delta", sys.PswpoutDeltaObserved, sys.PswpoutDelta)
+	add("oom_kill_delta", sys.OOMKillDeltaObserved, sys.OOMKillDelta)
+	if len(reasons) == 0 {
+		return ""
+	}
+	return "configuration did not fit cleanly under system memory pressure (" + strings.Join(reasons, ", ") + ")"
+}
+
 func applyFootprintPressure(rec *ProcessFootprintReceipt) {
 	sys := rec.System
-	measuredFailure := (sys.SwapDeltaObserved && sys.SwapUsedDeltaBytes > 0) ||
-		(sys.PswpoutDeltaObserved && sys.PswpoutDelta > 0) ||
-		(sys.OOMKillDeltaObserved && sys.OOMKillDelta > 0)
-	if measuredFailure {
-		rec.FitCleanly = false
-		rec.CapacityFailureReason = fmt.Sprintf(
-			"configuration did not fit cleanly: swap_used_delta=%d pswpout_delta=%d oom_kill_delta=%d",
-			sys.SwapUsedDeltaBytes, sys.PswpoutDelta, sys.OOMKillDelta)
-		return
-	}
-	rec.FitCleanly = sys.SwapDeltaObserved && sys.PswpoutDeltaObserved && sys.OOMKillDeltaObserved
+	rec.CapacityFailureReason = sys.PressureReason()
+	rec.FitCleanly = rec.CapacityFailureReason == "" && sys.SwapDeltaObserved && sys.PswpoutDeltaObserved && sys.OOMKillDeltaObserved
 }
 
 func collectFootprintUnresolvedReasons(rec ProcessFootprintReceipt, obs ProcessFootprintObservation) []string {
@@ -372,6 +399,11 @@ func BuildProcessFootprintReceipt(
 // process identity). Incomplete historical receipts stay false.
 func (r ProcessFootprintReceipt) CanSatisfyExactContextResidentClaim(contextVerified bool) bool {
 	return r.Schema == ProcessFootprintSchema &&
+		r.PIDBinding == "listener" && r.Formula == ProcessFootprintFormula &&
+		r.SampleIntervalMS > 0 && r.AlignedSamples <= r.Samples &&
+		r.consistentFootprint() &&
+		r.System.observedNoPressure() &&
+		len(r.ContaminationReasons) == 0 &&
 		contextVerified &&
 		!r.Contaminated &&
 		r.FitCleanly &&
@@ -389,9 +421,6 @@ func (r ProcessFootprintReceipt) CanSatisfyExactContextResidentClaim(contextVeri
 		!r.AcceleratorPool.AdapterChanged &&
 		r.AcceleratorPool.ExternalDriftAssessed &&
 		!r.AcceleratorPool.ExternalDriftDetected &&
-		r.System.SwapDeltaObserved &&
-		r.System.PswpoutDeltaObserved &&
-		r.System.OOMKillDeltaObserved &&
 		!r.ProcessIdentityChanged
 }
 
@@ -407,7 +436,11 @@ func ReadProcStatusRSS(procRoot string, pid int) (ProcStatusRSS, error) {
 	if err != nil {
 		return ProcStatusRSS{}, err
 	}
-	return ParseProcStatusRSS(b), nil
+	rss, ok := parseStatusRSS(b)
+	if !ok {
+		return ProcStatusRSS{}, errors.New("incomplete or invalid process RSS counters")
+	}
+	return rss, nil
 }
 
 func addUint64Sat(a, b uint64) uint64 {
@@ -415,4 +448,20 @@ func addUint64Sat(a, b uint64) uint64 {
 		return math.MaxUint64
 	}
 	return a + b
+}
+
+func (r ProcessFootprintReceipt) consistentFootprint() bool {
+	pool := r.AcceleratorPool
+	if pool.GTTUsedPeakBytes < pool.GTTUsedBaselineBytes || r.Host.RSSAnonPeakBytes > math.MaxUint64-r.Host.RSSShmemPeakBytes {
+		return false
+	}
+	host := r.Host.RSSAnonPeakBytes + r.Host.RSSShmemPeakBytes
+	delta := pool.GTTUsedPeakBytes - pool.GTTUsedBaselineBytes
+	return delta <= math.MaxUint64-host && r.FootprintBytes == host+delta
+}
+
+func (sys SystemFootprint) observedNoPressure() bool {
+	return sys.SwapDeltaObserved && sys.SwapUsedDeltaBytes == 0 &&
+		sys.PswpoutDeltaObserved && sys.PswpoutDelta == 0 &&
+		sys.OOMKillDeltaObserved && sys.OOMKillDelta == 0
 }

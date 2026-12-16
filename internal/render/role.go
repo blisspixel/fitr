@@ -79,6 +79,9 @@ func writeRoleReviewCandidate(w io.Writer, p palette, width int, report role.Rev
 		Field(w, "  gap", 14, reason, width)
 	}
 	if candidate.Evaluation != nil {
+		if reason := candidate.Evaluation.PagingReason; reason != "" {
+			Field(w, "  capacity", 14, reason, width)
+		}
 		for _, requirement := range candidate.Evaluation.Requirements {
 			Field(w, "  ", 14, requirement.ID+": "+string(requirement.State), width)
 		}

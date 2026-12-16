@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/blisspixel/fitr/internal/atomicfile"
@@ -25,6 +27,13 @@ const (
 )
 
 type prefixExperimentReport struct {
+	ComponentPolicy      string                                `json:"component_policy,omitempty"`
+	ComponentGaps        []componentGap                        `json:"component_gaps,omitempty"`
+	Sampling             ollama.Sampling                       `json:"sampling"`
+	PlanSHA256           string                                `json:"plan_sha256,omitempty"`
+	PlannedFamilies      []string                              `json:"planned_families,omitempty"`
+	ContextVerified      bool                                  `json:"context_verified"`
+	TokenSource          string                                `json:"prefix_token_source"`
 	Schema               string                                `json:"schema"`
 	Model                string                                `json:"model"`
 	Backend              string                                `json:"backend,omitempty"`
@@ -40,6 +49,8 @@ type prefixExperimentReport struct {
 }
 
 type pairedPrefixFamilyReport struct {
+	ShortRefusals      int    `json:"short_refusals,omitempty"`
+	PrefixedRefusals   int    `json:"prefixed_refusals,omitempty"`
 	Family             string `json:"family"`
 	ShortPass          int    `json:"short_pass"`
 	ShortTotal         int    `json:"short_total"`
@@ -52,6 +63,7 @@ type pairedPrefixFamilyReport struct {
 }
 
 type prefixExperimentOptions struct {
+	components    bool
 	model         string
 	prefixContent string
 	prefixTokens  int
@@ -77,7 +89,7 @@ func cmdExperimentPrefix(ctx context.Context, args []string) int {
 	}
 	prefixRaw, err := boundedio.ReadFile(opts.prefixContent, maxPrefixContentBytes)
 	if err != nil {
-		errPrint("could not read prefix content: "+err.Error(), "", "pass a readable local file to --prefix-content")
+		errPrint("could not read prefix content", "", "pass a readable local file to --prefix-content")
 		return exitError
 	}
 	spec, err := eval.SealPrefixPair(prefixRaw, opts.prefixTokens, defaultPrefixTaskReserve, defaultPrefixOutReserve, opts.ctxTokens)
@@ -85,16 +97,13 @@ func cmdExperimentPrefix(ctx context.Context, args []string) int {
 		errPrint("refused prefix condition before inference: "+err.Error(), "", "raise --ctx or shorten --prefix-tokens")
 		return exitError
 	}
-	if err := experiment.VerifyToolComponentGraderSelfTest(); err != nil {
-		errPrint("tool-component grader self-test failed: "+err.Error(), "", "")
-		return exitError
-	}
 	if opts.planOnly {
-		return finishPrefixReport(prefixExperimentReport{
-			Schema: prefixExperimentSchema, Model: opts.model, Seed: opts.seed,
-			Repeats: opts.repeats, Prefix: spec, PlanSealed: true, GraderSelfTestPassed: true,
-			Note: "short and prefixed outcomes are sealed as separate paired cells and never pooled; prefix text is omitted",
-		}, opts.outPath, opts.mode)
+		report, err := sealPrefixReport(opts, spec, families, opts.backend, "operator", false)
+		if err != nil {
+			errPrint("prefix plan failed", err.Error(), "")
+			return exitError
+		}
+		return finishPrefixReport(report, opts.outPath, opts.mode)
 	}
 	b, code := newBackend(ctx, opts.model, opts.backend, false)
 	if code != exitOK {
@@ -118,6 +127,7 @@ func parsePrefixExperimentFlags(args []string) (prefixExperimentOptions, int, bo
 	seed := fs.Uint64("seed", 7, "deterministic generator seed")
 	backend := fs.String("backend", "", "serving backend")
 	outPath := fs.String("out", "", "write JSON report to PATH (mode 0600)")
+	components := fs.Bool("components", false, "also check typed arguments, abstention, lookup and evidence reflection at both depths")
 	planOnly := fs.Bool("plan-only", false, "seal prefix condition without running inference")
 	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
 	if code, ok := parseCommandFlags(fs, args); !ok {
@@ -131,7 +141,7 @@ func parsePrefixExperimentFlags(args []string) (prefixExperimentOptions, int, bo
 	return prefixExperimentOptions{
 		model: fs.Arg(0), prefixContent: *prefixPath, prefixTokens: *prefixTokens,
 		ctxTokens: *ctxTokens, familiesRaw: *familiesRaw, repeats: *repeats,
-		seed: *seed, backend: *backend, outPath: *outPath, planOnly: *planOnly, mode: *mode,
+		seed: *seed, backend: *backend, outPath: *outPath, planOnly: *planOnly, components: *components, mode: *mode,
 	}, exitOK, true
 }
 
@@ -139,8 +149,8 @@ func parsePrefixFamilies(raw string) ([]string, error) {
 	var out []string
 	for _, part := range strings.Split(raw, ",") {
 		name := strings.TrimSpace(part)
-		if name == "" {
-			continue
+		if name == "" || slices.Contains(out, name) {
+			return nil, errors.New("empty or repeated tool family")
 		}
 		if !eval.FamilyKnown(name) {
 			return nil, fmt.Errorf("unknown family %q", name)
@@ -163,27 +173,39 @@ func runPairedPrefixExperiment(
 	ctx context.Context, b llm.Backend, opts prefixExperimentOptions,
 	spec eval.PrefixPairSpec, prefixRaw []byte, families []string,
 ) (prefixExperimentReport, error) {
-	enforcedCtx := spec.EnforcedContextTokens
-	if obs, ok := b.(llm.EffectiveContextObserver); ok {
-		if eff, observed, err := obs.EffectiveContext(ctx, opts.model); err == nil && observed && eff > 0 {
-			if eff < enforcedCtx {
-				enforcedCtx = eff
-			}
-		}
+	declared, err := eval.SealPrefixPair(prefixRaw, opts.prefixTokens, defaultPrefixTaskReserve, defaultPrefixOutReserve, opts.ctxTokens)
+	if err != nil || declared != spec {
+		return prefixExperimentReport{}, errors.New("prefix condition differs from plan")
 	}
-	var err error
+	observer, ok := b.(llm.EffectiveContextObserver)
+	if !ok {
+		return prefixExperimentReport{}, errors.New("backend cannot verify effective context")
+	}
+	eff, observed, err := observer.EffectiveContext(ctx, opts.model)
+	if err != nil || !observed || eff <= 0 {
+		return prefixExperimentReport{}, errors.New("effective context unavailable before prefix measurement")
+	}
+	enforcedCtx := min(eff, spec.EnforcedContextTokens)
 	spec, err = eval.SealPrefixPair(prefixRaw, opts.prefixTokens, defaultPrefixTaskReserve, defaultPrefixOutReserve, enforcedCtx)
 	if err != nil {
 		return prefixExperimentReport{}, fmt.Errorf("verified effective context cannot hold prefix: %w", err)
 	}
-	if err := experiment.VerifyToolComponentGraderSelfTest(); err != nil {
-		return prefixExperimentReport{}, fmt.Errorf("tool-component grader self-test failed: %w", err)
+	tokenSource := "operator"
+	if tokenizer, ok := b.(interface {
+		PrefixTokenCount(context.Context, string) (int, error)
+	}); ok {
+		n, err := tokenizer.PrefixTokenCount(ctx, string(prefixRaw))
+		if err != nil {
+			return prefixExperimentReport{}, errors.New("prefix tokenizer did not return a usable count")
+		}
+		if n != opts.prefixTokens {
+			return prefixExperimentReport{}, fmt.Errorf("prefix tokenizer observed %d tokens, declared %d", n, opts.prefixTokens)
+		}
+		tokenSource = "server_tokenizer"
 	}
-	report := prefixExperimentReport{
-		Schema: prefixExperimentSchema, Model: opts.model, Backend: b.Name(),
-		Seed: opts.seed, Repeats: opts.repeats, Prefix: spec, PlanSealed: true,
-		GraderSelfTestPassed: true,
-		Note:                 "short and prefixed outcomes are separate paired cells and never pooled; prefix text is omitted",
+	report, err := sealPrefixReport(opts, spec, families, b.Name(), tokenSource, true)
+	if err != nil {
+		return prefixExperimentReport{}, err
 	}
 	prefixText := string(prefixRaw)
 	for _, fam := range families {
@@ -193,6 +215,39 @@ func runPairedPrefixExperiment(
 		}
 		report.Families = append(report.Families, cell)
 	}
+	if opts.components {
+		runPrefixComponents(ctx, b, &report, prefixText)
+	}
+	return report, nil
+}
+
+// The digest is computed over the ordered condition before any chat. A
+// preview names its declarations and cannot stand in for live verification.
+func sealPrefixReport(opts prefixExperimentOptions, spec eval.PrefixPairSpec, families []string, backend, source string, verified bool) (prefixExperimentReport, error) {
+	if err := experiment.VerifyToolComponentGraderSelfTest(); err != nil {
+		return prefixExperimentReport{}, fmt.Errorf("tool-component grader self-test failed: %w", err)
+	}
+	if err := eval.VerifyPrefixGraders(); err != nil {
+		return prefixExperimentReport{}, err
+	}
+	report := prefixExperimentReport{
+		Sampling: ollama.Deterministic(spec.OutputReserveTokens, spec.EnforcedContextTokens),
+		Schema:   prefixExperimentSchema, Model: opts.model, Backend: backend, Seed: opts.seed, Repeats: opts.repeats,
+		Prefix: spec, PlannedFamilies: slices.Clone(families), ContextVerified: verified, TokenSource: source,
+		GraderSelfTestPassed: true, PlanSealed: true,
+		Note: "Each repeat sends the short cell then the prefixed cell. Token counts exclude the chat template. No prefix text is retained.",
+	}
+	if opts.components {
+		if spec.EnforcedContextTokens-spec.PrefixTokens < spec.TaskTokens+2*spec.OutputReserveTokens {
+			return prefixExperimentReport{}, errors.New("component cases require room for two turns and the task reserve")
+		}
+		report.ComponentPolicy = prefixComponentsV1
+	}
+	raw, err := json.Marshal(report)
+	if err != nil {
+		return prefixExperimentReport{}, err
+	}
+	report.PlanSHA256 = fmt.Sprintf("sha256:%x", sha256.Sum256(raw))
 	return report, nil
 }
 
@@ -201,7 +256,7 @@ func runPairedPrefixFamily(
 	family, prefixText string, enforcedCtx int,
 ) pairedPrefixFamilyReport {
 	cell := pairedPrefixFamilyReport{Family: family}
-	sampling := ollama.Sampling{NumCtx: enforcedCtx, NumPredict: defaultPrefixOutReserve}
+	sampling := ollama.Deterministic(defaultPrefixOutReserve, enforcedCtx)
 	for i := range opts.repeats {
 		inst := eval.Generate(eval.CheckSpec{
 			ID: family, Kind: "check", Need: "tool_calling", Family: family, NumPredict: defaultPrefixOutReserve,
@@ -209,30 +264,31 @@ func runPairedPrefixFamily(
 		if !inst.UsesToolChannel() {
 			continue
 		}
-		runOnePrefixCell(ctx, b, opts.model, inst, []ollama.Message{{Role: "user", Content: inst.Prompt}}, sampling, &cell.ShortPass, &cell.ShortTotal, &cell.ShortFaults, nil)
-		prefixedMsgs := []ollama.Message{{Role: "user", Content: prefixText + "\n\n" + inst.Prompt}}
-		runOnePrefixCell(ctx, b, opts.model, inst, prefixedMsgs, sampling, &cell.PrefixedPass, &cell.PrefixedTotal, &cell.PrefixedFaults, &cell.PrefixedCachedToks)
+		runOnePrefixCell(ctx, b, opts.model, inst, inst.Prompt, sampling, &cell.ShortPass, &cell.ShortTotal, &cell.ShortFaults, &cell.ShortRefusals, nil)
+		var cached *int
+		runOnePrefixCell(ctx, b, opts.model, inst, prefixText+"\n\n"+inst.Prompt, sampling, &cell.PrefixedPass, &cell.PrefixedTotal, &cell.PrefixedFaults, &cell.PrefixedRefusals, &cached)
+		if opts.repeats == 1 {
+			cell.PrefixedCachedToks = cached
+		}
 	}
-	if cell.ShortTotal > 0 && cell.PrefixedTotal > 0 &&
-		cell.ShortPass == cell.ShortTotal && cell.PrefixedPass < cell.PrefixedTotal {
-		cell.PrefixedRegression = true
-	}
+	cell.PrefixedRegression = cell.ShortTotal == opts.repeats && cell.PrefixedTotal == opts.repeats &&
+		cell.ShortPass == cell.ShortTotal && cell.PrefixedPass < cell.PrefixedTotal
 	return cell
 }
 
-func runOnePrefixCell(
-	ctx context.Context, b llm.Backend, model string, inst eval.Instance,
-	msgs []ollama.Message, sampling ollama.Sampling,
-	passCount, totalCount, faultCount *int, cachedOut **int,
-) {
-	msg, metrics, err := b.Chat(ctx, model, msgs, inst.Tools, sampling)
-	if err != nil {
-		*faultCount++
+func runOnePrefixCell(ctx context.Context, b llm.Backend, model string, inst eval.Instance,
+	prompt string, sampling ollama.Sampling, passCount, totalCount, faultCount, refusals *int, cachedOut **int) {
+	msg, metrics, err := b.Chat(ctx, model, []ollama.Message{{Role: "user", Content: prompt}}, inst.Tools, sampling)
+	if gap := prefixGap(metrics, sampling, err); gap != "" {
+		if gap == "refused" {
+			*refusals++
+		} else {
+			*faultCount++
+		}
 		return
 	}
-	if cachedOut != nil && metrics.CacheKnown {
-		v := metrics.CachedTokens
-		*cachedOut = &v
+	if cachedOut != nil && metrics.CacheKnown && metrics.CachedTokens >= 0 {
+		*cachedOut = new(metrics.CachedTokens)
 	}
 	*totalCount++
 	if passed, _ := inst.GradeCall(msg); passed {
@@ -269,11 +325,17 @@ func finishPrefixReport(report prefixExperimentReport, outPath, mode string) int
 
 func writePrefixReportText(report prefixExperimentReport) {
 	fmt.Fprintf(os.Stdout, "PREFIX PAIR  %s\n", terminalText(report.Model))
-	fmt.Fprintf(os.Stdout, "  prefix       %s (%d tokens, enforced ctx %d)\n",
+	fmt.Fprintf(os.Stdout, "  prefix       %s (%d tokens, context limit %d)\n",
 		terminalText(report.Prefix.PrefixSHA256), report.Prefix.PrefixTokens, report.Prefix.EnforcedContextTokens)
+	if report.PlanSHA256 != "" {
+		fmt.Fprintf(os.Stdout, "  plan         %s (%s, context verified=%t)\n", report.PlanSHA256, report.TokenSource, report.ContextVerified)
+	}
 	for _, cell := range report.Families {
 		line := fmt.Sprintf("  %-24s short=%d/%d  prefixed=%d/%d",
 			cell.Family, cell.ShortPass, cell.ShortTotal, cell.PrefixedPass, cell.PrefixedTotal)
+		if cell.ShortFaults+cell.PrefixedFaults+cell.ShortRefusals+cell.PrefixedRefusals > 0 {
+			line += fmt.Sprintf("  short/prefixed faults=%d/%d refusals=%d/%d", cell.ShortFaults, cell.PrefixedFaults, cell.ShortRefusals, cell.PrefixedRefusals)
+		}
 		if cell.PrefixedCachedToks != nil {
 			line += fmt.Sprintf("  cached=%d", *cell.PrefixedCachedToks)
 		}
@@ -284,6 +346,9 @@ func writePrefixReportText(report prefixExperimentReport) {
 	}
 	if len(report.Regressed) > 0 {
 		fmt.Fprintf(os.Stdout, "  regression   %s\n", strings.Join(report.Regressed, ", "))
+	}
+	for _, gap := range report.ComponentGaps {
+		fmt.Fprintf(os.Stdout, "  gap@%d  %s repeat %d %s %s\n", gap.Depth, gap.Case, gap.Repeat, gap.Turn, gap.Disposition)
 	}
 	for _, cs := range report.ComponentSummary {
 		fmt.Fprintf(os.Stdout, "  components@%d  selection=%d/%d  exact_args=%d/%d  lookup=%d/%d  reflection=%d/%d\n",
