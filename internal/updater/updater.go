@@ -348,7 +348,10 @@ func (c *Client) request(ctx context.Context, url, accept string) (*http.Respons
 func releaseHTTPError(response *http.Response) error {
 	status, h := response.StatusCode, response.Header
 	exhausted := h.Get("X-RateLimit-Remaining") == "0"
-	retry, _ := strconv.ParseUint(h.Get("Retry-After"), 10, 32)
+	retry, err := strconv.ParseUint(h.Get("Retry-After"), 10, 32)
+	if err != nil {
+		retry = 0
+	}
 	limited := status == http.StatusTooManyRequests || status == http.StatusForbidden && (exhausted || retry > 0)
 	if !limited {
 		return fmt.Errorf("GitHub HTTP %d", status)
