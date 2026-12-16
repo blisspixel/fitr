@@ -721,8 +721,7 @@ func printTailor(session fitting.Session, display string) int {
 
 func printTailorLines(session fitting.Session, display string, extra []string) int {
 	sources, gaps := fittingObservationSources(session)
-	recommendation := session.Recommendation(sources...)
-	lines := append([]string(nil), session.StatusLines(sources...)...)
+	recommendation, lines := session.Status(sources...)
 	lines = append(lines, gaps...)
 	lines = append(lines, fittingFailureLines(session)...)
 	lines = append(lines, extra...)
@@ -799,7 +798,8 @@ func delegatedObservationSources(session fitting.Session) ([]fitting.Observation
 	if err != nil {
 		return nil, []string{"delegated auto session could not be replayed"}
 	}
-	var notes []string
+	notes := []string{"owned journal " + render.AutoEvidenceProgress(
+		len(state.CompletedExploration), len(state.CompletedConfirmation), len(journal.Plan.Candidates))}
 	if state.Outcome != "" {
 		notes = append(notes, "delegated auto outcome "+state.Outcome)
 	}

@@ -352,6 +352,35 @@ func TestConnectedTailorValidDocumentSiblingCertifiesWinner(t *testing.T) {
 	}
 }
 
+func TestConnectedTailorReportsOwnedProgressAndPrivateDevice(t *testing.T) {
+	f := setupTailorSiblingFixture(t, false)
+	session := loadFitting(t, f.tailorID)
+	sources, notes := fittingObservationSources(session)
+	if len(sources) != 2 || sources[0].DeviceKey == "" {
+		t.Fatalf("fixture has no comparable winner: %v", notes)
+	}
+	key := sources[0].DeviceKey
+	wantID := device.ShareFingerprintID(key)
+	for _, mode := range []string{"plain", "json"} {
+		stdout, stderr, code := captureCommandOutput(t, func() int {
+			return cmdTailor(t.Context(), []string{"status", f.tailorID, "--display", mode})
+		})
+		if code != exitUnresolved || stderr != "" {
+			t.Fatalf("%s status exit=%d stderr=%s", mode, code, stderr)
+		}
+		if strings.Contains(stdout, key) || !strings.Contains(stdout, wantID) {
+			t.Errorf("%s receipt must publish only the opaque device ID", mode)
+		}
+		if strings.Contains(stdout, "completed evidence points 0 of 2") ||
+			!strings.Contains(stdout, "2/2 exploration") || !strings.Contains(stdout, "2/2 confirmation") {
+			t.Errorf("%s status must report the delegated journal's progress", mode)
+		}
+		if !strings.Contains(stdout, "confirmed model first") {
+			t.Errorf("%s status did not identify the validated winner by name", mode)
+		}
+	}
+}
+
 func TestConnectedTailorRefusesMissingDocumentSiblingPack(t *testing.T) {
 	f := setupTailorSiblingFixture(t, false)
 	ctxStoreID, err := automation.ContextStoreID(f.run.plan, "confirmation")

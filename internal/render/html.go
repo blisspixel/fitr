@@ -1,8 +1,6 @@
 package render
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"html/template"
 	"io"
@@ -735,14 +733,6 @@ func htmlCapacity(meta Meta) string {
 	}
 	return fmt.Sprintf("%.2f GB after requested %s load probe", meta.ResidentGB,
 		residentContextLabel(meta.ResidentContext))
-}
-
-func ShareFingerprintID(deviceKey string) string {
-	if strings.TrimSpace(deviceKey) == "" {
-		return "unavailable"
-	}
-	sum := sha256.Sum256([]byte("fitr.share.device.v1\x00" + deviceKey))
-	return "device-" + hex.EncodeToString(sum[:8])
 }
 
 func htmlStateClass(s score.State) string {

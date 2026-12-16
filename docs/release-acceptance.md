@@ -9,6 +9,37 @@ revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
 
+### Windows owned fitting, December 16, 2026
+
+A Windows amd64 build of [6492349](https://github.com/blisspixel/fitr/commit/6492349d9e62cda295872093c7de435314ce7fd3)
+ran a sealed comparative fitting on an RTX 4090 using an isolated Ollama
+0.40.21 child and two installed models. The executable SHA-256 was
+`5a70f84ce23034ca6226b185656f4792de0d10b6ad189087891bfbc0fbd3372c`.
+This was a pre-release build. The plan required `output_health`, 8,192
+tokens of effective context and at most 13 GiB resident, with a 2 GiB
+reserve and f16 KV requested.
+
+Both `mistral-openorca:7b` and `qwen2.5:14b` completed exploration and
+fresh confirmation. The journal accounted for 342 of 600 requests and
+125,596 of 250,000 reserved output tokens. The latter is a budget charge.
+The confirmed choice was `mistral-openorca:7b`, artifact SHA-256
+`12dc6acc14d0c4d3309e035cac6ff83e64c023aa774b21c41e342982699f436c`.
+
+| Sealed requirement | Fresh confirmation |
+|---|---|
+| Output health | PASS |
+| Effective context | 8,192 tokens |
+| Resident allocation at that context | 5,368,279,203 bytes |
+
+The first `tailor status` readback showed zero direct points and exposed
+the device key. Reopening the same records after the reporting fix showed
+both journal counts at 2/2, the confirmed model and an opaque device ID.
+The receipt reported `qualified=true` for this role. Delegated status
+returned 4 and `auto status` returned 0. Adoption stayed pending. The
+profile was uncalibrated and the boundary probe was shorter than the
+window. This run leaves long-context quality, coding and harness behavior
+unmeasured. The user's serving runtime was left in place.
+
 ### 0.11.28 release receipt
 
 [Release 0.11.28](https://github.com/blisspixel/fitr/releases/tag/v0.11.28)

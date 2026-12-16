@@ -8,6 +8,7 @@ import (
 
 	"github.com/blisspixel/fitr/internal/advise"
 	"github.com/blisspixel/fitr/internal/decision"
+	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/eval"
 )
 
@@ -289,69 +290,52 @@ func (session Session) AdoptionAction() (string, error) {
 	}
 }
 
-// StatusLines is the session view shared by text and JSON.
-func (session Session) StatusLines(sources ...ObservationSource) []string {
+// Status derives a single recommendation for the text and JSON views.
+func (session Session) Status(sources ...ObservationSource) (Recommendation, []string) {
 	lines := session.Plan.Lines(session.Phase)
-	lines = append(lines, fmt.Sprintf("completed evidence points %d of %d", len(session.Points), len(session.Plan.Candidates)))
-	for _, point := range session.Points {
-		lines = append(lines, "evidence "+point.Model+" "+point.RunID+" "+point.EvidenceSHA256)
-	}
 	if session.AutoSessionID != "" {
 		lines = append(lines, "owned session "+session.AutoSessionID,
 			"inspect measured facts: fitr auto status "+session.AutoSessionID)
-	}
-	action, err := session.ResumeAction()
-	if err != nil {
-		lines = append(lines, "remaining decision: "+err.Error())
 	} else {
-		lines = append(lines, "remaining decision: "+remainingDecision(action))
+		lines = append(lines, fmt.Sprintf("completed evidence points %d of %d", len(session.Points), len(session.Plan.Candidates)))
+		for _, point := range session.Points {
+			lines = append(lines, "evidence "+point.Model+" "+point.RunID+" "+point.EvidenceSHA256)
+		}
 	}
+	next, decision := session.nextAction()
+	lines = append(lines, "remaining decision: "+decision)
 	if session.ExecutableSHA256 != "" {
 		lines = append(lines, "executable "+session.ExecutableSHA256)
 	}
-	lines = append(lines, session.Recommendation(sources...).Lines...)
+	recommendation := session.Recommendation(sources...)
+	lines = append(lines, recommendation.Lines...)
 	if !session.Plan.Blocked {
-		lines = append(lines, "next: "+session.nextAction())
+		lines = append(lines, "next: "+next)
 	}
-	return lines
+	return recommendation, lines
 }
 
-// nextAction is one command. A blocked plan already named its command beside
-// the refusal, so this is only for a session that can still be resumed or read.
-func (session Session) nextAction() string {
+// nextAction keeps the retry or review command together with its reason.
+// Blocked plans already name the next command beside the refusal.
+func (session *Session) nextAction() (string, string) {
 	action, err := session.ResumeAction()
 	if err != nil {
-		return "fitr tailor status " + session.Plan.ID
+		return "fitr tailor status " + session.Plan.ID, err.Error()
 	}
 	switch action {
 	case "start-owned":
-		return session.OwnedStartCommand()
+		return session.OwnedStartCommand(), "retry the approved plan with its owned runtime file"
 	case "measure":
-		return "fitr tailor resume " + session.Plan.ID
+		return "fitr tailor resume " + session.Plan.ID, "measure the remaining candidates under this plan"
 	case "auto":
-		return "fitr auto status " + session.AutoSessionID
+		return "fitr auto status " + session.AutoSessionID, "review the owned session for confirmation and adoption status"
 	default:
-		return "fitr tailor status " + session.Plan.ID
+		return "fitr tailor status " + session.Plan.ID, "measurement finished. No role selection is recorded yet"
 	}
 }
 
 func (session Session) OwnedStartCommand() string {
 	return "fitr tailor start " + session.Plan.ID + " --approve-plan --runtime runtime.json"
-}
-
-func remainingDecision(action string) string {
-	switch action {
-	case "start-owned":
-		return "retry the approved plan with its owned runtime file"
-	case "measure":
-		return "measure the remaining candidates under this plan"
-	case "status":
-		return "measurement finished. No role selection is recorded yet"
-	case "auto":
-		return "continue the owned auto session"
-	default:
-		return action
-	}
 }
 
 // HistoryDecision is the only way an older point may enter this plan.
@@ -559,13 +543,13 @@ func AssessRecommendation(in RecommendationInput) Recommendation {
 			unresolved = append(unresolved, class)
 		}
 	}
-	if !rec.LongContextTested {
-		passed = withoutClass(passed, ClassLongContext)
-	}
 	unresolved = appendUncertainty(unresolved, in.Scope.Uncertainty)
 	rec.Passed, rec.Failed, rec.Unresolved = passed, failed, unresolved
-	rec.deriveOutcome(in, passed, failed)
-	rec.Lines = recommendationLines(rec, in)
+	rec.deriveOutcome(&in)
+	if rec.Scope.Device != "" {
+		rec.Scope.Device = device.ShareFingerprintID(rec.Scope.Device)
+	}
+	rec.Lines = recommendationLines(&rec, &in)
 	return rec
 }
 
@@ -574,19 +558,19 @@ func AssessRecommendation(in RecommendationInput) Recommendation {
 // withholds qualification. The plan-derived uncertainty stays visible in
 // Unresolved but does not by itself block a fully measured result: caveats are
 // not the same as missing evidence.
-func (rec *Recommendation) deriveOutcome(in RecommendationInput, passed, failed []string) {
+func (rec *Recommendation) deriveOutcome(in *RecommendationInput) {
 	if len(in.ConfirmedRequirements) > 0 {
 		rec.deriveConfirmedOutcome(in)
 		return
 	}
 	missingRequired := false
 	for _, class := range in.Required {
-		if !sliceHas(passed, class) {
+		if !sliceHas(rec.Passed, class) {
 			missingRequired = true
 		}
 	}
 	switch {
-	case len(failed) > 0:
+	case len(rec.Failed) > 0:
 		rec.Outcome = "no-qualified-candidate"
 	case len(in.Observations) == 0 || missingRequired || len(in.Conflicts) > 0 || len(in.Required) == 0:
 		rec.Outcome = "unresolved"
@@ -602,7 +586,7 @@ func (rec *Recommendation) deriveOutcome(in RecommendationInput, passed, failed 
 	}
 }
 
-func (rec *Recommendation) deriveConfirmedOutcome(in RecommendationInput) {
+func (rec *Recommendation) deriveConfirmedOutcome(in *RecommendationInput) {
 	rec.Outcome = "unresolved"
 	if in.Exploration || len(in.Conflicts) > 0 ||
 		in.Scope.Artifact == "" || in.Scope.Device == "" || in.Scope.TestedContext <= 0 {
@@ -652,17 +636,7 @@ func evidenceRank(state string) int {
 	}
 }
 
-func withoutClass(values []string, class string) []string {
-	var kept []string
-	for _, value := range values {
-		if value != class {
-			kept = append(kept, value)
-		}
-	}
-	return kept
-}
-
-func recommendationLines(rec Recommendation, in RecommendationInput) []string {
+func recommendationLines(rec *Recommendation, in *RecommendationInput) []string {
 	tested := "unmeasured"
 	if rec.Scope.TestedContext > 0 {
 		tested = strconv.Itoa(rec.Scope.TestedContext)

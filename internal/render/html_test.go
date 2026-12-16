@@ -31,7 +31,7 @@ func sampleArtifact() Artifact {
 				"OLLAMA_KV_CACHE_TYPE":   "f16",
 			},
 		}),
-		DeviceKey: ShareFingerprintID("lappy|AMD Radeon(TM) 780M|32.0.31007.5012|vulkan|0.32.10|1|f16"),
+		DeviceKey: device.ShareFingerprintID("lappy|AMD Radeon(TM) 780M|32.0.31007.5012|vulkan|0.32.10|1|f16"),
 		Profile:   "lappy",
 		Scorecard: score.Scorecard{
 			Model:   "qwen3<script>alert(1)</script>",

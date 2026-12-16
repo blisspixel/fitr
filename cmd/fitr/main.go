@@ -721,7 +721,7 @@ func artifactFrom(r *Result) (render.Artifact, error) {
 		Repeats:       r.Repeats,
 		WallSeconds:   r.WallSeconds,
 		Device:        render.NewShareDevice(r.Device),
-		DeviceKey:     render.ShareFingerprintID(r.DeviceKey),
+		DeviceKey:     device.ShareFingerprintID(r.DeviceKey),
 		Profile:       prof.Name,
 		Scorecard:     sc,
 		Meta:          render.NewShareMeta(meta),
