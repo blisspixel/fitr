@@ -56,6 +56,15 @@ short and one prefixed request. Three replies reached the 512-token output
 limit and were excluded from quality counts. No family had a complete
 scorable pair. This exercises the native request and reporting paths only.
 
+A second run with `--components` used the same server build, model and
+prefix and pre-release executable SHA-256
+`c51db4af432860d689716b9e4dc8c905ea07eaeb865ee57a7981ea47906a32a0`.
+It reproduced the three truncated family cells and reported the component
+cases separately. Of three cases at each depth, two short and one prefixed
+selection reached the output cap. No valid lookup was observed. The
+controlled tests exercise valid, missing and interrupted lookup paths.
+These figures describe the smoke run and cannot qualify a model.
+
 ### Windows owned fitting, December 16, 2026
 
 A Windows amd64 build of [6492349](https://github.com/blisspixel/fitr/commit/6492349d9e62cda295872093c7de435314ce7fd3)

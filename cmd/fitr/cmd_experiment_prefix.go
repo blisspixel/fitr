@@ -27,6 +27,8 @@ const (
 )
 
 type prefixExperimentReport struct {
+	ComponentPolicy      string                                `json:"component_policy,omitempty"`
+	ComponentGaps        []componentGap                        `json:"component_gaps,omitempty"`
 	Sampling             ollama.Sampling                       `json:"sampling"`
 	PlanSHA256           string                                `json:"plan_sha256,omitempty"`
 	PlannedFamilies      []string                              `json:"planned_families,omitempty"`
@@ -61,6 +63,7 @@ type pairedPrefixFamilyReport struct {
 }
 
 type prefixExperimentOptions struct {
+	components    bool
 	model         string
 	prefixContent string
 	prefixTokens  int
@@ -124,6 +127,7 @@ func parsePrefixExperimentFlags(args []string) (prefixExperimentOptions, int, bo
 	seed := fs.Uint64("seed", 7, "deterministic generator seed")
 	backend := fs.String("backend", "", "serving backend")
 	outPath := fs.String("out", "", "write JSON report to PATH (mode 0600)")
+	components := fs.Bool("components", false, "also check typed arguments, abstention, lookup and evidence reflection at both depths")
 	planOnly := fs.Bool("plan-only", false, "seal prefix condition without running inference")
 	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
 	if code, ok := parseCommandFlags(fs, args); !ok {
@@ -137,7 +141,7 @@ func parsePrefixExperimentFlags(args []string) (prefixExperimentOptions, int, bo
 	return prefixExperimentOptions{
 		model: fs.Arg(0), prefixContent: *prefixPath, prefixTokens: *prefixTokens,
 		ctxTokens: *ctxTokens, familiesRaw: *familiesRaw, repeats: *repeats,
-		seed: *seed, backend: *backend, outPath: *outPath, planOnly: *planOnly, mode: *mode,
+		seed: *seed, backend: *backend, outPath: *outPath, planOnly: *planOnly, components: *components, mode: *mode,
 	}, exitOK, true
 }
 
@@ -211,6 +215,9 @@ func runPairedPrefixExperiment(
 		}
 		report.Families = append(report.Families, cell)
 	}
+	if opts.components {
+		runPrefixComponents(ctx, b, &report, prefixText)
+	}
 	return report, nil
 }
 
@@ -229,6 +236,12 @@ func sealPrefixReport(opts prefixExperimentOptions, spec eval.PrefixPairSpec, fa
 		Prefix: spec, PlannedFamilies: slices.Clone(families), ContextVerified: verified, TokenSource: source,
 		GraderSelfTestPassed: true, PlanSealed: true,
 		Note: "Each repeat sends the short cell then the prefixed cell. Token counts exclude the chat template. No prefix text is retained.",
+	}
+	if opts.components {
+		if spec.EnforcedContextTokens-spec.PrefixTokens < spec.TaskTokens+2*spec.OutputReserveTokens {
+			return prefixExperimentReport{}, errors.New("component cases require room for two turns and the task reserve")
+		}
+		report.ComponentPolicy = prefixComponentsV1
 	}
 	raw, err := json.Marshal(report)
 	if err != nil {
@@ -266,12 +279,12 @@ func runPairedPrefixFamily(
 func runOnePrefixCell(ctx context.Context, b llm.Backend, model string, inst eval.Instance,
 	prompt string, sampling ollama.Sampling, passCount, totalCount, faultCount, refusals *int, cachedOut **int) {
 	msg, metrics, err := b.Chat(ctx, model, []ollama.Message{{Role: "user", Content: prompt}}, inst.Tools, sampling)
-	if err != nil || metrics.Truncated || metrics.PromptTokens > sampling.NumCtx-sampling.NumPredict {
-		*faultCount++
-		return
-	}
-	if metrics.ExplicitRefusal {
-		*refusals++
+	if gap := prefixGap(metrics, sampling, err); gap != "" {
+		if gap == "refused" {
+			*refusals++
+		} else {
+			*faultCount++
+		}
 		return
 	}
 	if cachedOut != nil && metrics.CacheKnown && metrics.CachedTokens >= 0 {
@@ -333,6 +346,9 @@ func writePrefixReportText(report prefixExperimentReport) {
 	}
 	if len(report.Regressed) > 0 {
 		fmt.Fprintf(os.Stdout, "  regression   %s\n", strings.Join(report.Regressed, ", "))
+	}
+	for _, gap := range report.ComponentGaps {
+		fmt.Fprintf(os.Stdout, "  gap@%d  %s repeat %d %s %s\n", gap.Depth, gap.Case, gap.Repeat, gap.Turn, gap.Disposition)
 	}
 	for _, cs := range report.ComponentSummary {
 		fmt.Fprintf(os.Stdout, "  components@%d  selection=%d/%d  exact_args=%d/%d  lookup=%d/%d  reflection=%d/%d\n",

@@ -129,8 +129,10 @@ set -eu
 # Listener launch provenance, redaction and speculative configuration
 # labels including independent lazy mode (#148) add 9,728 bytes to the same Windows amd64 build
 # (17,623,552 -> 17,633,280). The remaining margin stays 936 bytes.
+# Optional paired component traces (#150) add 16,384 bytes
+# (17,633,280 -> 17,649,664) with the same remaining margin.
 # CI and releases use this single measured gate.
-max_bytes=17634216
+max_bytes=17650600
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

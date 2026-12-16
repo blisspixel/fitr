@@ -46,7 +46,7 @@ const experimentUsage = `usage:
   fitr experiment modelset <modelset-bundle.json>
   fitr experiment depth <model> --targets 2048,32768 [--content PATH] [--step-time-limit 3h] [--plan-out PATH]
   fitr experiment ab --a LABEL --b LABEL --digest-a SHA256 --digest-b SHA256 --depths 0,32768 --rounds 4 --seed 7 [--plan-out PATH]
-  fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [-k N] [--out PATH]
+  fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [--components] [-k N] [--out PATH]
 
 Context analysis is exploratory. Every input must be a sealed fitr result.
 Requested context is the treatment; artifact, backend/runtime, device

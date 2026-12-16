@@ -1373,7 +1373,7 @@ fitr experiment ab --a plain --b patched --digest-a sha256:... --digest-b sha256
 
 ### Paired tool checks behind a prefix
 
-`fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [-k N] [--out PATH]`
+`fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [--components] [-k N] [--out PATH]`
 runs generated tool-channel families (including `tool_args_exact` and
 `tool_result_injection`) in short and long-prefixed paired cells without ever
 pooling their rates or storing raw prefix text. Use `--plan-only` to inspect
@@ -1394,6 +1394,16 @@ faults, explicit refusals and truncation stay outside quality counts.
 Cached tokens are shown for a single repeat only when reported. The tool
 result is a simulated record in the prompt. No tool executes. These paired
 diagnostics cannot establish a usable context limit or a speed comparison.
+
+Add `--components` for an independent set of three cases at both depths.
+One needs a read-only record, one can be answered from the question, and
+one lookup returns no match. The harness answers only a correctly typed
+call using a fixed fixture. It reports selection or abstention, exact
+arguments, lookup fidelity and whether the final answer reflects the
+evidence. The extra checks require 1,536 tokens beyond the prefix and add
+six to ten chat requests per repeat. They never change the family counts.
+If the final turn is unavailable, the report keeps earlier observations
+and marks the gap without grading a missing answer.
 
 ```bash
 fitr experiment prefix qwen3:8b --prefix-content corpus.txt --prefix-tokens 8192 --ctx 16384 --families tool_call,tool_args_exact,tool_result_injection --out prefix-report.json
