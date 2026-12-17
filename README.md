@@ -14,6 +14,13 @@ the evidence behind it, including what remains unmeasured.
 
 ## Install
 
+> [!WARNING]
+> **Windows amd64 users should stay on 0.11.33.** Microsoft Defender
+> quarantined the 0.11.34 executable. Do not run or restore it. The
+> [stable release](https://github.com/blisspixel/fitr/releases/tag/v0.11.33)
+> remains available. See [Windows recovery](docs/usage.md#windows-recovery)
+> and the [investigation](https://github.com/blisspixel/fitr/issues/151).
+
 macOS and Linux
 
 ```bash
@@ -32,7 +39,7 @@ For guided Ollama setup, run [`fitr auto`](docs/auto-mode.md#start-on-a-new-mach
 If the model list is empty, you can approve a starter download.
 
 See [updates and verification](docs/usage.md#update) and the
-[Windows Defender investigation for 0.11.13](docs/release-acceptance.md#windows-antivirus-investigation-december-2-2026).
+[Windows release hold](docs/release-acceptance.md#windows-release-hold-for-01134).
 
 ## Quick start
 

@@ -9,6 +9,51 @@ revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
 
+### Windows release hold for 0.11.34
+
+**Windows amd64 acceptance is withheld.** On December 17, Microsoft
+Defender quarantined the 0.11.34 download and installed file during an
+update from 0.11.33. The [release](https://github.com/blisspixel/fitr/releases/tag/v0.11.34)
+is marked prerelease. Keep 0.11.33 stable. Do not restore or allowlist
+the quarantined file. See [Windows recovery](usage.md#windows-recovery)
+and [the detection record](https://github.com/blisspixel/fitr/issues/151#issuecomment-7804630119).
+
+The [tagged revision](https://github.com/blisspixel/fitr/commit/ccd88f1b3500b70cf0ad76bfedbc5abe2ebcf178)
+passed [main CI](https://github.com/blisspixel/fitr/actions/runs/50037254886),
+[native acceptance](https://github.com/blisspixel/fitr/actions/runs/50037277328)
+and the [release workflow](https://github.com/blisspixel/fitr/actions/runs/50038342242).
+A Windows rebuild with Go 1.27.5 reproduced all six binaries. All ten
+GitHub asset digests and nine manifest entries matched. Windows amd64
+was 17,866,752 bytes with SHA-256
+`ced17a8f95b2fcb5474d53bf3d3ef4ea47fa4d302a3185739f10ac2dd011ae0e`,
+including the installed copy before quarantine.
+
+Custom scans reported no threats. Real-time protection blocked the
+installed version check with `Trojan:Win32/Bearfoos.A!ml`, engine
+1.1.26110.10 and intelligence 1.467.33.0. Event 1117 recorded quarantine
+at 11:31:21 UTC. Defender reported `IsActive=false` and
+`DidThreatExecute=false` for this detection. The download had already
+returned its version and the local build had run tests before the alert.
+After updating intelligence to 1.467.39.0 a custom scan of the local
+rebuild again reported no threats. No flagged file was run after the
+alert. These results leave the classification unresolved. The earlier
+[0.11.13 detection](#windows-antivirus-investigation-december-2-2026)
+needs separate review.
+
+The previous 0.11.33 asset was downloaded separately and verified against
+the manifest and release digest. Its installed SHA-256 was
+`c98256d01f1b67132765c95ea1a8597630d53c884161113d0bd3138a5e141800`.
+With protection enabled, its installed version check passed. The stable
+update check initially still offered 0.11.34, then reported 0.11.33 current.
+
+Before detection, the 0.11.34 rebuild passed eight official MCP SDK
+2.3.0 cases. Four paired sets of the two fixed workflows below alternated
+which ran first. Every set accepted 4/4 policy repairs and 4/4 workspace
+trials. Each workspace trial repeated the same read twice. The earlier
+development run below accepted 1/4 with the same workspace scenario
+digest. No cause for this variation is established. These fixed tasks
+do not establish reliability on fresh inputs or in the real Pi process.
+
 ### Workload checks for 0.11.34
 
 On December 17 two Windows amd64 development builds ran against local

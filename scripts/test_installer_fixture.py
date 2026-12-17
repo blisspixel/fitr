@@ -35,6 +35,46 @@ class InstallerFixtureTests(unittest.TestCase):
         (self.artifacts / "SHA256SUMS").write_bytes(b"exact checksum fixture\n")
         self.log = self.root / "server.log"
 
+    def test_release_channel_never_falls_back_to_latest_go_tag(self):
+        # GitHub may withdraw a stable release while its Go tag remains.
+        self.check_installer_failure("", "could not fetch the required release binary", False)
+
+    def test_no_success_when_installed_command_cannot_start(self):
+        # Simulate a pinned source build whose output disappeared before launch.
+        self.check_installer_failure("v0.0.1", "could not verify installed fitr", True)
+
+    def check_installer_failure(self, version, error, expect_build):
+        folder = self.root / "install"
+        folder.mkdir()
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("FITR_")}
+        env.update(FITR_BIN=folder.as_posix(), FITR_NO_PATH="1", FITR_VERSION=version)
+        root = SCRIPT.resolve().parents[1]
+        if os.name == "nt":
+            env["FITR_TEST_SCRIPT"] = str(root / "install.ps1")
+            command = ["pwsh", "-NoProfile", "-NonInteractive", "-Command", """
+                $ErrorActionPreference = 'Stop'
+                function Invoke-WebRequest { throw 'fixture download failed' }
+                function go {
+                    New-Item -ItemType File -Path built | Out-Null
+                    $global:LASTEXITCODE = 0
+                }
+                . $env:FITR_TEST_SCRIPT
+            """]
+        else:
+            command = ["sh", "-c", """
+                curl() { return 1; }
+                go() { touch built; }
+                . "$1"
+            """, "fixture", str(root / "install.sh")]
+        run = subprocess.run(command, cwd=self.root, env=env, capture_output=True,
+                             text=True, timeout=20)
+        self.assertNotEqual(run.returncode, 0, run.stdout)
+        self.assertEqual((self.root / "built").exists(), expect_build, run.stderr)
+        self.assertIn(error, run.stderr)
+        self.assertNotIn("installed:", run.stdout)
+        self.assertNotIn("next:", run.stdout)
+        self.assertEqual(list(folder.iterdir()), [])
+
     def test_assigned_port_serves_exact_bytes_and_reaps_child(self):
         for port in (8765, 8766):
             occupied = socket.socket()

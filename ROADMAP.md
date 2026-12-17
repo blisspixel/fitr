@@ -47,7 +47,7 @@ See [shipped history](docs/shipped-history.md) for previous releases and
 | Horizon | Release | Outcome |
 |---|---|---|
 | Released | [0.11.33](docs/release-acceptance.md#01133-release-receipt) | Inspect Linux DRM client and adapter GTT separately and reject incomplete peak evidence. |
-| Workload verification | [0.11.34](docs/release-acceptance.md#workload-checks-for-01134) | Verify exact policy fields, bind checkpoint order and explain why a task needs a fallback. |
+| Prerelease on hold | [0.11.34](docs/release-acceptance.md#windows-release-hold-for-01134) | [Workload verification](docs/release-acceptance.md#workload-checks-for-01134) passed its code gates. Windows amd64 release acceptance is withheld after a Defender quarantine. |
 | Now | 0.11 | Rows 7 and 8 stay open for those live checks. The model-set simultaneous observation, spill and eviction receipt, and exact-context OTHER stay open. A derived requalification report on main names the claims a changed installation leaves stale. `fitr discover requalify` prints that report from an operator-supplied document or two sealed run records without reading the host. Source-claim extraction, an owned download, and binding a listening daemon remain open. See [discovery](docs/discovery.md). The configuration account names the reading on each present start-time knob. A listener-environment copy is not a restore source. fitr does not restore a value. |
 | Then | 1.0 | A clean-machine, evidence-backed local decision system with native acceptance |
 | Later | Trust C | Stronger confinement, release provenance, and calibrated profile provenance |
@@ -111,8 +111,8 @@ tagged and native checks.
 
 Release trust runs alongside these waves. [#155](https://github.com/blisspixel/fitr/issues/155)
 needs verified signing and rotation policy. [#151](https://github.com/blisspixel/fitr/issues/151)
-needs vendor classification of the historic sample. Checksums and current
-Defender scans remain separate release observations.
+needs vendor classification of the 0.11.13 and 0.11.34 samples. Keep
+0.11.33 stable pending resolution and a verified protected Windows install.
 
 0.10.0 establishes the decision substrate and three demanding vertical probes:
 context treatment, configuration choice with fresh confirmation, and bounded
