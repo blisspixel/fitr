@@ -144,6 +144,20 @@ history request for a corrected value and an unresolved obligation. One
 control deliberately drops the obligation. Each requires exactly seven
 scripted requests. No model, shell tool or user session participates.
 
+For a [separate local-model diagnostic](release-acceptance.md#pi-restart-diagnostic-december-17-2026),
+the last change to a service port mattered after two restarts. The model
+returned the earlier port even when the latest value reached the final
+request. For a similar investigation, check three things separately.
+
+1. Did the summary retain the correction and the unresolved obligation?
+2. Did the next request actually contain that evidence?
+3. Did the independent check of the final result accept the latest state?
+
+Keep old instructions separate from current facts. Replaying a prior
+instruction to acknowledge an update produced an acknowledgement in
+place of the requested JSON. Supplying the two current values as data
+tests use of those supplied facts. It cannot establish unaided recall.
+
 ### Task battery
 
 The current task battery already provides strong foundations:

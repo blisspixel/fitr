@@ -42,6 +42,51 @@ negative control even though the session reopened successfully. This
 checks RPC, transport and session state with a scripted loopback provider.
 It grants no model, tool or workload acceptance.
 
+### Pi restart diagnostic, December 17, 2026
+
+A separate development probe connected the pinned Pi CLI above to the
+same local Ollama model through a loopback relay. It used the same
+no-tool, offline setup as the scripted process test, a fresh temporary
+home per session, and an empty tool list on every request. The relay
+checked the installed digest before forwarding each request and after
+the session. This binds a local inventory observation. There was no
+per-response artifact attestation.
+
+Each case began with a correction to a stale service port and a failed
+recall that should remain unresolved. A second correction after the
+first restart superseded the first one. After the second restart the
+worker had to return just the latest integer port and the open recall
+status in JSON. The check parsed the final object and compared both
+values. Neither summary quality nor an acknowledgement could pass it.
+
+| History supplied after two restarts | 8080 to 7241 to 6352 | 8080 to 8117 to 8534 | Requests per session |
+|---|---|---|---|
+| Full conversation | Both fields matched | Both fields matched | 4 |
+| Two split compactions | Stale first correction | Stale first correction | 8 |
+| Splits plus verbatim earlier instructions | Acknowledgement only | Acknowledgement only | 8 |
+| Splits plus the two current facts as data | Both fields matched | Both fields matched | 8 |
+
+Each split used two model requests. Pi's settings declared 8192 context
+tokens, 1024 reserved and one recent token to force a split on manual
+compaction. The relay requested temperature zero and at most 512 output
+tokens per request. In both split-only cases the second summary included
+both port values and the final request included the newest value and
+the unresolved state. The stale answer still failed. Replaying earlier
+instructions also reintroduced an obsolete request to acknowledge the
+update. The final control supplied the current values explicitly, so it
+checks use of supplied facts, not unaided recall.
+
+The first three conditions ran in reverse order for the second case.
+The facts-only control was added after inspecting failures. Two earlier
+full-history diagnostic attempts stalled at process shutdown and are
+excluded from this table. Completed runs checked session state before
+shutdown. These are exploratory observations with different request
+counts, no sealed fitr plan, no measured effective token budget and no
+file tools. They do not qualify Pi, justify a model ranking or establish
+a general recovery strategy. A fresh test should keep the last source
+update outside the summarizer, hold out new values and verify a bounded
+action after reopening.
+
 ### 0.11.33 release receipt
 
 At [0d670cf](https://github.com/blisspixel/fitr/commit/0d670cf584d5f4b001bffb7802e874dfa219f550),
@@ -49,7 +94,10 @@ At [0d670cf](https://github.com/blisspixel/fitr/commit/0d670cf584d5f4b001bffb780
 [native acceptance](https://github.com/blisspixel/fitr/actions/runs/49972355935)
 and the [tagged release](https://github.com/blisspixel/fitr/actions/runs/49973180783)
 passed. The [published assets](https://github.com/blisspixel/fitr/releases/tag/v0.11.33)
-include the Windows amd64 binary of 17,841,152 bytes.
+include the Windows amd64 binary of 17,840,640 bytes. Its installed
+SHA-256 matched GitHub's asset digest
+`c98256d01f1b67132765c95ea1a8597630d53c884161113d0bd3138a5e141800`.
+The 17,841,152-byte measurement in the size gate is a development build.
 
 ### Linux DRM controls for 0.11.33
 

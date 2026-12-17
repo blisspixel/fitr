@@ -149,7 +149,9 @@ set -eu
 # Exact policy and receipt decoding, split session validation and per-task
 # guidance add 23,040 bytes with Go 1.27.5 on Windows amd64
 # (17,841,152 -> 17,864,192). Keep 936 bytes of headroom. No new Go modules.
-max_bytes=17865128
+# The unranked history view adds 3,072 bytes on the same development
+# build (17,864,192 -> 17,867,264). The remaining margin stays 936 bytes.
+max_bytes=17868200
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

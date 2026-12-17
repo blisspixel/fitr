@@ -110,6 +110,15 @@ keep the context, repeats and `--seedset` fixed. Use `fitr compare` or
 can apply requirements to the same sealed evidence. Missing required
 evidence leaves the decision unresolved with exit code 4.
 
+If fitr cannot read a running server's configuration or compute backend,
+repeating the same command may leave the same gap. With no comparable
+groups, a text board can show **UNRANKED HISTORY** for otherwise valid
+measurements. It lists the model, requested context and missing evidence.
+Open `fitr top history` to inspect saved runs. Exit 0 here means that
+the history view opened. No score, ordering by speed or recommendation
+is available. The JSON and silent modes keep the empty-board error
+(exit 1). Comparison still requires observed configuration and placement.
+
 For a long document or repository, [test the task at depth](context-quality.md).
 A short prompt can exercise the allocation without exercising that much input.
 For a loaded llama-server router, use `fitr advise <router-model-id> --runtime-memory`

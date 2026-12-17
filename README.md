@@ -51,6 +51,10 @@ A quick run checks setup. To [compare two candidates](docs/usage.md#after-the-fi
 use the same context, repeats and `--seedset` and check required behaviors
 before comparing speed.
 
+If the board shows **UNRANKED HISTORY**, open `fitr top history` to
+inspect the saved measurements. [Check the missing runtime evidence](docs/usage.md#after-the-first-run)
+before spending time on another run.
+
 ## Can I trust it with a task?
 
 Start with a bounded repair in a virtual workspace. This needs a local
