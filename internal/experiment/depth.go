@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/blisspixel/fitr/internal/decision"
+	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/record"
 )
 
@@ -223,21 +224,23 @@ func (plan DepthPlan) validSeal() bool {
 }
 
 type DepthStepObservation struct {
-	DraftN                  *int     `json:"draft_n,omitempty"`
-	DraftAccepted           *int     `json:"draft_n_accepted,omitempty"`
-	DecodeTokens            int      `json:"decode_tokens,omitempty"`
-	DecodeSeconds           float64  `json:"decode_seconds,omitempty"`
-	TargetTokens            int      `json:"target_tokens"`
-	Outcome                 string   `json:"outcome"` // "measured" | "skipped_projected_over_limit" | "cache_invalid" | "unavailable"
-	PromptTokens            int      `json:"prompt_tokens,omitempty"`
-	PrefillSeconds          float64  `json:"prefill_seconds,omitempty"`
-	PrefillTPS              float64  `json:"prefill_tps,omitempty"`
-	DecodeTPS               float64  `json:"decode_tps,omitempty"`
-	CachedTokens            *int     `json:"cached_tokens,omitempty"`
-	CacheKnown              bool     `json:"cache_known,omitempty"`
-	ProjectedPrefillSeconds *float64 `json:"projected_prefill_seconds,omitempty"`
-	Paged                   bool     `json:"paged,omitempty"`
-	Reason                  string   `json:"reason,omitempty"`
+	Paging                  *device.PagingDelta             `json:"paging,omitempty"`
+	ProcessFootprint        *device.ProcessFootprintReceipt `json:"process_footprint,omitempty"`
+	DraftN                  *int                            `json:"draft_n,omitempty"`
+	DraftAccepted           *int                            `json:"draft_n_accepted,omitempty"`
+	DecodeTokens            int                             `json:"decode_tokens,omitempty"`
+	DecodeSeconds           float64                         `json:"decode_seconds,omitempty"`
+	TargetTokens            int                             `json:"target_tokens"`
+	Outcome                 string                          `json:"outcome"` // "measured" | "skipped_projected_over_limit" | "cache_invalid" | "unavailable"
+	PromptTokens            int                             `json:"prompt_tokens,omitempty"`
+	PrefillSeconds          float64                         `json:"prefill_seconds,omitempty"`
+	PrefillTPS              float64                         `json:"prefill_tps,omitempty"`
+	DecodeTPS               float64                         `json:"decode_tps,omitempty"`
+	CachedTokens            *int                            `json:"cached_tokens,omitempty"`
+	CacheKnown              bool                            `json:"cache_known,omitempty"`
+	ProjectedPrefillSeconds *float64                        `json:"projected_prefill_seconds,omitempty"`
+	Paged                   bool                            `json:"paged,omitempty"`
+	Reason                  string                          `json:"reason,omitempty"`
 }
 
 // ProjectColdPrefillSeconds estimates cold prefill duration at targetTokens

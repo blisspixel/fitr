@@ -192,3 +192,16 @@ func TestComparisonDiscardsMidRequestPeerActivity(t *testing.T) {
 		t.Fatalf("exit %d requests %d", code, len(f.order))
 	}
 }
+
+func TestDepthRejectsUnbackedPagingClaim(t *testing.T) {
+	f := newTimingFixture(t)
+	raw, code := f.run(t, false)
+	var r depthResult
+	if code != 0 || json.Unmarshal([]byte(raw), &r) != nil || !r.ValidLiveMeasurements() {
+		t.Fatalf("bad fixture %d %.200s", code, raw)
+	}
+	r.Steps[0].Paged = true
+	if r.ValidLiveMeasurements() {
+		t.Fatal("accepted a paging claim without phase counters")
+	}
+}

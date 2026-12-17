@@ -293,6 +293,7 @@ assert plan["model"]["value"] == "sha256:" + hashlib.sha256(target.read_bytes())
 source, = plan["live"]["sources"]
 assert source["launch_source"] == "listener-startup" and source["speculation"] == "draft-simple"
 assert source["observed_draft_sha256"] == "sha256:" + hashlib.sha256(draft.read_bytes()).hexdigest()
+assert source["listener_policy"] == "linux-listener-v1"
 assert source["observed_draft_bytes"] == draft.stat().st_size
 pair = "\x00".join(["fitr.speculative-pair.v1", "draft-simple", "sha256:" + hashlib.sha256(target.read_bytes()).hexdigest(), source["observed_draft_sha256"], str(draft.stat().st_size)])
 assert source["observed_pair_sha256"] == "sha256:" + hashlib.sha256(pair.encode()).hexdigest()
@@ -300,6 +301,8 @@ assert str(draft) not in json.dumps(receipt) and str(target) not in json.dumps(r
 assert [s["prompt_tokens"] for s in receipt["steps"]] == [128, 512]
 for step in receipt["steps"]:
     assert step["outcome"] == "measured" and step["cached_tokens"] == 0
+    assert step["paging"]["phase"] == "cold_prompt"
+    assert all(type(step["paging"][k]) is int and step["paging"][k] >= 0 for k in ("majflt_delta", "read_bytes_delta", "pswpin_delta", "pswpout_delta"))
     assert step["draft_n"] > 0 and 0 <= step["draft_n_accepted"] <= step["draft_n"]
 PY
   printf '%s\n' '{"schema":"fitr.decision.spec.v1","name":"cold","evidence_level":"decide","requirements":[{"id":"prefill","cold_prefill_seconds_at":{"target_tokens":512,"max_seconds":90,"content":"real"}}]}' > "$acceptance_dir/cold.json"

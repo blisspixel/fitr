@@ -1406,6 +1406,10 @@ A minimal `cold.json` tests one measured step in seconds.
 Live probes reserve 16 output tokens and require exact observed prompt
 counts, complete generation and zero cached tokens. A projected overrun
 stops the ladder. Unmeasured targets remain unresolved (exit 4).
+A bound Linux listener can also supply per-step major faults, bytes read,
+system swap deltas and an in-run footprint when a single GTT adapter is
+observable. Missing readings stay absent. System counters include other
+processes. An in-run observation cannot establish pre-load residency.
 The decision reads a single report and checks its plan, schedule, arithmetic
 and completion digest. The hashes cannot authenticate the author or prove
 which bytes were resident. Never combine this with a separate quality run.

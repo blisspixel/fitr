@@ -22,6 +22,7 @@ type TimingCondition struct {
 const MaxTimingDraftBytes = 64 << 30
 
 type TimingSource struct {
+	ListenerPolicy string `json:"listener_policy,omitempty"`
 	DraftBytes     int64  `json:"observed_draft_bytes,omitempty"`
 	PairSHA256     string `json:"observed_pair_sha256,omitempty"`
 	Speculation    string `json:"speculation"`
@@ -49,6 +50,9 @@ func (c TimingCondition) valid(targets []int, arms int, target string) bool {
 		return false
 	}
 	for _, s := range c.Sources {
+		if s.ListenerPolicy != "" && (arms != 1 || s.ListenerPolicy != device.ListenerPolicyV1) {
+			return false
+		}
 		if !sha256DigestPattern.MatchString(s.IdentitySHA256) || !sha256DigestPattern.MatchString(s.BuildSHA256) || s.LaunchSource == "" || s.Speculation == "" || !s.validPair(target) {
 			return false
 		}
@@ -114,7 +118,7 @@ func (r DepthReport) ValidLiveMeasurements() bool {
 	}
 	stopped := false
 	for i, s := range r.Steps {
-		if s.TargetTokens != p.Targets[i] {
+		if s.TargetTokens != p.Targets[i] || !s.validListenerReadings(p.Live.Sources[0].ListenerPolicy, p.Model.SizeBytes) {
 			return false
 		}
 		if stopped {
@@ -143,6 +147,27 @@ func (r DepthReport) ValidLiveMeasurements() bool {
 		}
 	}
 	return true
+}
+
+// These counters describe an already running listener. They cannot
+// establish pre-load residency, even if the system swap counters are flat.
+func (s DepthStepObservation) validListenerReadings(policy string, size int64) bool {
+	if s.Paging == nil && s.ProcessFootprint == nil {
+		return !s.Paged
+	}
+	if policy != device.ListenerPolicyV1 || s.Outcome != "measured" {
+		return false
+	}
+	if fp := s.ProcessFootprint; fp != nil {
+		if fp.Schema != device.ProcessFootprintSchema || fp.PIDBinding != "listener" || fp.Formula != device.ProcessFootprintFormula ||
+			fp.Samples <= 0 || fp.ProcessIdentityChanged || fp.AcceleratorPool.BaselinePhase != "in_run" || fp.FitCleanly {
+			return false
+		}
+	}
+	if s.Paging == nil {
+		return !s.Paged
+	}
+	return s.Paging.Phase == "cold_prompt" && s.Paging.Complete() && s.Paged == (s.Paging.Observation(size).State == "paged")
 }
 
 func validLiveStep(s DepthStepObservation, decode int) bool {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -210,7 +211,7 @@ func (r *timingRun) observeSource(ctx context.Context, c *llamaserver.Client) er
 	fp := device.Detect(ctx, c)
 	source := experiment.TimingSource{LaunchSource: fp.ConfigSource, Speculation: fp.SpeculationMode()}
 	if r.draft != "" {
-		if !fp.MatchesDraftPaths(r.artifact, r.draft) {
+		if source.Speculation == "unobserved" || !fp.MatchesDraftPaths(r.artifact, r.draft) {
 			return errors.New("draft and target paths require matching, unambiguous Linux listener evidence")
 		}
 		pair, err := device.BindSpeculativePair(r.identity.Value, r.draft, source.Speculation, experiment.MaxTimingDraftBytes)
@@ -219,6 +220,9 @@ func (r *timingRun) observeSource(ctx context.Context, c *llamaserver.Client) er
 		}
 		r.draftSHA = pair.Draft.SHA256
 		source.DraftSHA256, source.DraftBytes, source.PairSHA256 = r.draftSHA, pair.Draft.ByteLength, pair.PairDigest
+	}
+	if len(r.clients) == 1 {
+		source.ListenerPolicy = listenerPlan(c, runtime.GOOS)
 	}
 	if source.LaunchSource == "" {
 		source.LaunchSource = device.ConfigSourceUnobserved

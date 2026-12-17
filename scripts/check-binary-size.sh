@@ -135,7 +135,9 @@ set -eu
 # workload reports and task coverage add 162,816 bytes with Go 1.27.5 on
 # Windows amd64 (17,649,664 -> 17,812,480). Keep the 936 byte margin.
 # CI and releases use this single measured gate.
-max_bytes=17813416
+# Per-step listener, paging and diagnostic footprint readback adds 6,144
+# bytes (17,812,480 -> 17,818,624). The remaining margin stays 936 bytes.
+max_bytes=17819560
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

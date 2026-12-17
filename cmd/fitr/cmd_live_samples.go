@@ -6,7 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/experiment"
+	"github.com/blisspixel/fitr/internal/listen"
 	"github.com/blisspixel/fitr/internal/llamaserver"
 )
 
@@ -40,7 +42,19 @@ func (r *timingRun) sample(ctx context.Context, index, depth int) experiment.Dep
 		done = make(chan bool, 1)
 		go func() { done <- r.watchIdle(timed, 1-index) }()
 	}
-	timing, err := r.clients[index].ColdTiming(timed, r.tokens[:depth], r.condition.Decode)
+	listener := r.depthListener(timed, index)
+	var timing llamaserver.ColdTiming
+	err := listener.measure("cold_prompt", func() error {
+		var err error
+		timing, err = r.clients[index].ColdTiming(timed, r.tokens[:depth], r.condition.Decode)
+		return err
+	})
+	var observed Result
+	listener.finish(&observed)
+	if listener != nil && listener.invalid {
+		step.Outcome, step.Reason = "contaminated", "listener ownership changed during completion"
+		return step
+	}
 	expired := timed.Err() != nil
 	cancel()
 	if done != nil && !<-done {
@@ -60,7 +74,31 @@ func (r *timingRun) sample(ctx context.Context, index, depth int) experiment.Dep
 		}
 		return step
 	}
-	return measuredStep(step, timing)
+	step = measuredStep(step, timing)
+	attachDepthReadings(&step, &observed, r.identity.SizeBytes)
+	return step
+}
+
+func (r *timingRun) depthListener(ctx context.Context, index int) *listenerObservation {
+	if len(r.clients) != 1 || r.condition.Sources[index].ListenerPolicy != device.ListenerPolicyV1 {
+		return nil
+	}
+	ep, err := listen.ParseEndpoint(r.clients[index].URL())
+	if err != nil {
+		return nil
+	}
+	return startListenerObservation(ctx, ep)
+}
+
+func attachDepthReadings(step *experiment.DepthStepObservation, observed *Result, size int64) {
+	if step.Outcome != "measured" {
+		return
+	}
+	step.ProcessFootprint = observed.ProcessFootprint
+	if len(observed.Paging) == 1 {
+		step.Paging = &observed.Paging[0]
+		step.Paged = step.Paging.Observation(size).State == "paged"
+	}
 }
 
 func measuredStep(step experiment.DepthStepObservation, timing llamaserver.ColdTiming) experiment.DepthStepObservation {
@@ -218,6 +256,15 @@ func renderDepthTiming(report depthResult) string {
 		}
 
 		fmt.Fprintf(&b, "   prefill %.4f s (%.1f tok/s)   decode %.1f tok/s", s.PrefillSeconds, s.PrefillTPS, s.DecodeTPS)
+		if s.Paging != nil && s.Paging.Complete() {
+			fmt.Fprintf(&b, "   system swap in/out %d/%d pages", *s.Paging.PswpinDelta, *s.Paging.PswpoutDelta)
+			if s.Paged {
+				fmt.Fprint(&b, "   paging signal")
+			}
+		}
+		if s.ProcessFootprint != nil {
+			fmt.Fprint(&b, "   diagnostic in-run footprint")
+		}
 		if s.DraftN != nil {
 			fmt.Fprintf(&b, "   draft accepted %d/%d", *s.DraftAccepted, *s.DraftN)
 		} else if report.Plan.Live.Sources[0].Speculation != "unobserved" {
