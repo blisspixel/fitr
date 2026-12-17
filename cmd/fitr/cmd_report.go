@@ -232,6 +232,9 @@ func cmdBoard(ctx context.Context, args []string) int {
 				"rows stay inside the group they were measured in. The role library is still open.")
 			return exitOK
 		}
+		if excluded.config+excluded.compute > 0 && writeUnrankedHistory(command, results, curDevice) {
+			return exitOK
+		}
 		return emptyBoardResult(excluded, results)
 	}
 	if render.Resolve(command.mode) == "json" {
@@ -516,10 +519,54 @@ func emptyBoardResult(excluded boardExclusions, results []*Result) int {
 	if len(reasons) == 1 {
 		detail = "all matching results " + reasons[0]
 	}
+	if excluded.config+excluded.compute > 0 {
+		errPrint("no conclusive results for this machine", detail, "fitr top history")
+		return exitError
+	}
 	// The board just refused these rows. The hint has to be a command that
 	// can produce a rankable result, never another trip through fitr board.
 	errPrint("no conclusive results for this machine", detail, boardFollowUp(results))
 	return exitError
+}
+
+// A human can still inspect a sealed local measurement when the listener
+// cannot be observed. It stays outside every board group and comparison.
+// JSON and silent callers retain the empty-board error contract.
+func writeUnrankedHistory(command boardCommand, results []*Result, current device.Fingerprint) bool {
+	mode := render.Resolve(command.mode)
+	if mode != "plain" && mode != "rich" {
+		return false
+	}
+	var lines []string
+	for _, r := range results {
+		if r == nil || (command.current && !samePhysicalMachine(r.Device, current)) {
+			continue
+		}
+		_, err := r.ComparableDeviceKey()
+		gap := comparisonGapFor(err)
+		if gap != comparisonConfig && gap != comparisonCompute {
+			continue
+		}
+		if excludeInvalidBoardEvidence(r, &boardExclusions{}) || !hasSupportedBoardDecode(r) {
+			continue
+		}
+		reason := "runtime configuration unobserved"
+		if gap == comparisonCompute {
+			reason = "compute backend unobserved"
+		}
+		lines = append(lines, fmt.Sprintf("%s   requested context %d   %s",
+			terminalText(presentationModelLabel(r.Model)), r.ContextSize(), reason))
+	}
+	if len(lines) == 0 {
+		return false
+	}
+	slices.Sort(lines)
+	fmt.Fprintln(os.Stdout, "UNRANKED HISTORY   no comparable runs")
+	for _, line := range lines {
+		render.Field(os.Stdout, "  ", 2, line, render.Width())
+	}
+	fmt.Fprintln(os.Stdout, "  Inspect saved runs with fitr top history")
+	return true
 }
 
 func boardFollowUp(results []*Result) string {
