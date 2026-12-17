@@ -1,12 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"os"
 	"strings"
 	"time"
@@ -84,24 +80,13 @@ func loadOptionalExpectedBuild(path string) (*device.ExpectedBuild, int, bool) {
 		errPrint("could not read --expected-build", err.Error(), "pass a readable JSON file declaring commit, system_info_contains, or system_info_absent")
 		return nil, exitError, false
 	}
-	if err := strictjson.Validate(raw); err != nil {
-		errPrint("invalid --expected-build JSON", err.Error(), "")
-		return nil, exitUsage, false
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
 	var exp device.ExpectedBuild
-	if err := dec.Decode(&exp); err != nil {
-		errPrint("invalid --expected-build JSON", err.Error(), "")
+	if strictjson.UnmarshalExact(raw, &exp) != nil {
+		errPrint("invalid --expected-build JSON", "", "use exact field names and omit unused fields")
 		return nil, exitUsage, false
 	}
-	var trailing any
-	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
-		errPrint("invalid --expected-build JSON", "trailing JSON value", "")
-		return nil, exitUsage, false
-	}
-	if strings.TrimSpace(exp.Commit) == "" && len(exp.SystemInfoContains) == 0 && len(exp.SystemInfoAbsent) == 0 {
-		errPrint("empty --expected-build", "declare at least one of commit, system_info_contains, or system_info_absent", "")
+	if !exp.Meaningful() {
+		errPrint("empty --expected-build", "declare at least one nonblank commit or system_info feature and omit empty entries", "")
 		return nil, exitUsage, false
 	}
 	return &exp, exitOK, true

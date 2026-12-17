@@ -89,7 +89,8 @@ file checks still open. Run a fresh schedule to verify the order.
 
 For a long document or repository, [measure cold prefill](docs/usage.md#depth-ladder-and-counterbalanced-ab-plans)
 on a local llama-server and [test task quality](docs/context-quality.md)
-separately.
+separately. Use `fitr experiment replay report.json` to check a saved
+depth or paired timing report offline, even after the servers have stopped.
 
 On Linux with AMD graphics, [inspect an already running llama-server](docs/choosing-hardware.md#read-linux-listener-counters)
 with `fitr device --endpoint http://127.0.0.1:8080`. It reads local counters

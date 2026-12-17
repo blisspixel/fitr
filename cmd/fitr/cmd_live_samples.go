@@ -28,6 +28,8 @@ type abResult struct {
 	Samples []experiment.DepthStepObservation `json:"samples_in_plan_order,omitempty"`
 }
 
+const abTimingMetric = "cold_prefill_tokens_per_second"
+
 func (r *timingRun) sample(ctx context.Context, index, depth int) experiment.DepthStepObservation {
 	step := experiment.DepthStepObservation{TargetTokens: depth, Outcome: "unavailable"}
 	if !r.stable(ctx) {
@@ -68,9 +70,9 @@ func (r *timingRun) sample(ctx context.Context, index, depth int) experiment.Dep
 		return step
 	}
 	if err != nil || expired {
-		step.Reason = "missing complete native timings"
+		step.Reason = experiment.MissingTimings
 		if expired {
-			step.Reason = "completion interrupted or over time limit"
+			step.Reason = experiment.TimingInterrupted
 		}
 		return step
 	}
@@ -106,7 +108,7 @@ func measuredStep(step experiment.DepthStepObservation, timing llamaserver.ColdT
 	step.CacheKnown = timing.CacheN != nil
 	if timing.CacheN == nil || *timing.CacheN != 0 {
 		step.Outcome = "cache_invalid"
-		step.Reason = "cold prefill requires an observed zero cache count"
+		step.Reason = experiment.InvalidColdCache
 		return step
 	}
 	step.Outcome = "measured"
@@ -135,13 +137,13 @@ func (r *timingRun) depth(ctx context.Context) int {
 			return discardedTiming(ctx)
 		}
 		if !good {
-			steps = append(steps, experiment.DepthStepObservation{TargetTokens: depth, Outcome: "unavailable", Reason: "stopped at an earlier depth"})
+			steps = append(steps, experiment.DepthStepObservation{TargetTokens: depth, Outcome: "unavailable", Reason: experiment.StoppedEarlier})
 			continue
 		}
 		projection, known := experiment.ProjectColdPrefillSeconds(steps, depth)
 		var step experiment.DepthStepObservation
 		if known && projection > r.limit.Seconds() {
-			step = experiment.DepthStepObservation{TargetTokens: depth, Outcome: "skipped_projected_over_limit", Reason: "projected prefill exceeds step limit"}
+			step = experiment.DepthStepObservation{TargetTokens: depth, Outcome: "skipped_projected_over_limit", Reason: experiment.ProjectedOverLimit}
 		} else {
 			step = r.sample(ctx, 0, depth)
 			if step.Outcome == "contaminated" {
@@ -157,17 +159,23 @@ func (r *timingRun) depth(ctx context.Context) int {
 	if !r.finish(ctx) {
 		return discardedTiming(ctx)
 	}
-	report := depthResult{DepthReport: experiment.AnalyzeDepth(plan, steps), Scope: timingScope}
-	for _, s := range report.Steps {
-		if s.Outcome == "measured" && s.PrefillSeconds <= r.limit.Seconds() {
-			report.MaxWithinLimit = s.TargetTokens
-		}
-	}
-	report.Completion, err = autoDigest(report)
+	report, err := newDepthResult(plan, steps)
 	if err != nil {
 		return exitError
 	}
 	return r.output(report, renderDepthTiming(report), good)
+}
+
+func newDepthResult(plan experiment.DepthPlan, steps []experiment.DepthStepObservation) (depthResult, error) {
+	report := depthResult{DepthReport: experiment.AnalyzeDepth(plan, steps), Scope: timingScope}
+	for _, s := range report.Steps {
+		if s.Outcome == "measured" && s.PrefillSeconds <= float64(plan.StepTimeLimitSeconds) {
+			report.MaxWithinLimit = s.TargetTokens
+		}
+	}
+	digest, err := autoDigest(report)
+	report.Completion = digest
+	return report, err
 }
 
 func (r *timingRun) ab(ctx context.Context) int {
@@ -182,10 +190,8 @@ func (r *timingRun) ab(ctx context.Context) int {
 	if err != nil || !saveTimingJSON(r.plan, plan) {
 		return exitError
 	}
-	report := abResult{ABReport: experiment.ABReport{Plan: plan, Schema: experiment.ABReportSchema}, Metric: "cold_prefill_tokens_per_second", Scope: timingScope}
+	report := abResult{ABReport: experiment.ABReport{Plan: plan, Schema: experiment.ABReportSchema}, Metric: abTimingMetric, Scope: timingScope}
 	var rows []experiment.ABRoundObservation
-	var b strings.Builder
-	fmt.Fprintf(&b, "Cold prefill (tokens/s)   %s\n", plan.PlanSHA256)
 	for _, d := range plan.Depths {
 		for round, order := range plan.RoundOrder {
 			var rates [2]float64
@@ -204,24 +210,38 @@ func (r *timingRun) ab(ctx context.Context) int {
 				report.Samples = append(report.Samples, step)
 			}
 			rows = append(rows, experiment.ABRoundObservation{Depth: d, Round: round + 1, Order: order, OtherEndpointIdle: true, AValue: rates[0], BValue: rates[1]})
-			fmt.Fprintf(&b, "\n%8d   %2d   %s   A %.2f   B %.2f", d, round+1, order, rates[0], rates[1])
 		}
 	}
 	if !r.finish(ctx) {
 		return discardedTiming(ctx)
 	}
-	report.ABReport, err = experiment.AnalyzeAB(plan, rows)
+	report, err = newABResult(plan, rows, report.Samples)
 	if err != nil {
 		return discardedTiming(ctx)
+	}
+	return r.output(report, renderABTiming(report), true)
+}
+
+func newABResult(plan experiment.ABPlan, rows []experiment.ABRoundObservation, samples []experiment.DepthStepObservation) (abResult, error) {
+	analysis, err := experiment.ReplayAB(plan, rows, samples)
+	if err != nil {
+		return abResult{}, err
+	}
+	report := abResult{ABReport: analysis, Samples: samples, Metric: abTimingMetric, Scope: timingScope}
+	report.Completion, err = autoDigest(report)
+	return report, err
+}
+
+func renderABTiming(report abResult) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Cold prefill (tokens/s)   %s\n", report.Plan.PlanSHA256)
+	for _, row := range report.Observations {
+		fmt.Fprintf(&b, "\n%8d   %2d   %s   A %.2f   B %.2f", row.Depth, row.Round, row.Order, row.AValue, row.BValue)
 	}
 	for _, comp := range report.Comparisons {
 		fmt.Fprintf(&b, "\n%8d   %s   B minus A %.2f   95%% CI [%.2f, %.2f]   %s", comp.Depth, comp.Verdict, comp.MeanDiffBMinusA, comp.CILow, comp.CIHigh, comp.Reason)
 	}
-	report.Completion, err = autoDigest(report)
-	if err != nil {
-		return exitError
-	}
-	return r.output(report, b.String(), true)
+	return b.String()
 }
 
 // Probe the idle peer while the other endpoint is generating. Check
@@ -251,7 +271,7 @@ func renderDepthTiming(report depthResult) string {
 			fmt.Fprintf(&b, "   projected %.4f s", *s.ProjectedPrefillSeconds)
 		}
 		if s.Outcome != "measured" {
-			fmt.Fprintf(&b, "   %s", s.Reason)
+			fmt.Fprintf(&b, "   %s", terminalText(s.Reason))
 			continue
 		}
 

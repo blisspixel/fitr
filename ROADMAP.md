@@ -89,7 +89,8 @@ verifier-backed task groups. Keep these remaining boundaries explicit.
   projection nor measured throughput qualifies a task.
 - Interleave repeats in role and automatic confirmation. The standalone
   `experiment confirm` randomizes whole candidate blocks. The live paired
-  runner currently compares prefill only.
+  runner currently compares prefill only. `experiment replay` checks its
+  recorded sample order and recomputes the paired intervals offline.
 - Preserve full confirmation and complete managed stores while designing
   replayable early termination for exploration. Ordered workload windows
   do not establish overnight stability or real harness behavior.
