@@ -56,6 +56,11 @@ func NewPlan(model record.ModelIdentity, deviceKey string, trials, maxTurns,
 }
 
 func (plan Plan) Validate() error {
+	if plan.WindowTrials != 0 {
+		if err := plan.validateWindows(); err != nil {
+			return err
+		}
+	}
 	if (plan.Schema != PlanSchema && plan.Schema != LegacyPlanSchema) ||
 		(plan.Workflow != WorkflowID && plan.Workflow != "generalized" && plan.Workflow != PiWorkflowID) ||
 		plan.WorkflowVersion != WorkflowVersion {
