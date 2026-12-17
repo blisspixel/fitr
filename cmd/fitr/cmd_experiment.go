@@ -32,7 +32,8 @@ const experimentUsage = `usage:
   fitr experiment quant <result.json> <result.json>... --spec decision.json [--lineage conversion.json]
   fitr experiment confirm <model> <model>... --spec decision.json [--ctx N] [-k N] [--min-gap F] [--noise-from result.json]
   fitr experiment confirm <confirmation-bundle.json> [--display MODE]
-  fitr experiment workload <model> [-n 3] [--ctx N] [--workflow pi-workspace] [--backend B]
+  fitr experiment workload <model> [-n 3] [--window-trials N] [--ctx N] [--workflow pi-workspace] [--backend B]
+  fitr experiment coverage --workflows policy-repair,pi-workspace <bundle.json> [second.json]
   fitr experiment workload <workload-bundle.json> [--display MODE]
   fitr experiment serving <model> [--concurrency N] [-n N] [--warmup N] [--ctx N] [--backend B]
   fitr experiment serving <serving-bundle.json> [--display MODE]
@@ -45,6 +46,8 @@ const experimentUsage = `usage:
   fitr experiment modelset classify --plan plan.json --observation observation.json --out bundle.json
   fitr experiment modelset <modelset-bundle.json>
   fitr experiment depth <model> --targets 2048,32768 [--content PATH] [--step-time-limit 3h] [--plan-out PATH]
+  fitr experiment depth <model.gguf> --live --endpoint URL --artifact PATH --content PATH --targets 2048,32768 [--draft-artifact PATH] --out FILE
+  fitr experiment ab --live --a URL --b URL --artifact PATH --content PATH --depths 256,2048 --rounds 4 [--expected-build PATH] --out FILE
   fitr experiment ab --a LABEL --b LABEL --digest-a SHA256 --digest-b SHA256 --depths 0,32768 --rounds 4 --seed 7 [--plan-out PATH]
   fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [--components] [-k N] [--out PATH]
 

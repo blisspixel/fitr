@@ -46,8 +46,8 @@ See [shipped history](docs/shipped-history.md) for previous releases and
 
 | Horizon | Release | Outcome |
 |---|---|---|
-| Released | [0.11.29](docs/release-acceptance.md#01129-release-receipt) | Consistent advice and inventory windows, private updater diagnostics, stricter depth evidence, corrected owned fitting receipts and a shorter first-run guide. |
-| Candidate | 0.11.30 | [Recorded buffer logs](docs/choosing-hardware.md#read-an-existing-llamacpp-allocation-log), [Linux listener observations](docs/choosing-hardware.md#read-linux-listener-counters), platform-specific launch receipts and [paired prefix controls](docs/usage.md#paired-tool-checks-behind-a-prefix). |
+| Released | [0.11.30](docs/release-acceptance.md#01130-release-receipt) | Recorded buffer logs, Linux listener evidence, launch configuration and paired prefix controls. |
+| Candidate | 0.11.31 | [Cold prompt timing and paired prefill](docs/usage.md#depth-ladder-and-counterbalanced-ab-plans), draft-pair commitments, [Linux APU availability](docs/choosing-hardware.md#linux-apu-availability), stricter matched-context replay and [ordered workload coverage](docs/workload-evidence.md#ordered-windows-and-task-coverage). |
 | Now | 0.11 | Rows 7 and 8 stay open for those live checks. The model-set simultaneous observation, spill and eviction receipt, and exact-context OTHER stay open. A derived requalification report on main names the claims a changed installation leaves stale. `fitr discover requalify` prints that report from an operator-supplied document or two sealed run records without reading the host. Source-claim extraction, an owned download, and binding a listening daemon remain open. See [discovery](docs/discovery.md). The configuration account names the reading on each present start-time knob. A listener-environment copy is not a restore source. fitr does not restore a value. |
 | Then | 1.0 | A clean-machine, evidence-backed local decision system with native acceptance |
 | Later | Trust C | Stronger confinement, release provenance, and calibrated profile provenance |
@@ -74,6 +74,22 @@ keeps its exact comparison keys. Kernel counter observations and fixture gates
 do not close native Phoenix/ROCm model-loading or performance acceptance.
 
 ## Immediate build order
+
+The [December 16 measurements](docs/release-acceptance.md#december-16-measurements-for-01131)
+exercise two binding APU limits, a live depth ladder through 131,072
+tokens, Linux speculative counters, counterbalanced prefill and two
+verifier-backed task groups. Keep these remaining boundaries explicit.
+
+- Reconcile the independent per-process and adapter counters before
+  claiming exact resident bytes. The isolated sample still differed.
+- Collect matched task outcomes under verified token accounting. The
+  262,144-token timing step exceeded the projected budget. Neither a
+  projection nor measured throughput qualifies a task.
+- Execute role confirmation in its sealed order across candidate repeats.
+  The live paired runner currently compares prefill only.
+- Preserve full confirmation and complete managed stores while designing
+  replayable early termination for exploration. Ordered workload windows
+  do not establish overnight stability or real harness behavior.
 
 ### Delivery waves
 

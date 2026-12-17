@@ -212,7 +212,7 @@ says so and omits the caveat rather than estimating one.
 | NVIDIA discrete, any OS | `nvidia-smi` | `nvidia-smi` | `nvidia-smi` |
 | NVIDIA GB10 / Thor, Linux | `nvidia-smi` | `/proc/meminfo` `MemTotal` addressable pool | unavailable |
 | AMD dedicated, Linux | `rocm-smi`, else `lspci` | `drm sysfs` VRAM | `drm sysfs` VRAM (total minus used) |
-| AMD APU, Linux | `rocm-smi`, else `lspci` | positively identified single-adapter GTT mapping limit | shared-pool availability unobserved |
+| AMD APU, Linux | `rocm-smi`, else `lspci` | positively identified single-adapter GTT mapping limit | smaller of observed GTT headroom and host MemAvailable |
 | AMD, Windows | `Win32_VideoController` | registry `qwMemorySize` | not available |
 | Apple Silicon | `system_profiler` | `iogpu.wired_limit_mb`, else assumed share | not applicable |
 | Intel iGPU | `lspci` / CIM | treated as unified memory | not available |
@@ -266,10 +266,13 @@ budget, and shared-memory resident evidence still needs the requested context.
 Observed CPU serving placement selects host RAM; a missing accelerator reading
 does not establish CPU serving. This does not establish native APU model loading.
 
-For the GTT mapping domain, host `MemAvailable` and GTT total-minus-used are
-different limits, so shared allocation headroom stays unobserved. Use
-`--capacity-budget-gb` for an explicit safe run budget; the reserve form needs
-a defensible current-availability receipt and is unavailable for this domain.
+On a single identified Linux AMD APU, `fitr device --display json` reports
+`unified_pool_account` and, when observed, `unified_pool_availability`.
+`run --capacity-reserve-gb N` seals the smaller of host `MemAvailable` and
+GTT total minus used, applies any lower container headroom and subtracts
+the reserve. Both read times and the limiting counter survive replay.
+Missing inputs cannot justify a reserve. Use `--capacity-budget-gb` for a
+separately established safe limit. See [APU accounting](choosing-hardware.md#linux-apu-availability).
 Target-specific resident CPU placement can use the host-memory path instead.
 Missing GPU discovery and unknown serving placement do not establish CPU
 execution or a host-memory budget. A run refuses to seal a memory capacity plan
@@ -1358,7 +1361,7 @@ token targets and a nonnegative time limit in whole seconds.
 fitr experiment depth qwen3:8b --targets 2048,32768,131072 --content ./corpus --step-time-limit 3h --plan-out depth-plan.json
 ```
 
-This command writes a plan only. A `cold_prefill_seconds_at` decision needs
+Without `--live`, this writes a plan only. A `cold_prefill_seconds_at` decision needs
 one measured step for the planned target, a prompt reaching that target,
 verified zero cached tokens and a positive finite duration. A changed plan,
 duplicate step, missing measurement or projected skip remains unresolved.
@@ -1370,6 +1373,65 @@ artifact digests so model changes cannot masquerade as runtime changes):
 ```bash
 fitr experiment ab --a plain --b patched --digest-a sha256:... --digest-b sha256:... --depths 0,32768 --rounds 4 --seed 7 --plan-out ab-plan.json
 ```
+
+#### Measure a running server
+
+Start with an idle llama-server on a literal loopback address. Supply its
+exact absolute GGUF path, basename and a UTF-8 document that it may receive.
+Live mode sends text to `/tokenize` and token IDs to `/completion`. Server
+logs are outside fitr's control. Saved timing receipts omit the document,
+token IDs, generated text, endpoint address and model directory. Use new
+output paths for each run.
+
+```bash
+fitr experiment depth model.gguf --live --endpoint http://127.0.0.1:8080 \
+  --artifact /models/model.gguf --content ./document.txt --targets 1024,8192 \
+  --step-time-limit 120s --plan-out depth-plan.json --out depth.json
+fitr decide --depth-report depth.json --spec cold.json
+```
+
+A minimal `cold.json` tests one measured step in seconds.
+
+```json
+{
+  "schema": "fitr.decision.spec.v1",
+  "name": "document",
+  "evidence_level": "decide",
+  "requirements": [
+    {"id": "prefill", "cold_prefill_seconds_at": {"target_tokens": 8192, "max_seconds": 30, "content": "real"}}
+  ]
+}
+```
+
+Live probes reserve 16 output tokens and require exact observed prompt
+counts, complete generation and zero cached tokens. A projected overrun
+stops the ladder. Unmeasured targets remain unresolved (exit 4).
+The decision reads a single report and checks its plan, schedule, arithmetic
+and completion digest. The hashes cannot authenticate the author or prove
+which bytes were resident. Never combine this with a separate quality run.
+
+On Linux, `--draft-artifact /models/draft.gguf` requires matching target
+and draft paths on the listener and an observed speculative mode. The
+draft must be one regular file up to 64 GiB. The plan commits to mode,
+target digest, draft digest and byte count. Acceptance counts come only
+from the response. A configured mode alone cannot supply them.
+
+For a paired prefill comparison use two idle loopback servers reporting
+the same file and window. Each must tokenize the same content consistently.
+Choose positive depths and 4 to 20 even rounds. For example, run
+
+```bash
+fitr experiment ab --live --a http://127.0.0.1:8080 --b http://127.0.0.1:8081 \
+  --artifact /models/model.gguf --content ./document.txt --depths 256,1024 \
+  --rounds 4 --seed 7 --plan-out pair-plan.json --out pair.json
+```
+
+The schedule alternates which arm goes first across the seeded rounds.
+`--expected-build PATH` checks observable build features before private
+content is sent. A busy peer, missing timings or drift invalidates the
+comparison. Slot polls cannot rule out activity between samples or shared
+host load. The paired interval describes prefill throughput at that depth.
+It cannot establish a better route or more accepted work.
 
 ### Paired tool checks behind a prefix
 

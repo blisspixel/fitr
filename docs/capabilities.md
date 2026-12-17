@@ -50,7 +50,7 @@ table links the evidence you can collect to its limits.
 - **Serving.** [Concurrent requests](usage.md#serving-experiments) yield a
   separate report outside ordinary rankings. [Model-set plans](usage.md#model-set-experiments)
   require one simultaneous observation to establish co-residency. See also
-  [depth and A/B plans](usage.md#depth-ladder-and-counterbalanced-ab-plans),
+  [depth measurements and paired prefill comparisons](usage.md#depth-ladder-and-counterbalanced-ab-plans),
   [saved vLLM counters](usage.md#saved-vllm-counter-windows) and
   [runtime buffer audits](usage.md#advise).
 
@@ -66,8 +66,9 @@ table links the evidence you can collect to its limits.
 | Tradeoffs | Which configurations remain choices under the declared requirements? |
 | Coverage | Which workloads have earned local trust and which still need a fallback? |
 
-Direct diagnoses and burst measurements ship today. Broader causal
-explanations, sustained load tests and declared workload coverage remain
+Direct diagnoses, burst measurements and [two-workflow coverage](workload-evidence.md#ordered-windows-and-task-coverage)
+ship today. Broader causal explanations, sustained load tests and coverage
+beyond these fixed tasks remain
 [roadmap work](../ROADMAP.md#immediate-build-order). The [evidence rules](design.md#what-fitr-refuses-to-claim)
 keep these layers separate. The terminal images in these guides are
 deterministic fixtures rendered through the CLI presentation code with

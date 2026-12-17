@@ -152,6 +152,8 @@ reading. The addressable pool still contains Linux, services, page cache, and
 every CPU and accelerator allocation. It is not a live free-memory receipt or
 an unconditional fit budget.
 
+### Linux APU availability
+
 Linux AMD APUs expose a BIOS VRAM carve-out and a GTT mapping limit through
 `amdgpu`. fitr uses GTT only for one unambiguous AMD adapter whose kernel GC IP
 identity explicitly identifies an APU. A larger GTT than VRAM is not identity.
@@ -161,6 +163,17 @@ remain unknown; fitr does not substitute all installed RAM. Advice, inventory,
 source component projections and run capacity share this routing decision.
 An observed CPU placement takes
 host memory precedence over the graphics adapter's physical type.
+
+`fitr device` reports host memory, swap, the carve-out, kernel reservation,
+GTT counters and the observed limit source separately. Unknown installed
+capacity stays unknown. For `run --capacity-reserve-gb N` the policy records
+both timestamps and inputs to `min(gtt_total - gtt_used, MemAvailable)`.
+A mapping limit larger than MemTotal has a diagnostic and supplies no
+automatic budget. When an explicit positive reserve leaves room above
+the mapping limit, the page-count calculation shows the tradeoff with
+host memory. fitr writes no kernel settings. These observations can
+change during allocation. An in-run baseline or another render holder
+prevents a clean attributed fit even when all pressure deltas are zero.
 
 This read-only capacity path does not establish ROCm support, acceleration,
 model loading, or performance on Phoenix or another APU. Those claims still

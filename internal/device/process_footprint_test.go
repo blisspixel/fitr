@@ -63,7 +63,7 @@ func TestUnresolvedListenerCannotReportCleanFit(t *testing.T) {
 	obs := ProcessFootprintObservation{HostObserved: true, Samples: 2, AlignedSamples: 2, Adapter: "card1", GTTBaselinePhase: "in_run",
 		GTTBaselineObserved: true, GTTPeakObserved: true, GTTBaseline: 100, GTTPeak: 110, OtherRenderHolders: []int{23},
 		System: SystemFootprint{MemAvailableObserved: true, SwapDeltaObserved: true, PswpoutDeltaObserved: true, OOMKillDeltaObserved: true}}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		r := BuildProcessFootprintReceiptObserved(obs)
 		if r.FitCleanly || r.CapacityFailureReason != "" || r.CanSatisfyExactContextResidentClaim(true) || r.FootprintBytes != 10 {
 			t.Errorf("case %d: clean=%t pressure=%q footprint=%d", i, r.FitCleanly, r.CapacityFailureReason, r.FootprintBytes)

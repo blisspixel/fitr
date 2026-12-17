@@ -10,7 +10,7 @@ checks your hardware and serving runtime, estimates memory at the context
 you need, then tests the exact configuration you choose. Each result keeps
 the evidence behind it, including what remains unmeasured.
 
-<img src="docs/assets/inventory.svg?v=0.11.30" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.31" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Install
 
@@ -51,9 +51,10 @@ A quick run checks setup. To [compare two candidates](docs/usage.md#after-the-fi
 use the same context, repeats and `--seedset` and check required behaviors
 before comparing speed.
 
-For a long document or repository, [test a task at that depth](docs/context-quality.md).
-Allocating a large window alone tells you little about how well the model
-uses the input.
+For a long document or repository, [measure cold prefill](docs/usage.md#depth-ladder-and-counterbalanced-ab-plans)
+on a local llama-server and [test task quality](docs/context-quality.md)
+separately. [Check coverage](docs/workload-evidence.md#ordered-windows-and-task-coverage)
+to see which workflows still need a fallback.
 
 ## What to try next
 

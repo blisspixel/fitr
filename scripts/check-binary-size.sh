@@ -131,8 +131,11 @@ set -eu
 # (17,623,552 -> 17,633,280). The remaining margin stays 936 bytes.
 # Optional paired component traces (#150) add 16,384 bytes
 # (17,633,280 -> 17,649,664) with the same remaining margin.
+# Local timing and draft pair checks, two-source APU policy replay, ordered
+# workload reports and task coverage add 162,816 bytes with Go 1.27.5 on
+# Windows amd64 (17,649,664 -> 17,812,480). Keep the 936 byte margin.
 # CI and releases use this single measured gate.
-max_bytes=17650600
+max_bytes=17813416
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
