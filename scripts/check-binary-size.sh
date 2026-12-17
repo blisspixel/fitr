@@ -154,7 +154,10 @@ set -eu
 # The staged workspace tools, signed order checks and live evaluation
 # lock add 16,896 bytes with Go 1.27.5 on Windows amd64
 # (17,867,264 -> 17,884,160). No new modules. Keep 936 bytes of headroom.
-max_bytes=17885096
+# Release metadata and digest verification, held asset checks and staged
+# file rechecks add 4,608 bytes in the Windows amd64 Go 1.27.5 build
+# (17,884,160 -> 17,888,768). No new modules. Retain 936 bytes of headroom.
+max_bytes=17889704
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

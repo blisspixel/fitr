@@ -15,6 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"unicode/utf16"
+
+	"golang.org/x/sys/windows"
 )
 
 const windowsReplaceScript = `$ErrorActionPreference = 'Stop'
@@ -22,24 +24,32 @@ $parent = [int]$env:FITR_UPDATE_PARENT_PID
 $source = $env:FITR_UPDATE_SOURCE
 $target = $env:FITR_UPDATE_TARGET
 $expected = $env:FITR_UPDATE_CURRENT_SHA256
+$candidate = $env:FITR_UPDATE_STAGED_SHA256
+function Test-UpdateFile([string]$path, [string]$digest) {
+  $attributes = [System.IO.File]::GetAttributes($path)
+  if ($attributes -band ([System.IO.FileAttributes]::ReparsePoint -bor [System.IO.FileAttributes]::Directory)) {
+    return $false
+  }
+  $stream = [System.IO.File]::OpenRead($path)
+  try {
+    $hasher = [System.Security.Cryptography.SHA256]::Create()
+    try {
+      $actual = ([System.BitConverter]::ToString($hasher.ComputeHash($stream))).Replace('-', '').ToLowerInvariant()
+      return $actual -ceq $digest
+    } finally {
+      $hasher.Dispose()
+    }
+  } finally {
+    $stream.Dispose()
+  }
+}
 for ($attempt = 0; $attempt -lt 300; $attempt++) {
   if (-not (Get-Process -Id $parent -ErrorAction SilentlyContinue)) {
     try {
-	  $stream = [System.IO.File]::OpenRead($target)
-	  try {
-	    $hasher = [System.Security.Cryptography.SHA256]::Create()
-	    try {
-	      $actual = ([System.BitConverter]::ToString($hasher.ComputeHash($stream))).Replace('-', '').ToLowerInvariant()
-	    } finally {
-	      $hasher.Dispose()
-	    }
-	  } finally {
-	    $stream.Dispose()
-	  }
-	  if ($actual -ne $expected) {
-	    Remove-Item -LiteralPath $source -Force -ErrorAction SilentlyContinue
-	    exit 2
-	  }
+      if (-not (Test-UpdateFile $target $expected) -or -not (Test-UpdateFile $source $candidate)) {
+        Remove-Item -LiteralPath $source -Force -ErrorAction SilentlyContinue
+        exit 2
+      }
       Move-Item -LiteralPath $source -Destination $target -Force
       exit 0
     } catch {
@@ -62,17 +72,18 @@ func encodePowerShellCommand(script string) string {
 // Install launches a detached helper because Windows cannot replace the
 // currently running executable. The helper only uses literal paths supplied
 // through its private environment.
-func Install(stagedPath, targetPath, expectedCurrentDigest string) (deferred bool, err error) {
+func Install(stagedPath, targetPath, expectedCurrentDigest, expectedStagedDigest string) (deferred bool, err error) {
 	if filepath.Dir(stagedPath) != filepath.Dir(targetPath) {
 		return false, errors.New("staged update is not beside the target executable")
 	}
-	shell, err := exec.LookPath("powershell.exe")
-	if err != nil {
-		shell, err = exec.LookPath("pwsh.exe")
+	if err := checkStaged(stagedPath, expectedStagedDigest); err != nil {
+		return false, err
 	}
+	system, err := windows.GetSystemDirectory()
 	if err != nil {
-		return false, fmt.Errorf("find PowerShell for deferred replacement: %w", err)
+		return false, fmt.Errorf("locate Windows system directory: %w", err)
 	}
+	shell := filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe")
 	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	if err != nil {
 		return false, fmt.Errorf("open null output for update helper: %w", err)
@@ -90,6 +101,7 @@ func Install(stagedPath, targetPath, expectedCurrentDigest string) (deferred boo
 		"FITR_UPDATE_SOURCE="+stagedPath,
 		"FITR_UPDATE_TARGET="+targetPath,
 		"FITR_UPDATE_CURRENT_SHA256="+strings.TrimPrefix(expectedCurrentDigest, "sha256:"),
+		"FITR_UPDATE_STAGED_SHA256="+strings.TrimPrefix(expectedStagedDigest, "sha256:"),
 	)
 	cmd.Stdin = nil
 	cmd.Stdout = null

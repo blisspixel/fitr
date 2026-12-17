@@ -46,6 +46,13 @@ the manifest and release digest. Its installed SHA-256 was
 With protection enabled, its installed version check passed. The stable
 update check initially still offered 0.11.34, then reported 0.11.33 current.
 
+Review of the [0.11.33 to 0.11.34 changes](https://github.com/blisspixel/fitr/compare/v0.11.33...v0.11.34)
+found no changes to the updater, installer scripts, module files or release
+workflow. The version command prints the embedded version. The evidence
+does not identify which signals triggered Defender. The [additional checks
+on main](usage.md#update) address release selection and file integrity.
+Neither the tests nor matching build hashes resolve the detections.
+
 Before detection, the 0.11.34 rebuild passed eight official MCP SDK
 2.3.0 cases. Four paired sets of the two fixed workflows below alternated
 which ran first. Every set accepted 4/4 policy repairs and 4/4 workspace

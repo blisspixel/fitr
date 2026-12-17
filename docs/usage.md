@@ -34,8 +34,14 @@ before reporting success or changing the persistent PATH.
 
 Both installers bind the downloaded binary to the exact asset entry in the
 release's `SHA256SUMS` file. A missing checksum tool, manifest, or asset entry
-is an error. `FITR_NO_VERIFY=1` is an explicit unsafe opt-out for environments
-where verification is impossible.
+is an error. The unsafe `FITR_NO_VERIFY=1` setting skips the manifest check.
+On Windows the current installers still need SHA-256 to enforce release holds.
+
+The installers on main reject the 0.11.13 and 0.11.34 Windows amd64 pins
+before download or source fallback. They also reject downloads matching
+either [held digest](https://github.com/blisspixel/fitr/issues/151) on Windows,
+including mirror downloads. These checks cannot change an earlier installer
+or prevent a separate manual download.
 
 ### Windows recovery
 
@@ -83,10 +89,21 @@ SHA-256, and runs the staged binary's `version` command before replacement.
 It refuses downgrades, unsupported platforms, symlink-managed binaries, and a
 target whose digest differs at the pre-replacement check.
 
+On main, `update --check` and `update` require explicit stable status,
+exact repository and tag download URLs, and GitHub SHA-256 digests for the
+manifest and selected binary. Both reject the two held digests before
+requesting the executable. A download must match the reported byte count.
+fitr rechecks the file on disk before running its version command and
+before replacement. Use a directory only you or a trusted administrator
+can modify. File checks cannot protect a directory controlled by another
+writer. The installed 0.11.33 updater predates these additional checks.
+
 On Linux and macOS, replacement is a same-directory rename. On Windows, the
 verified candidate is staged and a hidden helper attempts replacement after
 the running process exits, because Windows does not replace its active image.
-Run `fitr version` afterward to verify completion.
+On main the helper uses Windows PowerShell from the system directory and
+rechecks both files after exit. A changed candidate or target stops the
+replacement. Run `fitr version` afterward to verify completion.
 If the executable directory is not writable or a package manager owns the
 path, use that package manager or rerun the installer. No automatic update
 check occurs during ordinary commands.

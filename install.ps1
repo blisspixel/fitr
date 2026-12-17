@@ -4,7 +4,7 @@
 #
 # Downloads one static .exe. No interpreter, no package manager, no venv.
 # Set FITR_VERSION to pin, FITR_BIN to relocate. FITR_NO_VERIFY=1 skips the
-# checksum check explicitly. FITR_NO_PATH=1 leaves the persistent user PATH
+# manifest check only. FITR_NO_PATH=1 leaves the persistent user PATH
 # unchanged while still making fitr available in the current PowerShell host.
 & {
 $ErrorActionPreference = "Stop"
@@ -40,6 +40,11 @@ if (-not $BinDir) {
 }
 
 $asset = "fitr-windows-$archName.exe"
+# Keep the holds in issue 151 independent of release channel and mirror.
+$holdHint = "keep Defender enabled and see https://github.com/blisspixel/fitr/issues/151"
+if ($archName -eq "amd64" -and $Version -match '^v?0\.11\.(13|34)$') {
+    Stop-Fitr "Windows release hold" "installation of $Version for amd64 is suspended" $holdHint
+}
 if ($ReleaseBaseUrl) {
     $ReleaseBaseUrl = $ReleaseBaseUrl.TrimEnd("/")
     $url = "$ReleaseBaseUrl/$asset"
@@ -62,13 +67,25 @@ $gotBinary = $false
 
 try {
     Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing
-    $item = Get-Item $tmp
+    $item = Get-Item -LiteralPath $tmp
     if ($item.Length -ge 1000000) { $gotBinary = $true }
 } catch {}
 
 if ($gotBinary) {
+    try {
+        $got = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToLowerInvariant()
+    } catch {
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        Stop-Fitr "cannot hash the download" "the Windows release hold requires SHA-256" $holdHint
+    }
+    if ($got -in @(
+        "ced17a8f95b2fcb5474d53bf3d3ef4ea47fa4d302a3185739f10ac2dd011ae0e",
+        "d312dbbffb41f1efdb9e64f39bbe0a63b1abe96fcd49b6d1f40fe08bc73f8e9b"
+    )) {
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        Stop-Fitr "Windows release hold" "this download matches a suspended executable" $holdHint
+    }
     if ($env:FITR_NO_VERIFY -ne "1") {
-        $got = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower()
         try {
             $sumContent = (Invoke-WebRequest -Uri $sumUrl -UseBasicParsing).Content
         } catch {
@@ -103,7 +120,7 @@ if ($gotBinary) {
     } else {
         Write-Host " note: checksum verification disabled by FITR_NO_VERIFY=1"
     }
-    Move-Item -Force $tmp $dest
+    Move-Item -Force -LiteralPath $tmp -Destination $dest
 } else {
     Remove-Item -Force $tmp -ErrorAction SilentlyContinue
     # A Git tag can remain available after a release leaves the stable channel.

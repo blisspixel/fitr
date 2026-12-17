@@ -5,7 +5,7 @@
 #
 # Downloads one static binary for your platform. No interpreter, no package
 # manager, no virtualenv. Set FITR_VERSION to pin, FITR_BIN to relocate.
-# FITR_NO_VERIFY=1 explicitly skips the checksum check.
+# FITR_NO_VERIFY=1 explicitly skips the manifest check only.
 set -eu
 
 REPO="blisspixel/fitr"
@@ -76,6 +76,14 @@ case "$os" in
     ;;
 esac
 
+# Keep the holds in issue 151 independent of release channel and mirror.
+hold_hint="keep Defender enabled and see https://github.com/blisspixel/fitr/issues/151"
+case "$os/$arch/${VERSION#v}" in
+  windows/amd64/0.11.13|windows/amd64/0.11.34)
+    err "Windows release hold" "installation of $VERSION for amd64 is suspended" "$hold_hint"
+    ;;
+esac
+
 BIN_DIR="${FITR_BIN:-$default_bin}"
 
 if [ -n "$RELEASE_BASE_URL" ]; then
@@ -113,12 +121,17 @@ if [ "$dl" -eq 0 ]; then
 fi
 
 if [ "$got_binary" -eq 1 ]; then
-  if [ "${FITR_NO_VERIFY:-}" != "1" ]; then
+  if [ "$os" = windows ] || [ "${FITR_NO_VERIFY:-}" != "1" ]; then
     got=$(checksum "$tmp" | tr '[:upper:]' '[:lower:]')
-    if [ -z "$got" ]; then
-      err "cannot verify the download" "no sha256sum or shasum on PATH" \
-        "install a SHA-256 tool, or set FITR_NO_VERIFY=1 to accept the risk explicitly"
-    fi
+    case "$got" in
+      ced17a8f95b2fcb5474d53bf3d3ef4ea47fa4d302a3185739f10ac2dd011ae0e|d312dbbffb41f1efdb9e64f39bbe0a63b1abe96fcd49b6d1f40fe08bc73f8e9b)
+        err "Windows release hold" "this download matches a suspended executable" "$hold_hint"
+        ;;
+    esac
+    printf '%s\n' "$got" | grep -Eq '^[0-9a-f]{64}$' || \
+      err "cannot verify the download" "no valid SHA-256 for the downloaded file" "check sha256sum or shasum"
+  fi
+  if [ "${FITR_NO_VERIFY:-}" != "1" ]; then
     set +e
     download "$sum_url" "$tmp.sums"
     sums_ok=$?
