@@ -33,6 +33,22 @@ for fallback (exit 4). Incompatible or duplicate evidence is an error.
 No rate is pooled across workflows. This does not establish effective
 context, long-term stability or behavior in an installed Pi process.
 
+When reopening a bundle, pass only its path and optional `--display`.
+Live flags are refused even when they spell a default value. The workspace
+schedule owns its turn budget, so omit `--max-turns` on that workflow.
+
+Read the outcome counts first. A rejection can mean a failed file check,
+a worker that stopped without `DONE`, or both. `failed_checks` and
+`worker_stops` in coverage list the distinct reasons from rejected trials.
+The individual bundle shows which trial produced each reason. Use
+`next_action` for the next step. A timeout or a broken connection alone
+does not count as a failed check. Keep a fallback for each unproven task.
+
+The v2 policy verifier requires the exact JSON field names, types and
+presence. The previous decoder accepted case aliases. A v1 verifier result
+still opens with its historical outcome, but current coverage requires
+a fresh run because the original policy text was deliberately discarded.
+
 ## What exists today
 
 The separate `experiment workload` path ships a fixed policy-repair contract
@@ -87,7 +103,11 @@ either port. Acceptance then also requires the single `port=8443` line and the
 checkpoint reopened. A summary that mentions the port does not pass
 `corrected_fact`. A resolved recall does not pass `unresolved_failure`.
 Writing `CORRECTION.txt` leaves authority. The budget stays seven, and a
-second reopen cycle is not sealed. A historical plan that carries the new
+second reopen cycle is not sealed. The latest scenario digest binds the
+ordinary, summary and reopen instructions. It specifies the final LF after
+the third line and tells the worker to use only the summaries after reopening.
+The prior preservation scenario retains its original prompts on replay.
+A historical plan that carries the new
 field, or a new plan that omits it, fails validation.
 
 A blank summary is absent evidence and is not hashed into a digest
@@ -101,9 +121,30 @@ Provider `fake` may exercise the files and still cannot establish coverage or
 an accepted-outcome rate. Provider `local` can reach `established` at three
 acceptances. The CLI seals `local` only.
 
-This receipt does not establish that the pinned Pi process ran, that a native
-local model completed the session, or that checkpoint recovery generalizes
-beyond this one schedule. Those remain the open exit for this step.
+### Check a real Pi process separately
+
+The [Windows controls](release-acceptance.md#workload-checks-for-01134)
+separate an in-process local-model trial from an actual Pi process with a
+scripted provider. Neither establishes how that model behaves inside Pi.
+
+The optional process check needs Node and a trusted, unpacked installation of
+`@earendil-works/pi-coding-agent` 0.85.1 and its dependencies. Pass its
+package directory. The script checks the version and CLI hash before launch.
+This is a developer test. No Node package is needed to use fitr.
+
+```bash
+node scripts/pi-rpc-acceptance.mjs /path/to/node_modules/@earendil-works/pi-coding-agent
+```
+
+The [pinned RPC protocol](https://github.com/earendil-works/pi/blob/d981de1229ef899957bbe968bc8dcda02a21f477/packages/coding-agent/docs/rpc.md)
+uses LF-delimited JSON. Each control runs two manual splits and two process
+restarts in a temporary home. Tools, discovery and startup network checks
+are disabled. The loopback provider checks the next prompt and the second
+history request for a corrected value and an unresolved obligation. One
+control deliberately drops the obligation. Each requires exactly seven
+scripted requests. No model, shell tool or user session participates.
+
+### Task battery
 
 The current task battery already provides strong foundations:
 

@@ -39,9 +39,7 @@ func newPiState(preserved bool) piState {
 func (sealed *SealedPlan) runPiTrial(ctx context.Context, backend llm.Backend, index int) (Trial, error) {
 	recorder := newEventRecorder()
 	state := newPiState(sealed.Plan.PreservesFacts())
-	recorder.add(EventScenarioReleased, "harness", "released", "", map[string]any{
-		"workflow": PiWorkflowID, "version": WorkflowVersion, "trial": index,
-	})
+	recorder.add(EventScenarioReleased, "harness", "released", "", scenarioRelease(PiWorkflowID, index))
 	recorder.add(EventWorkerStarted, "worker", "started", "", nil)
 	trialCtx, cancel := context.WithTimeout(ctx, time.Duration(sealed.Plan.TimeoutSeconds)*time.Second)
 	defer cancel()
@@ -55,14 +53,11 @@ func (sealed *SealedPlan) runPiTrial(ctx context.Context, backend llm.Backend, i
 	if recorder.err != nil {
 		return Trial{}, recorder.err
 	}
-	receipt := verifyPi(&state, sealed.Plan.PreservesFacts())
+	receipt := recorder.verify(func() VerifierReceipt { return verifyPi(&state, sealed.Plan.PreservesFacts()) })
 	return sealed.finishPiTrial(recorder, execution, receipt, state, index)
 }
 
 func (sealed *SealedPlan) finishPiTrial(recorder *eventRecorder, execution workflowExecution, receipt VerifierReceipt, state piState, index int) (Trial, error) {
-	recorder.add(EventVerifierQueued, "harness", "queued", "", nil)
-	recorder.add(EventVerifierStarted, "verifier", "started", "", nil)
-	recorder.add(EventVerifierCompleted, "verifier", boolStatus(receipt.Accepted), "", receipt)
 	outcome := terminalOutcome(execution, receipt, state.authority)
 	recorder.add(terminalEvent(outcome), "harness", string(outcome), "", receipt)
 	if recorder.err != nil {
@@ -124,14 +119,25 @@ func piSummaryTurns(ctx context.Context, backend llm.Backend, plan Plan, state *
 	return true
 }
 
+func (recorder *eventRecorder) compact(seal func() (string, error)) error {
+	recorder.add(EventCompactionStarted, "harness", "compacting", "", nil)
+	checkpoint, err := seal()
+	if err != nil {
+		return err
+	}
+	recorder.add(EventCompactionCompleted, "harness", "compacted", "", map[string]string{
+		"checkpoint_sha256": checkpoint,
+	})
+	return nil
+}
+
 func piReopenTurn(ctx context.Context, backend llm.Backend, plan Plan, state *piState, recorder *eventRecorder, execution workflowExecution, ordinary, reopen string) (workflowExecution, error) {
-	if err := state.sealCheckpoint(); err != nil {
+	if err := recorder.compact(func() (string, error) {
+		err := state.sealCheckpoint()
+		return state.checkpoint, err
+	}); err != nil {
 		return execution, err
 	}
-	recorder.add(EventCompactionStarted, "harness", "compacting", "", nil)
-	recorder.add(EventCompactionCompleted, "harness", "compacted", "", map[string]string{
-		"checkpoint_sha256": state.checkpoint,
-	})
 	if err := state.resume(); err != nil {
 		return execution, err
 	}

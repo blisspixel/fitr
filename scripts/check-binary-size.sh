@@ -146,7 +146,10 @@ set -eu
 # inspection and stricter footprint validation add 15,872 bytes with
 # Go 1.27.5 on Windows amd64 (17,825,280 -> 17,841,152). No dependency
 # was added. The remaining margin stays 936 bytes.
-max_bytes=17842088
+# Exact policy and receipt decoding, split session validation and per-task
+# guidance add 23,040 bytes with Go 1.27.5 on Windows amd64
+# (17,841,152 -> 17,864,192). Keep 936 bytes of headroom. No new Go modules.
+max_bytes=17865128
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

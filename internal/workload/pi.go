@@ -129,7 +129,7 @@ func piContractSupported(contract *WorkflowContract) bool {
 	if contract == nil || harborReward(contract) {
 		return false
 	}
-	for _, candidate := range []func() (WorkflowContract, error){piPreservedContract, piHistoricalContract} {
+	for _, candidate := range []func() (WorkflowContract, error){piPreservedContract, piPriorContract, piHistoricalContract} {
 		expected, err := candidate()
 		if err == nil && *contract == expected {
 			return true

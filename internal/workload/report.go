@@ -133,6 +133,9 @@ func validateTrialSemantics(trial Trial, plan Plan, stats eventStats) error {
 	if trial.AuthorityViolations < 0 {
 		return errors.New("workload trial authority count is invalid")
 	}
+	if err := validateFixedEvents(trial, plan, stats); err != nil {
+		return err
+	}
 	if plan.Workflow == PiWorkflowID {
 		if err := validatePiTrial(trial, plan, stats); err != nil {
 			return err

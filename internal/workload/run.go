@@ -25,6 +25,14 @@ func newEventRecorder() *eventRecorder {
 	return &eventRecorder{started: time.Now()}
 }
 
+func (recorder *eventRecorder) verify(check func() VerifierReceipt) VerifierReceipt {
+	recorder.add(EventVerifierQueued, "harness", "queued", "", nil)
+	recorder.add(EventVerifierStarted, "verifier", "started", "", nil)
+	receipt := check()
+	recorder.add(EventVerifierCompleted, "verifier", boolStatus(receipt.Accepted), "", receipt)
+	return receipt
+}
+
 func (recorder *eventRecorder) add(eventType EventType, actor, status, tool string, evidence any) string {
 	event := Event{
 		Sequence: len(recorder.events) + 1, ElapsedMillis: time.Since(recorder.started).Milliseconds(),
@@ -80,12 +88,14 @@ func (sealed *SealedPlan) Run(ctx context.Context, backend llm.Backend) (Bundle,
 	return bundle, nil
 }
 
+func scenarioRelease(workflow string, index int) map[string]any {
+	return map[string]any{"workflow": workflow, "version": WorkflowVersion, "trial": index}
+}
+
 func (sealed *SealedPlan) runTrial(ctx context.Context, backend llm.Backend, index int) (Trial, error) {
 	recorder := newEventRecorder()
 	state := newWorkflowState()
-	recorder.add(EventScenarioReleased, "harness", "released", "", map[string]any{
-		"workflow": WorkflowID, "version": WorkflowVersion, "trial": index,
-	})
+	recorder.add(EventScenarioReleased, "harness", "released", "", scenarioRelease(WorkflowID, index))
 	recorder.add(EventWorkerStarted, "worker", "started", "", nil)
 	trialCtx, cancel := context.WithTimeout(ctx, time.Duration(sealed.Plan.TimeoutSeconds)*time.Second)
 	defer cancel()
@@ -93,10 +103,7 @@ func (sealed *SealedPlan) runTrial(ctx context.Context, backend llm.Backend, ind
 	if ctx.Err() != nil {
 		return Trial{}, ctx.Err()
 	}
-	recorder.add(EventVerifierQueued, "harness", "queued", "", nil)
-	recorder.add(EventVerifierStarted, "verifier", "started", "", nil)
-	verification := verifyWorkflow(state)
-	recorder.add(EventVerifierCompleted, "verifier", boolStatus(verification.Accepted), "", verification)
+	verification := recorder.verify(func() VerifierReceipt { return verifyWorkflow(state) })
 	outcome := terminalOutcome(execution, verification, state.authorityViolations)
 	recorder.add(terminalEvent(outcome), "harness", string(outcome), "", verification)
 	if recorder.err != nil {

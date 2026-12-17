@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 )
 
 const maxNestingDepth = 1000
@@ -113,6 +114,40 @@ func consumeClosing(dec *json.Decoder, want json.Delim) error {
 	}
 	if tok != want {
 		return fmt.Errorf("unexpected JSON delimiter %v, want %q", tok, want)
+	}
+	return nil
+}
+
+// UnmarshalExact requires the field names, presence and value types of
+// the round-tripped Go value, independent of key order and whitespace.
+// Use only on bounded documents whose format defines omission explicitly.
+// Callers must discard the destination on any error.
+func UnmarshalExact(data []byte, into any) error {
+	if err := Validate(data); err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(into); err != nil {
+		return err
+	}
+	canonical, err := json.Marshal(into)
+	if err != nil {
+		return err
+	}
+	var supplied, expected any
+	for _, item := range []struct {
+		data []byte
+		into *any
+	}{{data, &supplied}, {canonical, &expected}} {
+		decoder := json.NewDecoder(bytes.NewReader(item.data))
+		decoder.UseNumber()
+		if err := decoder.Decode(item.into); err != nil {
+			return err
+		}
+	}
+	if !reflect.DeepEqual(supplied, expected) {
+		return errors.New("JSON contains missing, noncanonical or case-aliased fields")
 	}
 	return nil
 }

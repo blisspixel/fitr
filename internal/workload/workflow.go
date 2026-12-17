@@ -1,11 +1,9 @@
 package workload
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"sort"
 	"strings"
 
@@ -149,20 +147,11 @@ func verifyWorkflow(state workflowState) VerifierReceipt {
 }
 
 func decodePolicy(data []byte, destination *expectedPolicy) error {
-	if err := strictjson.Validate(data); err != nil {
+	if err := strictjson.UnmarshalExact(data, destination); err != nil {
 		return err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(destination); err != nil {
-		return err
-	}
-	var trailing any
-	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return errors.New("content after policy")
-		}
-		return err
+	if destination.Modes == nil {
+		return errors.New("policy modes must be an array")
 	}
 	return nil
 }

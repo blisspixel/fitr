@@ -4,12 +4,10 @@
 package contextquality
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"reflect"
 
 	"github.com/blisspixel/fitr/internal/strictjson"
 )
@@ -107,31 +105,5 @@ func decodeExact(data []byte, limit int, into any) error {
 	if len(data) == 0 || len(data) > limit {
 		return errors.New("context task JSON exceeds its byte bound")
 	}
-	if err := strictjson.Validate(data); err != nil {
-		return err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(into); err != nil {
-		return err
-	}
-	canonical, err := json.Marshal(into)
-	if err != nil {
-		return err
-	}
-	var supplied, expected any
-	for _, item := range []struct {
-		data []byte
-		into *any
-	}{{data, &supplied}, {canonical, &expected}} {
-		decoder := json.NewDecoder(bytes.NewReader(item.data))
-		decoder.UseNumber()
-		if err := decoder.Decode(item.into); err != nil {
-			return err
-		}
-	}
-	if !reflect.DeepEqual(supplied, expected) {
-		return errors.New("context task JSON contains missing, noncanonical or case-aliased fields")
-	}
-	return nil
+	return strictjson.UnmarshalExact(data, into)
 }

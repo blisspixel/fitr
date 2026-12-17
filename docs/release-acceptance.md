@@ -4,10 +4,52 @@ This document tracks the evidence required for the 1.0 release. Automated
 protocol tests are necessary, but they do not replace a native binary running
 against real serving runtimes on clean operating-system installs.
 
-Last updated on 2026-12-16. The recent receipts below cover their exact tagged
+Last updated on 2026-12-17. The recent receipts below cover their exact tagged
 revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
+
+### Workload checks for 0.11.34
+
+On December 17 two Windows amd64 development builds ran against local
+Ollama 0.40.21 with qwen2.5:14b, artifact
+`7cdf5a0187d5c58cc5d369b255592f7841d1c4696d45a8c8a9489440385b22f6`.
+Each schedule requested 8192 tokens and sealed four trials in two windows.
+The first binary SHA-256 was
+`8bd14dccaa0d34794b13d39c93f8dd804e05b1c9840201da4789096311f23a9f`.
+Policy repair with the exact-field verifier passed 4/4. The prior workspace
+scenario passed 0/4. Each file digest matched the expected three lines
+without the final LF. Each worker made two reads after reopening and stopped
+without the required completion. The prompt had left the final LF implicit.
+
+The next binary SHA-256 was
+`03e31ccb87dbc6ceb5c524cf8653a0e669e1ea731743e8f12ff16be3c74f5a64`.
+It specified the final LF and the no-tool reopen step. The same independent
+file checks and seven-request ceiling applied. All four files matched.
+One trial wrote twice, one passed and two stopped without the required
+completion. No trial timed out or had an infrastructure fault. Coverage
+reopened the repair and revised workspace bundles together and returned 4.
+Only the workspace needed a fallback. This is a changed scenario with a
+small sample. It establishes neither an improvement rate nor an effective
+context length. Neither run launched Pi.
+
+Separately, [the process test](workload-evidence.md#check-a-real-pi-process-separately)
+ran Pi 0.85.1 on Windows with Node 26.12.1. The npm revision was
+`d981de1229ef899957bbe968bc8dcda02a21f477`. Both the preservation and
+deliberate-loss controls passed through two split compactions and two
+restarts each. The second request sequence reflected the loss in the
+negative control even though the session reopened successfully. This
+checks RPC, transport and session state with a scripted loopback provider.
+It grants no model, tool or workload acceptance.
+
+### 0.11.33 release receipt
+
+At [0d670cf](https://github.com/blisspixel/fitr/commit/0d670cf584d5f4b001bffb7802e874dfa219f550),
+[main CI](https://github.com/blisspixel/fitr/actions/runs/49972345058),
+[native acceptance](https://github.com/blisspixel/fitr/actions/runs/49972355935)
+and the [tagged release](https://github.com/blisspixel/fitr/actions/runs/49973180783)
+passed. The [published assets](https://github.com/blisspixel/fitr/releases/tag/v0.11.33)
+include the Windows amd64 binary of 17,841,152 bytes.
 
 ### Linux DRM controls for 0.11.33
 

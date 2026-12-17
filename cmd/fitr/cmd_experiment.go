@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -293,12 +294,13 @@ func finishConfirmationExperiment(plan experiment.ConfirmationPlan, spec decisio
 }
 
 type workloadCommand struct {
-	mode, backend, workflow string
-	window                  int
-	trials, turns           int
-	timeout, ctx            int
-	pull                    bool
-	positional              []string
+	liveFlags, explicitTurns bool
+	mode, backend, workflow  string
+	window                   int
+	trials, turns            int
+	timeout, ctx             int
+	pull                     bool
+	positional               []string
 }
 
 func cmdExperimentWorkload(ctx context.Context, args []string) int {
@@ -361,7 +363,13 @@ func parseWorkloadCommand(args []string) (workloadCommand, int, bool) {
 		errPrint("invalid display mode", *mode, "use auto, rich, plain, json, or none")
 		return workloadCommand{}, exitUsage, false
 	}
+	var live, turnsSet bool
+	fs.Visit(func(f *flag.Flag) {
+		live = live || f.Name != "display"
+		turnsSet = turnsSet || f.Name == "max-turns"
+	})
 	return workloadCommand{
+		liveFlags: live, explicitTurns: turnsSet,
 		mode: *mode, backend: *backend, workflow: *workflow, window: *window, trials: *trials, turns: *turns,
 		timeout: *timeout, ctx: *requestedContext, pull: *pull,
 		positional: append([]string(nil), fs.Args()...),
@@ -376,7 +384,7 @@ func rejectWorkloadSelection(command workloadCommand) (int, bool) {
 			"use policy-repair or pi-workspace; a Harbor reward is not a fitr workflow")
 		return exitUsage, false
 	}
-	if command.workflow == workload.PiWorkflowID && command.turns != 12 {
+	if command.workflow == workload.PiWorkflowID && command.explicitTurns {
 		errPrint("the pinned session seals its own request budget", "",
 			"remove --max-turns; the budget already includes both split-compaction summaries and the reopen turn")
 		return exitUsage, false
@@ -385,8 +393,7 @@ func rejectWorkloadSelection(command workloadCommand) (int, bool) {
 }
 
 func reopenWorkloadBundle(path string, command workloadCommand) int {
-	if command.window != 0 || command.workflow != "" || command.trials != 3 || command.turns != 12 || command.timeout != 180 ||
-		command.ctx != 8192 || command.backend != "auto" || command.pull {
+	if command.liveFlags {
 		errPrint("live workload flags cannot be applied to a saved bundle", path,
 			"remove live flags or run a new workload experiment")
 		return exitUsage
@@ -1002,9 +1009,10 @@ func writeWorkloadExperimentText(bundle workload.Bundle) {
 	fmt.Fprintln(os.Stdout, "VALIDATED WORK EXPERIMENT")
 	writeWorkloadField(os.Stdout, "workflow", fmt.Sprintf("%s v%d", bundle.Plan.Workflow, bundle.Plan.WorkflowVersion))
 	writeWorkloadField(os.Stdout, "coverage", strings.ToUpper(report.Coverage))
-	writeWorkloadField(os.Stdout, "outcomes", fmt.Sprintf("%d planned, %d accepted, %d rejected, %d timed out, %d infrastructure",
-		report.Counts.Planned, report.Counts.Accepted, report.Counts.Rejected,
-		report.Counts.TimedOut, report.Counts.InfrastructureFault))
+	if bundle.Plan.HistoricalPolicy() {
+		writeWorkloadField(os.Stdout, "historical", "Rerun policy-repair with the exact-field verifier for current coverage.")
+	}
+	writeWorkloadField(os.Stdout, "outcomes", workloadCountsText(report.Counts))
 	if report.MedianAcceptedMillis != nil {
 		writeWorkloadField(os.Stdout, "median", fmt.Sprintf("%.3fs", *report.MedianAcceptedMillis/1000))
 	}
@@ -1034,7 +1042,7 @@ func writeWorkloadField(w io.Writer, label, value string) {
 		fmt.Fprintf(w, "  %-12s\n", label)
 		return
 	}
-	render.Field(w, "  "+label, 15, value, render.Width())
+	render.Field(w, "  "+label, max(15, 3+len(label)), value, render.Width())
 }
 
 func writeWorkloadTrials(bundle workload.Bundle) {
@@ -1046,6 +1054,7 @@ func writeWorkloadTrials(bundle workload.Bundle) {
 		fmt.Fprintf(os.Stdout, "  %-3d %-20s %8.3fs  %2d turns  %2d tools  %2d authority violations\n",
 			trial.Index, strings.ToUpper(string(trial.Outcome)), float64(trial.ElapsedMillis)/1000,
 			trial.Turns, trial.ToolCalls, trial.AuthorityViolations)
+		writeWorkloadFindings(trial.RejectionReasons())
 		item, ok := analysis[trial.TrialID]
 		if ok && item.Timing != nil {
 			writeWorkloadField(os.Stdout, "timing", fmt.Sprintf(
