@@ -139,7 +139,10 @@ set -eu
 # bytes (17,812,480 -> 17,818,624). The remaining margin stays 936 bytes.
 # Parsing both expert-cache launch settings adds 512 bytes
 # (17,818,624 -> 17,819,136). Preserve the 936 byte margin.
-max_bytes=17820072
+# Sealed confirmation block order, v1 proposal replay and pre-inference
+# admission add 6,144 bytes to the Go 1.27.5 Windows amd64 build
+# (17,819,136 -> 17,825,280). Retain the 936 byte margin.
+max_bytes=17826216
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

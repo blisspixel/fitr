@@ -8,6 +8,7 @@ These entries describe capabilities and limits at the time of each release.
 
 | Release | Milestone |
 |---|---|
+| 0.11.31 | Measure cold prompt depth and paired prefill, bind speculative pairs, check Linux APU reserves and report ordered workload coverage. See the [release receipt](release-acceptance.md#01131-release-receipt). |
 | 0.11.30 | Record Linux listener and launch evidence, buffer-log reconciliation and paired prefix controls. See the [release receipt](release-acceptance.md#01130-release-receipt). |
 | 0.11.29 | Align fitting guidance, protect updater errors and verify owned setup and fitting receipts. See the [release receipt](release-acceptance.md#01129-release-receipt). |
 | 0.11.28 | Fix owned Linux runtime supervision, library hashing and environment isolation. Refresh dependencies and enable daily proposals with manual review. See the [release receipt](release-acceptance.md#01128-release-receipt). |

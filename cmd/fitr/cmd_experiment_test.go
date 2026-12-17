@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -264,6 +265,72 @@ func TestExecuteConfirmationPlanCollectsFreshFullRuns(t *testing.T) {
 	if err != nil || len(files) != 1 {
 		t.Fatalf("confirmation bundles = %v, %v", files, err)
 	}
+	var receipt struct {
+		Plan struct {
+			BlockOrder  []int    `json:"block_order"`
+			Interleaved []string `json:"interleaved_order"`
+		} `json:"plan"`
+	}
+	data, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &receipt); err != nil {
+		t.Fatal(err)
+	}
+	observed := slices.Compact(backend.generated)
+	if len(receipt.Plan.Interleaved) != 0 || len(receipt.Plan.BlockOrder) != 2 || len(observed) != 2 {
+		t.Fatalf("saved schedule %+v disagrees with observed blocks %v", receipt.Plan, observed)
+	}
+	for index, candidate := range receipt.Plan.BlockOrder {
+		if candidate < 1 || candidate > len(identities) || identities[candidate-1].Resolved != observed[index] {
+			t.Fatalf("sealed sequence %v, observed %v", receipt.Plan.BlockOrder, observed)
+		}
+	}
+}
+
+func TestConfirmationRefusesDriftBeforeMeasurement(t *testing.T) {
+	for _, change := range []string{"seal", "artifact", "device", "repeats"} {
+		t.Run(change, func(t *testing.T) {
+			t.Setenv("FITR_RESULTS", t.TempDir())
+			backend := &confirmationLiveBackend{runIntegrationBackend: &runIntegrationBackend{effectiveCtx: 8192}}
+			identities := []record.ModelIdentity{
+				confirmationIdentity(t, "confirm-a", confirmationDigestA),
+				confirmationIdentity(t, "confirm-b", confirmationDigestB),
+			}
+			spec := decision.DecisionSpec{
+				Schema: decision.SpecSchema, Name: "drift", Evidence: decision.EvidenceConfirm,
+				Requirements: []decision.Requirement{{
+					ID: "context", Context: &decision.ContextRequirement{MinimumEffectiveTokens: 8192},
+				}},
+				Objective: &decision.Objective{Metric: "decode_tps", Direction: decision.Maximize},
+			}
+			key := device.ExperimentKey(device.Detect(context.Background(), backend).Key())
+			if change == "device" {
+				key = device.ExperimentKey("other")
+			}
+			if change == "artifact" {
+				identities[0].Value, identities[1].Value = identities[1].Value, identities[0].Value
+			}
+			plan, err := experiment.NewConfirmationPlan(identities, key, spec, 8192, 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			command := confirmationCommand{mode: "json", profile: "default", repeats: 3, ctx: 8192}
+			if change == "repeats" {
+				command.repeats++
+			}
+			if change == "seal" {
+				plan.PlanSHA256 = confirmationDigestA
+			}
+			_, code := captureTopStdout(t, func() int {
+				return executeConfirmationPlan(context.Background(), backend, plan, spec, command)
+			})
+			if code != exitError || len(backend.generated) != 0 {
+				t.Fatalf("exit=%d, generated %d requests before refusal", code, len(backend.generated))
+			}
+		})
+	}
 }
 
 func TestExperimentWorkloadReopensSignedBundleAndPreservesExitMeaning(t *testing.T) {
@@ -451,7 +518,8 @@ func TestWorkloadBindingRecheckRejectsModelDrift(t *testing.T) {
 
 type confirmationLiveBackend struct {
 	*runIntegrationBackend
-	active string
+	active    string
+	generated []string
 }
 
 func (backend *confirmationLiveBackend) Tags(context.Context) ([]ollama.ModelInfo, error) {
@@ -480,6 +548,7 @@ func (backend *confirmationLiveBackend) PS(context.Context) ([]ollama.RunningMod
 
 func (backend *confirmationLiveBackend) Generate(_ context.Context, model, _ string,
 	_ ollama.Sampling) (string, ollama.Metrics, error) {
+	backend.generated = append(backend.generated, model)
 	backend.active = model
 	decode := 18.0
 	if model == "confirm-b" {

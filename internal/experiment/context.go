@@ -164,15 +164,19 @@ func contextPlanDigest(plan ContextPlan) (string, error) {
 // ChaCha8 in Go 1.27.2. An identity permutation is a possible draw, not a
 // reason to draw again.
 func permuteContexts(contexts []int, seed []byte) ([]int, error) {
+	return permutePoints(contexts, seed, "fitr.context-point-order.v1\x00")
+}
+
+func permutePoints(points []int, seed []byte, domain string) ([]int, error) {
 	if len(seed) != 16 {
-		return nil, errors.New("context point order seed must be 16 bytes")
+		return nil, errors.New("point order seed must be 16 bytes")
 	}
-	ordered := append([]int(nil), contexts...)
+	ordered := append([]int(nil), points...)
 	if len(ordered) < 2 {
 		return ordered, nil
 	}
 	mac := sha256.New()
-	_, _ = mac.Write([]byte("fitr.context-point-order.v1\x00"))
+	_, _ = mac.Write([]byte(domain))
 	_, _ = mac.Write(seed)
 	var key [32]byte
 	copy(key[:], mac.Sum(nil))

@@ -1026,8 +1026,22 @@ The decision spec must use `evidence_level: confirm` and declare one narrow
 objective. Before inference, fitr resolves each candidate to a runtime-backed
 artifact identity, observes the device configuration, creates a fresh shared
 task seed, and seals all of those inputs into
-`fitr.experiment.confirmation.plan.v1`. Two to four distinct candidates are
-supported. At least three repeats are required.
+`fitr.experiment.confirmation.plan.v2`. Supply two to four distinct
+candidates and three to twenty repeats.
+
+Each candidate runs as one complete block. Before measurement, the seed
+determines a permutation of the one-based candidate positions. For example,
+`block_order: [2, 1]` runs the second candidate first. The machine evaluation
+lock spans both blocks. Each point binds its execution slot, and the report
+lists candidates in command-line order. A changed artifact or device stops
+the affected block before inference. A partial collection cannot produce a
+confirmation bundle.
+
+Randomizing whole blocks leaves repeats within a block vulnerable to
+thermal drift. Historical v1 plans ran in command-line order. Their optional
+`interleaved_order` was a proposal only. Reopening them preserves that
+distinction. For a counterbalanced comparison of prefill on two endpoints
+serving the same artifact, use [paired prefill](#depth-ladder-and-counterbalanced-ab-plans).
 
 When the objective is decode, prefill, or TTFT, pass the relative gap the
 budget must be able to separate and a claimable result that measured this
@@ -1048,7 +1062,7 @@ repeat count that would, and it does not start inference.
 Each candidate receives the full measurement battery under the same context,
 task seed, runtime, device, grading policy, profile policy, and repeat count.
 Its ordinary sealed run also contains a `confirm` experiment binding with the
-plan digest and exact candidate position. A saved result without that binding
+plan digest and exact execution position. A saved result without that binding
 cannot be relabeled as fresh evidence after it looks favorable.
 
 Confirmation applies the same conservative frontier rules as exploration. It
