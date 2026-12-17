@@ -9,6 +9,19 @@ revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
 
+### Independent rebuild of stable 0.11.33
+
+On December 17 a clean Linux checkout of
+[0d670cf](https://github.com/blisspixel/fitr/commit/0d670cf584d5f4b001bffb7802e874dfa219f550)
+with Go 1.27.5 reproduced the six binaries, three license and notice
+files and `SHA256SUMS` from [the public release](https://github.com/blisspixel/fitr/releases/tag/v0.11.33).
+The manifest SHA-256 was `56ab4457ae390851255724457c994aa5435d16b1a95da9cc82ee7ffbbda135dd`.
+Two [verification runs](release-signing.md#rebuild-the-published-files)
+produced identical CycloneDX 1.6 inventories. Each passed a local schema
+check and listed eight Go dependency modules. No downloaded binary was
+executed for this comparison. This is local rebuild evidence. The new
+tag workflow still needs a real draft check at a future release.
+
 ### Windows release hold for 0.11.34
 
 **Windows amd64 acceptance is withheld.** On December 17, Microsoft

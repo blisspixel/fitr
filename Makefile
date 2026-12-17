@@ -56,7 +56,7 @@ lint:
 dist:
 	@rm -rf dist
 	@mkdir -p dist
-	@for p in $(PLATFORMS); do \
+	@set -e; for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; ext=""; \
 		if [ "$$os" = "windows" ]; then ext=".exe"; fi; \
 		echo "  $$os/$$arch"; \
