@@ -47,3 +47,11 @@ func TestAssessExplorationCurtailmentRejectsConfirmationAndInvalid(t *testing.T)
 		t.Fatal("zero requiredMinRate must fail")
 	}
 }
+
+func TestCurtailmentNeedsAnUnfinishedExploration(t *testing.T) {
+	for _, n := range []int{0, 48} {
+		if a, err := AssessExplorationCurtailment("exploration", 0, n, 48, 0.99); err == nil && a.TerminalReason != "" {
+			t.Errorf("curtailed at %d observations without an active partial battery", n)
+		}
+	}
+}

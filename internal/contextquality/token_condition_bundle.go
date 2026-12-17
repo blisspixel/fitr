@@ -61,7 +61,7 @@ func EvaluateConditionBundle(bundle TokenConditionBundle) (ConditionReport, erro
 	if err != nil {
 		return ConditionReport{}, err
 	}
-	if bundle.Plan.RequestedWindowTokens > 0 && report.State == TokenQualified {
+	if (bundle.Plan.RequestedWindowTokens > 0 || bundle.EnforcedWindowTokens != nil) && report.State == TokenQualified {
 		if bundle.EnforcedWindowTokens == nil {
 			report.State = TokenMissingAccounting
 			report.Reason = "enforced window is unobserved for a window-reserved token condition plan"
