@@ -214,6 +214,14 @@ connect even when it recognizes the plugin package.
 
 ## Official SDK acceptance
 
+The SDK check builds both Go fixture helpers once in a separate temporary
+directory. A [cold Windows build](https://github.com/blisspixel/fitr/actions/runs/50081478274/job/154404766342)
+previously exhausted the 60-second fixture deadline during `go run`.
+Compilation now has a separate 180-second limit per helper. The runner
+checks each compiled helper's digest before use. Each fixture execution
+still has 60 seconds and an isolated home and evidence store. The eight
+SDK cases retain their 20-second limit and five-second shutdown check.
+
 [`scripts/mcp_sdk_acceptance.py`](../scripts/mcp_sdk_acceptance.py) runs a built
 fitr executable through the official Python SDK **`mcp==2.3.0`**. Its
 [test-only lock](../scripts/mcp-sdk-requirements.txt) pins every dependency and
