@@ -96,7 +96,7 @@ start_server() {
   stderr_log="${acceptance_dir}/servers/${label}.stderr.log"
   "${LLAMA_SERVER_BIN}" -m "${model_path}" \
     --host 127.0.0.1 --port "${port}" --ctx-size "${ctx}" \
-    --n-gpu-layers 0 --jinja "$@" >"${stdout_log}" 2>"${stderr_log}" &
+    --n-gpu-layers 0 --jinja --moe-cache-mib 0 --moe-cache-cpu-share 0.25 "$@" >"${stdout_log}" 2>"${stderr_log}" &
   server_pid=$!
   ready=0
   for _ in {1..240}; do
@@ -170,6 +170,10 @@ if sys.platform == "linux":
     assert startup["config_source"] == "listener-startup"
     assert startup["config"]["LLAMA_ARG_CTX_SIZE"] == str(expected_ctx)
     assert startup["config"]["FITR_SOURCE_LLAMA_ARG_CTX_SIZE"] == "argv"
+    # A disabled cache and the explicitly supplied fraction are launch
+    # observations only. These dense fixtures cannot exercise MoE offload.
+    assert startup["config"]["LLAMA_ARG_MOE_CACHE_MIB"] == "0"
+    assert startup["config"]["LLAMA_ARG_MOE_CACHE_CPU_SHARE"] == "0.25"
     assert startup["config"]["LLAMA_ARG_MODEL"].startswith("path_sha256:")
     assert expected_model not in json.dumps(startup["config"])
     phases = run["paging"]

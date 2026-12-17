@@ -532,12 +532,16 @@ fingerprint records `listener-startup` when the same listener and process
 start time bracket bounded command-line and environment reads. The parser
 uses [b12774 option names](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/arg.cpp)
 and [speculative mode names](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/speculative.cpp).
+The parser treats expert placement, `--moe-cache-mib` and
+`--moe-cache-cpu-share` as separate restart boundaries. A configured
+CPU share does not measure the number of cache misses served by the CPU.
 It tracks `--load-mode` and `--lazy-mode` independently and preserves
 option sources, conflicting values and the order of repeated
 `--spec-type` settings. Unknown flags are counted. Paths, template bodies
 and free-form values contribute only digests. A path digest cannot identify
-the file's contents. Presets, effective defaults and accepted draft token
-counts remain unverified. No server option is changed.
+the file's contents. Presets and effective defaults stay unverified.
+The live depth probe can separately observe draft acceptance counts from
+a response. No server option is changed.
 
 `--display auto` chooses `rich` on a capable terminal and `plain` when stdout
 is redirected. `rich` can be forced for a capture; `plain`, `json`, and `none`

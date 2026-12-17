@@ -137,7 +137,9 @@ set -eu
 # CI and releases use this single measured gate.
 # Per-step listener, paging and diagnostic footprint readback adds 6,144
 # bytes (17,812,480 -> 17,818,624). The remaining margin stays 936 bytes.
-max_bytes=17819560
+# Parsing both expert-cache launch settings adds 512 bytes
+# (17,818,624 -> 17,819,136). Preserve the 936 byte margin.
+max_bytes=17820072
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

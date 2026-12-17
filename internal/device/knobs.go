@@ -58,6 +58,8 @@ func ServingKnobs() []ServingKnob {
 		{Name: "LLAMA_ARG_MLOCK", Scope: KnobStart, Note: "llama-server mlock (--mlock); placement and paging"},
 		{Name: "LLAMA_ARG_OVERRIDE_TENSOR", Scope: KnobStart, Note: "llama-server tensor overrides (-ot/--override-tensor); placement"},
 		{Name: "LLAMA_ARG_CPU_MOE", Scope: KnobStart, Note: "llama-server MoE CPU offload (-cmoe/--cpu-moe); placement"},
+		{Name: "LLAMA_ARG_MOE_CACHE_MIB", Scope: KnobStart, Note: "llama-server expert cache size in MiB (--moe-cache-mib)"},
+		{Name: "LLAMA_ARG_MOE_CACHE_CPU_SHARE", Scope: KnobStart, Note: "llama-server CPU share of expert cache misses (--moe-cache-cpu-share)"},
 		{Name: "LLAMA_ARG_N_CPU_MOE", Scope: KnobStart, Note: "llama-server MoE CPU layer count (-ncmoe/--n-cpu-moe); placement"},
 		{Name: "LLAMA_ARG_SPEC_TYPE", Scope: KnobStart, Note: "llama-server speculative decoding mode (--spec-type); decode speed and identity"},
 		{Name: "LLAMA_ARG_MODEL_DRAFT", Scope: KnobStart, Note: "llama-server draft model identity (-md/--model-draft); speculative pairing"},
