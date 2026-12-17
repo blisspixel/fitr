@@ -83,9 +83,9 @@ func cmdExperiment(ctx context.Context, args []string) int {
 	case "modelset":
 		return cmdExperimentModelSet(args[1:])
 	case "depth":
-		return cmdExperimentDepth(args[1:])
+		return runExperimentDepth(ctx, args[1:])
 	case "ab":
-		return cmdExperimentAB(args[1:])
+		return runExperimentAB(ctx, args[1:])
 	case "prefix":
 		return cmdExperimentPrefix(ctx, args[1:])
 	default:

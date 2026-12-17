@@ -38,7 +38,8 @@ func FuzzPrefixTokenResponse(f *testing.F) {
 	f.Add(`{"tokens":[0,42]}`)
 	f.Add(`{"tokens":[null]}`)
 	f.Fuzz(func(t *testing.T, data string) {
-		n, err := prefixCount(&http.Response{Body: io.NopCloser(strings.NewReader(data))})
+		ids, err := tokenIDs(&http.Response{Body: io.NopCloser(strings.NewReader(data))})
+		n := len(ids)
 		if (err == nil) != (n > 0) {
 			t.Fatal(n, err)
 		}

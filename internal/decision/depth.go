@@ -163,3 +163,35 @@ func depthAction(targetTokens int) *Action {
 		Reason:     fmt.Sprintf("measure cold uncached prefill at %d tokens", targetTokens),
 	}
 }
+
+// DepthEvaluation is local timing evidence with no cross-run identity join.
+type DepthEvaluation struct {
+	State            EvaluationState     `json:"state"`
+	PlanSHA256       string              `json:"plan_sha256"`
+	CompletionSHA256 string              `json:"completion_sha256"`
+	SpecSHA256       string              `json:"spec_sha256"`
+	Requirements     []RequirementResult `json:"requirements"`
+}
+
+// EvaluateDepthOnly excludes unrelated policies whose support needs a battery.
+func EvaluateDepthOnly(spec DecisionSpec, evidence ColdPrefillEvidence) (DepthEvaluation, error) {
+	if err := spec.Validate(); err != nil {
+		return DepthEvaluation{}, err
+	}
+	if spec.Evidence != EvidenceDecide || spec.Objective != nil || spec.Reasoning != nil || spec.Confirmation != (ConfirmationPolicy{}) || spec.Fallback != (FallbackPolicy{}) {
+		return DepthEvaluation{}, errors.New("standalone prefill supports only decide-level requirements without other policies")
+	}
+	hash, err := digest(SpecSchema, spec)
+	if err != nil {
+		return DepthEvaluation{}, err
+	}
+	result := DepthEvaluation{SpecSHA256: hash}
+	for _, req := range spec.Requirements {
+		if req.ColdPrefillSecondsAt == nil {
+			return DepthEvaluation{}, errors.New("another requirement needs separate evidence")
+		}
+		result.Requirements = append(result.Requirements, EvaluateColdPrefillRequirement(req.ID, *req.ColdPrefillSecondsAt, &evidence))
+	}
+	result.State = aggregateState(result.Requirements)
+	return result, nil
+}

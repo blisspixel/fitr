@@ -287,10 +287,11 @@ func CheckBuildExpectation(expected ExpectedBuild, buildInfo, systemInfo string)
 	if expected.Commit == "" && len(expected.SystemInfoContains) == 0 && len(expected.SystemInfoAbsent) == 0 {
 		return BuildExpectationResult{State: "met"}
 	}
-	if strings.TrimSpace(buildInfo) == "" && strings.TrimSpace(systemInfo) == "" {
+	if (strings.TrimSpace(expected.Commit) != "" && strings.TrimSpace(buildInfo) == "") ||
+		((len(expected.SystemInfoAbsent) > 0 || len(expected.SystemInfoContains) > 0) && strings.TrimSpace(systemInfo) == "") {
 		return BuildExpectationResult{
 			State:      "unobserved",
-			Mismatches: []string{"runtime build_info and system_info were not reported"},
+			Mismatches: []string{"required build_info or system_info was not reported"},
 		}
 	}
 	var mismatches []string

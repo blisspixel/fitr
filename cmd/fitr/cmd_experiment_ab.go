@@ -2,14 +2,15 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"time"
 
-	"github.com/blisspixel/fitr/internal/atomicfile"
 	"github.com/blisspixel/fitr/internal/boundedio"
 	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/experiment"
@@ -19,7 +20,7 @@ import (
 
 const maxExpectedBuildBytes = 64 << 10
 
-func cmdExperimentAB(args []string) int {
+func runExperimentAB(ctx context.Context, args []string) int {
 	fs := commandFlags("experiment ab")
 	labelA := fs.String("a", "build-a", "label for endpoint A")
 	labelB := fs.String("b", "build-b", "label for endpoint B")
@@ -30,6 +31,11 @@ func cmdExperimentAB(args []string) int {
 	seed := fs.Uint64("seed", 7, "deterministic counterbalancing seed")
 	expectedBuildPath := fs.String("expected-build", "", "optional JSON file declaring expected runtime commit/system_info features")
 	planOut := fs.String("plan-out", "", "optional path to write sealed A/B plan JSON (mode 0600)")
+	live := fs.Bool("live", false, "measure a local llama-server with exact token IDs")
+	artifact := fs.String("artifact", "", "local model file reported by the server")
+	out := fs.String("out", "", "live report path")
+	contentPath := fs.String("content", "", "private local text for equal token prompts")
+	stepLimit := fs.Duration("step-time-limit", 3*time.Minute, "timeout per completion")
 	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
 	if code, ok := parseCommandFlags(fs, args); !ok {
 		return code
@@ -47,6 +53,12 @@ func cmdExperimentAB(args []string) int {
 	if !ok {
 		return code
 	}
+	if *live {
+		return runLiveTiming(ctx, timingOptions{endpoints: []string{*labelA, *labelB}, digests: []string{*digestA, *digestB}, rounds: *rounds, seed: *seed, expected: expectedBuild, targets: depths, limit: *stepLimit, artifact: *artifact, content: *contentPath, plan: *planOut, out: *out, mode: *mode})
+	}
+	if *out != "" || *artifact != "" || *contentPath != "" || *stepLimit != 3*time.Minute {
+		return exitUsage
+	}
 	plan, err := experiment.NewABPlanWithExpectedBuild(
 		experiment.ABEndpointIdentity{Label: *labelA, ArtifactDigest: *digestA},
 		experiment.ABEndpointIdentity{Label: *labelB, ArtifactDigest: *digestB},
@@ -56,12 +68,8 @@ func cmdExperimentAB(args []string) int {
 		errPrint("invalid A/B plan", err.Error(), "")
 		return exitUsage
 	}
-	if out := strings.TrimSpace(*planOut); out != "" {
-		raw, err := json.MarshalIndent(plan, "", "  ")
-		if err != nil || atomicfile.Write(out, append(raw, '\n'), 0o600) != nil {
-			errPrint("could not write A/B plan", out, "")
-			return exitError
-		}
+	if !saveTimingJSON(strings.TrimSpace(*planOut), plan) {
+		return exitError
 	}
 	return writeABPlan(plan, render.Resolve(*mode))
 }

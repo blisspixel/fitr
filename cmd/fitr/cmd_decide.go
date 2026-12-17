@@ -14,6 +14,7 @@ import (
 
 func cmdDecide(_ context.Context, args []string) int {
 	fs := commandFlags("decide")
+	depthPath := fs.String("depth-report", "", "evaluate a completed live depth report against cold-prefill requirements")
 	specPath := fs.String("spec", "", "decision specification JSON")
 	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
 	allowPaged := fs.Bool("allow-paged", false, "opt in to allowing paged-weight configurations in capacity requirements")
@@ -40,6 +41,12 @@ func cmdDecide(_ context.Context, args []string) int {
 		errPrint("could not load decision specification: "+err.Error(), "", "fix the spec and run fitr decide again")
 		return exitError
 	}
+	if *depthPath != "" {
+		if fs.NArg() != 0 || *allowPaged {
+			return exitUsage
+		}
+		return decideDepth(*depthPath, spec, render.Resolve(*mode))
+	}
 	if *allowPaged {
 		for i := range spec.Requirements {
 			if spec.Requirements[i].Capacity != nil {
@@ -56,8 +63,12 @@ func cmdDecide(_ context.Context, args []string) int {
 		errPrint("could not evaluate decision: "+err.Error(), "", "inspect the sealed result with fitr view --full")
 		return exitError
 	}
-	if render.Resolve(*mode) != "none" {
-		if render.Resolve(*mode) == "json" {
+	return renderEvaluation(evaluation, render.Resolve(*mode))
+}
+
+func renderEvaluation(evaluation decision.Evaluation, mode string) int {
+	if mode != "none" {
+		if mode == "json" {
 			if err := writeDecisionJSON(evaluation); err != nil {
 				errPrint("could not render decision: "+err.Error(), "", "")
 				return exitError

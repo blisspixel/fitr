@@ -15,7 +15,7 @@ func TestDepthRefusesLossyPlanInputs(t *testing.T) {
 		{"model", "--step-time-limit", "500ms"},
 		{"model", "--targets", "2048,,32768"},
 	} {
-		_, _, code := captureCommandOutput(t, func() int { return cmdExperimentDepth(args) })
+		_, _, code := captureCommandOutput(t, func() int { return runExperimentDepth(t.Context(), args) })
 		if code != exitUsage {
 			t.Errorf("%v: exit=%d, want usage", args, code)
 		}
@@ -31,7 +31,7 @@ func TestExperimentDepthAndABCLIPlanSealing(t *testing.T) {
 	}
 	depthPlanFile := filepath.Join(dir, "depth-plan.json")
 	stdout, _, code := captureCommandOutput(t, func() int {
-		return cmdExperimentDepth([]string{
+		return runExperimentDepth(t.Context(), []string{
 			"qwen3:8b", "--targets", "2048,32768", "--content", corpus,
 			"--step-time-limit", "2h", "--plan-out", depthPlanFile, "--display", "json",
 		})
@@ -46,14 +46,14 @@ func TestExperimentDepthAndABCLIPlanSealing(t *testing.T) {
 
 	// A/B CLI refuses differing digests and seals balanced order on matching digests.
 	_, _, badCode := captureCommandOutput(t, func() int {
-		return cmdExperimentAB([]string{"--digest-a", "sha256:aaa", "--digest-b", "sha256:bbb"})
+		return runExperimentAB(t.Context(), []string{"--digest-a", "sha256:aaa", "--digest-b", "sha256:bbb"})
 	})
 	if badCode != exitUsage {
 		t.Fatalf("differing digests exit=%d, want exitUsage", badCode)
 	}
 
 	abOut, _, okCode := captureCommandOutput(t, func() int {
-		return cmdExperimentAB([]string{
+		return runExperimentAB(t.Context(), []string{
 			"--a", "plain", "--b", "patched",
 			"--digest-a", "sha256:same", "--digest-b", "sha256:same",
 			"--depths", "0,32768", "--rounds", "4", "--seed", "7", "--display", "json",
@@ -74,7 +74,7 @@ func TestExperimentABExpectedBuildSpaceSeparatedAndSealing(t *testing.T) {
 	}
 	dir := t.TempDir()
 	baseOut, _, baseCode := captureCommandOutput(t, func() int {
-		return cmdExperimentAB([]string{
+		return runExperimentAB(t.Context(), []string{
 			"--a", "plain", "--b", "patched",
 			"--digest-a", "sha256:same", "--digest-b", "sha256:same",
 			"--depths", "0,32768", "--rounds", "4", "--seed", "7", "--display", "json",
@@ -93,7 +93,7 @@ func TestExperimentABExpectedBuildSpaceSeparatedAndSealing(t *testing.T) {
 		t.Fatal(err)
 	}
 	abExpOut, _, abExpCode := captureCommandOutput(t, func() int {
-		return cmdExperimentAB([]string{
+		return runExperimentAB(t.Context(), []string{
 			"--a", "plain", "--b", "patched",
 			"--digest-a", "sha256:same", "--digest-b", "sha256:same",
 			"--depths", "0,32768", "--rounds", "4", "--seed", "7",
@@ -111,7 +111,7 @@ func TestExperimentABExpectedBuildSpaceSeparatedAndSealing(t *testing.T) {
 		t.Fatal("adding ExpectedBuild must change PlanSHA256")
 	}
 	abPlain, _, plainCode := captureCommandOutput(t, func() int {
-		return cmdExperimentAB([]string{
+		return runExperimentAB(t.Context(), []string{
 			"--digest-a", "sha256:same", "--digest-b", "sha256:same",
 			"--expected-build", expPath, "--display", "plain",
 		})
@@ -124,13 +124,13 @@ func TestExperimentABExpectedBuildSpaceSeparatedAndSealing(t *testing.T) {
 func TestExperimentDepthPlainAndExpectedBuildErrorPaths(t *testing.T) {
 	dir := t.TempDir()
 	plainDepth, _, code := captureCommandOutput(t, func() int {
-		return cmdExperimentDepth([]string{"qwen3:8b", "--targets", "2048,8192", "--display", "plain"})
+		return runExperimentDepth(t.Context(), []string{"qwen3:8b", "--targets", "2048,8192", "--display", "plain"})
 	})
 	if code != exitOK || !strings.Contains(plainDepth, "Depth ladder plan") || !strings.Contains(plainDepth, "synthetic") {
 		t.Fatalf("plain depth output code=%d out=%s", code, plainDepth)
 	}
 	if _, _, badCode := captureCommandOutput(t, func() int {
-		return cmdExperimentDepth([]string{"qwen3:8b", "--targets", "notanint"})
+		return runExperimentDepth(t.Context(), []string{"qwen3:8b", "--targets", "notanint"})
 	}); badCode != exitUsage {
 		t.Fatalf("bad targets code=%d, want exitUsage", badCode)
 	}
@@ -140,7 +140,7 @@ func TestExperimentDepthPlainAndExpectedBuildErrorPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, _, c := captureCommandOutput(t, func() int {
-		return cmdExperimentAB([]string{"--digest-a", "sha256:s", "--digest-b", "sha256:s", "--expected-build", badField})
+		return runExperimentAB(t.Context(), []string{"--digest-a", "sha256:s", "--digest-b", "sha256:s", "--expected-build", badField})
 	}); c != exitUsage {
 		t.Fatalf("unknown expected-build field code=%d, want exitUsage", c)
 	}
@@ -150,13 +150,13 @@ func TestExperimentDepthPlainAndExpectedBuildErrorPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, _, c := captureCommandOutput(t, func() int {
-		return cmdExperimentAB([]string{"--digest-a", "sha256:s", "--digest-b", "sha256:s", "--expected-build", emptyExp})
+		return runExperimentAB(t.Context(), []string{"--digest-a", "sha256:s", "--digest-b", "sha256:s", "--expected-build", emptyExp})
 	}); c != exitUsage {
 		t.Fatalf("empty expected-build code=%d, want exitUsage", c)
 	}
 	// Missing --expected-build file returns exitError.
 	if _, _, c := captureCommandOutput(t, func() int {
-		return cmdExperimentAB([]string{"--digest-a", "sha256:s", "--digest-b", "sha256:s", "--expected-build", filepath.Join(dir, "missing.json")})
+		return runExperimentAB(t.Context(), []string{"--digest-a", "sha256:s", "--digest-b", "sha256:s", "--expected-build", filepath.Join(dir, "missing.json")})
 	}); c != exitError {
 		t.Fatalf("missing expected-build code=%d, want exitError", c)
 	}

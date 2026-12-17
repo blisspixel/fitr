@@ -26,6 +26,7 @@ type ABEndpointIdentity struct {
 }
 
 type ABPlan struct {
+	Live          *TimingCondition      `json:"live,omitempty"`
 	Schema        string                `json:"schema"`
 	PlanSHA256    string                `json:"plan_sha256"`
 	EndpointA     ABEndpointIdentity    `json:"endpoint_a"`
@@ -128,15 +129,21 @@ type ABDepthComparison struct {
 }
 
 type ABReport struct {
-	Schema      string              `json:"schema"`
-	Plan        ABPlan              `json:"plan"`
-	Comparisons []ABDepthComparison `json:"comparisons"`
+	Observations []ABRoundObservation `json:"observations,omitempty"`
+	Schema       string               `json:"schema"`
+	Plan         ABPlan               `json:"plan"`
+	Comparisons  []ABDepthComparison  `json:"comparisons"`
 }
 
 // AnalyzeAB computes paired per-depth B-A differences, 95% t-intervals, and
 // order-consistency checks. Any difference that flips sign between AB and BA
 // orders, or whose interval covers zero, yields "no_resolved_difference".
 func AnalyzeAB(plan ABPlan, observations []ABRoundObservation) (ABReport, error) {
+	if plan.Live != nil {
+		if err := validateLiveRounds(plan, observations); err != nil {
+			return ABReport{}, err
+		}
+	}
 	byDepth := map[int][]ABRoundObservation{}
 	for _, obs := range observations {
 		if math.IsNaN(obs.AValue) || math.IsInf(obs.AValue, 0) || math.IsNaN(obs.BValue) || math.IsInf(obs.BValue, 0) {
@@ -145,6 +152,9 @@ func AnalyzeAB(plan ABPlan, observations []ABRoundObservation) (ABReport, error)
 		byDepth[obs.Depth] = append(byDepth[obs.Depth], obs)
 	}
 	rep := ABReport{Schema: ABReportSchema, Plan: plan}
+	if plan.Live != nil {
+		rep.Observations = append([]ABRoundObservation(nil), observations...)
+	}
 	for _, depth := range plan.Depths {
 		rep.Comparisons = append(rep.Comparisons, analyzeABDepth(depth, byDepth[depth]))
 	}

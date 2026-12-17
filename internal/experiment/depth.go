@@ -1,6 +1,7 @@
 package experiment
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -39,6 +40,21 @@ func SealPrivateContent(path string) (SealedContentDescriptor, error) {
 	if strings.TrimSpace(path) == "" {
 		return SealedContentDescriptor{Kind: "synthetic"}, nil
 	}
+	return readDepthContent(path, io.Discard)
+}
+
+// ReadDepthContent hashes and retains exactly the same bounded byte stream
+// for tokenization. Only the descriptor belongs in a plan.
+func ReadDepthContent(path string) (SealedContentDescriptor, []byte, error) {
+	var buf bytes.Buffer
+	desc, err := readDepthContent(path, &buf)
+	if err != nil {
+		return SealedContentDescriptor{}, nil, err
+	}
+	return desc, buf.Bytes(), nil
+}
+
+func readDepthContent(path string, dst io.Writer) (SealedContentDescriptor, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return SealedContentDescriptor{}, err
@@ -46,7 +62,8 @@ func SealPrivateContent(path string) (SealedContentDescriptor, error) {
 	if info.Mode()&os.ModeSymlink != 0 {
 		return SealedContentDescriptor{}, errors.New("content path must not be a symlink")
 	}
-	h := sha256.New()
+	hash := sha256.New()
+	h := io.MultiWriter(dst, hash)
 	var total int64
 	if info.Mode().IsRegular() {
 		n, err := hashBoundedRegularFile(path, h, maxDepthContentLen)
@@ -68,7 +85,7 @@ func SealPrivateContent(path string) (SealedContentDescriptor, error) {
 	}
 	return SealedContentDescriptor{
 		Kind:       "real",
-		SHA256:     "sha256:" + hex.EncodeToString(h.Sum(nil)),
+		SHA256:     "sha256:" + hex.EncodeToString(hash.Sum(nil)),
 		ByteLength: total,
 	}, nil
 }
@@ -133,6 +150,7 @@ func hashBoundedRegularFile(path string, dst io.Writer, remaining int64) (int64,
 }
 
 type DepthPlan struct {
+	Live                 *TimingCondition        `json:"live,omitempty"`
 	Schema               string                  `json:"schema"`
 	PlanSHA256           string                  `json:"plan_sha256"`
 	Model                record.ModelIdentity    `json:"model"`
@@ -195,10 +213,20 @@ func (plan DepthPlan) validSeal() bool {
 		return false
 	}
 	expected, err := NewDepthPlan(plan.Model, plan.DeviceKey, plan.Targets, plan.Content, plan.StepTimeLimitSeconds)
+	if err != nil {
+		return false
+	}
+	if plan.Live != nil {
+		expected, err = expected.WithTiming(*plan.Live)
+	}
 	return err == nil && expected.PlanSHA256 == plan.PlanSHA256
 }
 
 type DepthStepObservation struct {
+	DraftN                  *int     `json:"draft_n,omitempty"`
+	DraftAccepted           *int     `json:"draft_n_accepted,omitempty"`
+	DecodeTokens            int      `json:"decode_tokens,omitempty"`
+	DecodeSeconds           float64  `json:"decode_seconds,omitempty"`
 	TargetTokens            int      `json:"target_tokens"`
 	Outcome                 string   `json:"outcome"` // "measured" | "skipped_projected_over_limit" | "cache_invalid" | "unavailable"
 	PromptTokens            int      `json:"prompt_tokens,omitempty"`
