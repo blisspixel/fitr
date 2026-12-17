@@ -291,3 +291,32 @@ func TestAPUOverrideStillRequiresResidentContext(t *testing.T) {
 		t.Fatalf("unbound shared-memory resident receipt became compatible: %+v", got)
 	}
 }
+
+func TestAPUSealsIndependentReadings(t *testing.T) {
+	_, run := newAPUReserveTestRun(t, 1)
+	var started time.Time
+	systemMemoryAvailable = func(context.Context) (int64, string, bool) {
+		started = time.Now().UTC()
+		return 10 * advise.GiB, "/proc/meminfo MemAvailable", true
+	}
+	if err := run.prepareCapacityPlan(); err != nil {
+		t.Fatal(err)
+	}
+	current := run.result.CapacityPlan.Policy.CurrentAvailable
+	raw, err := json.Marshal(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var view struct {
+		APU *device.APUAvailabilityObservation `json:"apu"`
+	}
+	if err = json.Unmarshal(raw, &view); err != nil {
+		t.Fatal(err)
+	}
+	a := view.APU
+	if a == nil || a.GTTHeadroomBytes != 24*advise.GiB || a.MemAvailableBytes != 10*advise.GiB ||
+		a.GTTObservedAt.IsZero() || a.GTTObservedAt.After(started) || a.MemAvailableAt.Before(started) ||
+		a.BindingSide != "host_mem_available" || a.Formula != device.APUAvailabilityFormula || !a.Transient {
+		t.Fatalf("missing independent shared-pool inputs: %s", raw)
+	}
+}
