@@ -239,7 +239,8 @@ func sanitizeLlamaOptionValue(raw string, spec llamaOptSpec) string {
 	if spec.isPath {
 		return launchPathDigest(raw)
 	}
-	if spec.canonical == "LLAMA_ARG_MOE_CACHE_CPU_SHARE" {
+	switch spec.canonical {
+	case "LLAMA_ARG_MOE_CACHE_CPU_SHARE":
 		// Only expose a bounded decimal in [0,1]. Other spellings keep
 		// a digest boundary and cannot become a measured fraction.
 		if len(raw) <= 16 && strings.Trim(raw, "0123456789.") == "" {
@@ -247,15 +248,17 @@ func sanitizeLlamaOptionValue(raw string, spec llamaOptSpec) string {
 				return raw
 			}
 		}
-	} else if spec.canonical == "LLAMA_ARG_MOE_CACHE_MIB" {
+	case "LLAMA_ARG_MOE_CACHE_MIB":
 		if n, err := strconv.ParseUint(raw, 10, 31); err == nil && strconv.FormatUint(n, 10) == raw {
 			return raw
 		}
-	} else if spec.canonical == "LLAMA_ARG_SPEC_TYPE" {
+	case "LLAMA_ARG_SPEC_TYPE":
 		if validSpecTypes(raw) {
 			return raw
 		}
-	} else if spec.canonical != "LLAMA_ARG_CHAT_TEMPLATE" && spec.canonical != "LLAMA_ARG_OVERRIDE_TENSOR" {
+	case "LLAMA_ARG_CHAT_TEMPLATE", "LLAMA_ARG_OVERRIDE_TENSOR":
+	// Always digest free-form values.
+	default:
 		if n, err := strconv.ParseInt(raw, 10, 32); err == nil && strconv.FormatInt(n, 10) == raw {
 			return raw
 		}
