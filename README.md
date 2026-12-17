@@ -10,7 +10,7 @@ checks your hardware and serving runtime, estimates memory at the context
 you need, then tests the exact configuration you choose. Each result keeps
 the evidence behind it, including what remains unmeasured.
 
-<img src="docs/assets/inventory.svg?v=0.11.33" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.34" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Install
 
@@ -51,10 +51,30 @@ A quick run checks setup. To [compare two candidates](docs/usage.md#after-the-fi
 use the same context, repeats and `--seedset` and check required behaviors
 before comparing speed.
 
+## Can I trust it with a task?
+
+Start with a bounded repair in a virtual workspace. This needs a local
+model with tool support. Use the same installed model and window as above.
+
+```bash
+fitr experiment workload qwen3:8b --workflow policy-repair --ctx 8192 -n 3
+```
+
+Copy the printed bundle path into the next command. It only reads saved
+evidence. Declaring both tasks shows what still needs a fallback.
+
+```bash
+fitr experiment coverage --workflows policy-repair,pi-workspace path/to/bundle.json
+```
+
+With only the repair bundle, the workspace task stays unproven and the
+command exits 4. [Run both tasks](docs/workload-evidence.md#ordered-windows-and-task-coverage)
+to see accepted counts, failed checks and where the worker stopped.
+The workspace test simulates a split session inside fitr.
+
 For a long document or repository, [measure cold prefill](docs/usage.md#depth-ladder-and-counterbalanced-ab-plans)
 on a local llama-server and [test task quality](docs/context-quality.md)
-separately. [Check coverage](docs/workload-evidence.md#ordered-windows-and-task-coverage)
-to see which workflows still need a fallback.
+separately.
 
 On Linux with AMD graphics, [inspect an already running llama-server](docs/choosing-hardware.md#read-linux-listener-counters)
 with `fitr device --endpoint http://127.0.0.1:8080`. It reads local counters

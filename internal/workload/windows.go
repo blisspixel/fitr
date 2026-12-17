@@ -2,7 +2,6 @@ package workload
 
 import (
 	"errors"
-	"fmt"
 	"math"
 	"slices"
 )
@@ -97,6 +96,8 @@ type CoverageRow struct {
 	Reason     string         `json:"reason"`
 	PlanSHA256 string         `json:"plan_sha256,omitempty"`
 	Counts     *OutcomeCounts `json:"counts,omitempty"`
+	RejectionReasons
+	NextAction string `json:"next_action,omitempty"`
 }
 
 type CoverageReport struct {
@@ -141,7 +142,8 @@ func Coverage(groups []string, bundles []Bundle) (CoverageReport, error) {
 	for _, g := range groups {
 		row, ok := rows[g]
 		if !ok {
-			row = CoverageRow{Workflow: g, State: "unproven", Reason: "no signed bundle supplied"}
+			row = CoverageRow{Workflow: g, State: "unproven", Reason: "no signed bundle supplied",
+				NextAction: "supply a signed " + g + " bundle from the same configuration"}
 		}
 		report.Groups = append(report.Groups, row)
 		if row.State != "proven" {
@@ -151,20 +153,67 @@ func Coverage(groups []string, bundles []Bundle) (CoverageReport, error) {
 	return report, nil
 }
 
+func (p Plan) HistoricalPolicy() bool {
+	return p.Workflow == WorkflowID && (p.Contract == nil || p.Contract.Verifier != policyVerifierID)
+}
+
+// RejectionReasons contains only validated check codes and terminal states.
+// Never copy free-form check details or report incomplete work as failed checks.
+type RejectionReasons struct {
+	FailedChecks []string `json:"failed_checks,omitempty"`
+	WorkerStops  []string `json:"worker_stops,omitempty"`
+}
+
+func (t Trial) RejectionReasons() RejectionReasons {
+	var r RejectionReasons
+	r.addTrial(t)
+	return r
+}
+
+func (r *RejectionReasons) addTrial(t Trial) {
+	if t.Outcome != OutcomeRejected {
+		return
+	}
+	for _, c := range t.Verifier.Checks {
+		if !c.Passed && !slices.Contains(r.FailedChecks, c.Code) {
+			r.FailedChecks = append(r.FailedChecks, c.Code)
+		}
+	}
+	for _, e := range t.Events {
+		if e.Type == EventWorkerCompleted && e.Status != "clean_stop" && !slices.Contains(r.WorkerStops, e.Status) {
+			r.WorkerStops = append(r.WorkerStops, e.Status)
+		}
+	}
+	slices.Sort(r.FailedChecks)
+	slices.Sort(r.WorkerStops)
+}
+
 func coverageRow(b Bundle) CoverageRow {
 	p, c := b.Plan, b.Report.Counts
 	row := CoverageRow{Workflow: p.Workflow, PlanSHA256: p.PlanSHA256, Counts: &c}
+	for _, trial := range b.Trials {
+		row.addTrial(trial)
+	}
+	row.NextAction = "run a fresh local " + p.Workflow + " schedule with at least three trials"
 	switch {
 	case p.Contract == nil || !p.Contract.Proof.CanEstablishCompletion() || p.Provider == PiProviderFake || (p.Workflow == PiWorkflowID && p.Preservation == nil):
 		row.State, row.Reason = "unproven", "current local verifier contract is missing"
+	case p.HistoricalPolicy():
+		row.State, row.Reason = "unproven", "historical policy verifier did not require exact field names"
 	case c.InfrastructureFault > 0:
 		row.State, row.Reason = "blocked", "infrastructure fault in the declared schedule"
+		row.NextAction = "check the local backend and rerun the complete schedule"
 	case c.Rejected > 0:
-		row.State, row.Reason = "unproven", fmt.Sprintf("verifier rejected %d trial(s)", c.Rejected)
+		row.State, row.Reason = "unproven", "one or more trials rejected"
+		row.NextAction = "review the rejected trials and keep a fallback for " + p.Workflow
+	case c.TimedOut > 0:
+		row.State, row.Reason = "inconclusive", "trial deadline exceeded"
+		row.NextAction = "check the time budget before starting a fresh schedule"
 	case b.Report.Coverage == "established":
 		row.State, row.Reason = "proven", "every planned trial accepted, at least three, within this workflow only"
+		row.NextAction = ""
 	default:
-		row.State, row.Reason = "inconclusive", "timeout or too few completed trials"
+		row.State, row.Reason = "inconclusive", "fewer than three accepted trials"
 	}
 	return row
 }

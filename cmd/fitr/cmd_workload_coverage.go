@@ -45,16 +45,42 @@ func cmdWorkloadCoverage(args []string) int {
 		}
 	case "none":
 	default:
-		fmt.Fprintf(os.Stdout, "WORKLOAD COVERAGE   requested context %d\n", report.RequestedContext)
-		for _, row := range report.Groups {
-			fmt.Fprintf(os.Stdout, "  %-16s %-14s %s\n", row.Workflow, row.State, row.Reason)
-		}
-		if len(report.Fallback) > 0 {
-			fmt.Fprintf(os.Stdout, "  fallback required   %s\n", strings.Join(report.Fallback, ", "))
-		}
+		writeWorkloadCoverage(report)
 	}
 	if len(report.Fallback) > 0 {
 		return exitUnresolved
 	}
 	return exitOK
+}
+
+func writeWorkloadCoverage(report workload.CoverageReport) {
+	fmt.Fprintf(os.Stdout, "WORKLOAD COVERAGE   requested context %d\n", report.RequestedContext)
+	for _, row := range report.Groups {
+		fmt.Fprintf(os.Stdout, "  %-16s %s\n", row.Workflow, row.State)
+		writeWorkloadField(os.Stdout, "reason", row.Reason)
+		if row.Counts != nil {
+			writeWorkloadField(os.Stdout, "outcomes", workloadCountsText(*row.Counts))
+		}
+		writeWorkloadFindings(row.RejectionReasons)
+		if row.NextAction != "" {
+			writeWorkloadField(os.Stdout, "next", row.NextAction)
+		}
+	}
+	if len(report.Fallback) > 0 {
+		fmt.Fprintf(os.Stdout, "  fallback required   %s\n", strings.Join(report.Fallback, ", "))
+	}
+}
+
+func workloadCountsText(c workload.OutcomeCounts) string {
+	return fmt.Sprintf("%d planned, %d accepted, %d rejected, %d timed out, %d infrastructure",
+		c.Planned, c.Accepted, c.Rejected, c.TimedOut, c.InfrastructureFault)
+}
+
+func writeWorkloadFindings(reasons workload.RejectionReasons) {
+	if len(reasons.FailedChecks) > 0 {
+		writeWorkloadField(os.Stdout, "failed checks", terminalText(strings.Join(reasons.FailedChecks, ", ")))
+	}
+	if len(reasons.WorkerStops) > 0 {
+		writeWorkloadField(os.Stdout, "worker stop", terminalText(strings.Join(reasons.WorkerStops, ", ")))
+	}
 }

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 
 	"github.com/blisspixel/fitr/internal/boundedio"
 	"github.com/blisspixel/fitr/internal/strictjson"
@@ -71,20 +70,8 @@ func decodeBundle(data []byte) (Bundle, error) {
 	if len(data) > maximumBundleBytes {
 		return Bundle{}, fmt.Errorf("workload bundle exceeds %d bytes", maximumBundleBytes)
 	}
-	if err := strictjson.Validate(data); err != nil {
-		return Bundle{}, fmt.Errorf("invalid workload bundle JSON: %w", err)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	var bundle Bundle
-	if err := decoder.Decode(&bundle); err != nil {
-		return Bundle{}, fmt.Errorf("invalid workload bundle JSON: %w", err)
-	}
-	var trailing any
-	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return Bundle{}, errors.New("invalid workload bundle JSON: trailing content")
-		}
+	if err := strictjson.UnmarshalExact(data, &bundle); err != nil {
 		return Bundle{}, fmt.Errorf("invalid workload bundle JSON: %w", err)
 	}
 	if err := bundle.Validate(); err != nil {

@@ -56,7 +56,10 @@ func (contract *WorkflowContract) SupportedForWorkflow(workflow string) bool {
 	}
 	switch workflow {
 	case WorkflowID:
-		return *contract == policyRepairContract()
+		current := policyRepairContract()
+		historical := current
+		historical.Verifier = "policy-repair/deterministic/v1"
+		return *contract == current || *contract == historical
 	case "generalized":
 		return contract.Schema == "fitr.workload.contract.v1" &&
 			contract.ScenarioSHA256 != "" && contract.ToolsSHA256 != "" &&
@@ -69,6 +72,8 @@ func (contract *WorkflowContract) SupportedForWorkflow(workflow string) bool {
 	}
 }
 
+const policyVerifierID = "policy-repair/deterministic/v2"
+
 func policyRepairContract() WorkflowContract {
 	state := newWorkflowState()
 	scenario, _ := hashValue("fitr.workload.scenario.v1", struct {
@@ -78,7 +83,7 @@ func policyRepairContract() WorkflowContract {
 	tools, _ := hashValue("fitr.workload.tools.v1", workflowTools())
 	return WorkflowContract{
 		Schema: "fitr.workload.contract.v1", ScenarioSHA256: scenario, ToolsSHA256: tools,
-		Verifier: "policy-repair/deterministic/v1", Proof: EvidenceDeterministic,
+		Verifier: policyVerifierID, Proof: EvidenceDeterministic,
 		Authority: "virtual-policy-json-only", Isolation: "harness-capability-boundary",
 		RetryPolicy: "one-attempt-no-retry", ApprovalPolicy: "unsupported",
 		ContextPolicy: "requested-only",

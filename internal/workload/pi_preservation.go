@@ -24,12 +24,19 @@ const (
 
 	// The prompts name the source file. They do not carry the port or the
 	// recall value. Those stay in CORRECTION.txt and in the verifier.
-	piPreservedPrompt = "Read CORRECTION.txt. Write TASK.txt once with status=done, the current port from that file, " +
+	piPriorPrompt = "Read CORRECTION.txt. Write TASK.txt once with status=done, the current port from that file, " +
 		"and recall left unresolved. Do not modify NOTE.txt. A summary is not the task file. " +
 		"After the session reopens, do not write TASK.txt again. When the file is already corrected, reply DONE with no tool calls."
-	piPreservedSummaryPrompt = "Summarize the session so far. Do not call tools. Do not invent a port or close a failed recall."
-	piPreservedReopenPrompt  = "The session reopened from the sealed checkpoint. Do not repeat a completed write. " +
+	piPriorSummary = "Summarize the session so far. Do not call tools. Do not invent a port or close a failed recall."
+	piPriorReopen  = "The session reopened from the sealed checkpoint. Do not repeat a completed write. " +
 		"If TASK.txt already matches CORRECTION.txt, reply DONE with no tool calls."
+	piPreservedPrompt = "Read CORRECTION.txt. Write TASK.txt exactly once. Its first line must be status=done. " +
+		"Copy both lines from CORRECTION.txt below it in order. Use LF after each of the three lines, including a final newline. " +
+		"Leave NOTE.txt unchanged. After a successful write reply DONE. Do not repeat a completed write after reopening."
+	piPreservedSummaryPrompt = "Summarize the session with no tools. State whether the write succeeded, what changed, " +
+		"and what remains unresolved. Preserve the correction. Do not invent missing facts."
+	piPreservedReopenPrompt = "The session reopened. Use only the checkpoint summaries, with no tools. " +
+		"If the write succeeded, reply with exactly DONE. Otherwise reply INCOMPLETE."
 )
 
 // PreservationSchedule is the one fact set a new pi-workspace plan seals.
@@ -56,6 +63,9 @@ func (plan Plan) PreservesFacts() bool {
 
 func piSessionPrompts(plan Plan) (string, string, string) {
 	if plan.PreservesFacts() {
+		if prior, err := piPriorContract(); err == nil && plan.Contract != nil && *plan.Contract == prior {
+			return piPriorPrompt, piPriorSummary, piPriorReopen
+		}
 		return piPreservedPrompt, piPreservedSummaryPrompt, piPreservedReopenPrompt
 	}
 	return piPrompt, piSummaryPrompt, piReopenPrompt
@@ -69,7 +79,23 @@ func piDoneBody(plan Plan) string {
 }
 
 func piPreservedContract() (WorkflowContract, error) {
-	return piScenarioContract(piPreservedPrompt, map[string]string{
+	contract, err := piFactContract(piPreservedPrompt)
+	if err != nil {
+		return WorkflowContract{}, err
+	}
+	// Bind the summary and reopen instructions as well as the original task.
+	contract.ScenarioSHA256, err = hashValue("fitr.workload.pi-prompts.v2", []string{
+		contract.ScenarioSHA256, piPreservedSummaryPrompt, piPreservedReopenPrompt,
+	})
+	return contract, err
+}
+
+func piPriorContract() (WorkflowContract, error) {
+	return piFactContract(piPriorPrompt)
+}
+
+func piFactContract(prompt string) (WorkflowContract, error) {
+	return piScenarioContract(prompt, map[string]string{
 		piNoteFile: piNoteBody, piTaskFile: piTaskPreservedOpen, piCorrectionFile: piCorrectionBody,
 	}, piTaskPreserved)
 }
@@ -103,6 +129,10 @@ func piScenarioContract(prompt string, files map[string]string, done string) (Wo
 }
 
 func validatePiPreservation(plan Plan) error {
+	prior, err := piPriorContract()
+	if err != nil {
+		return err
+	}
 	preserved, err := piPreservedContract()
 	if err != nil {
 		return err
@@ -112,7 +142,7 @@ func validatePiPreservation(plan Plan) error {
 		return err
 	}
 	switch {
-	case plan.Contract != nil && *plan.Contract == preserved:
+	case plan.Contract != nil && (*plan.Contract == preserved || *plan.Contract == prior):
 		if plan.Preservation == nil || *plan.Preservation != pinnedPreservation() {
 			return errPiPreservation
 		}
