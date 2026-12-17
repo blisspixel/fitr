@@ -9,6 +9,70 @@ revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
 
+### Linux DRM controls for 0.11.33
+
+On December 16 a Ryzen AI Max+ PRO 495 ran a separate SmolLM2 135M
+Q4_K_M llama-server b12977 beside an idle Qwen4 listener. The question
+was why the client GTT reading differed from adapter growth by 2,068,480
+bytes in the [earlier isolated run](#december-16-measurements-for-01131).
+The test read the adapter before and after each sample and checked the
+existing listener separately. It took ten stable samples after loading
+and ten after a short prompt at each window. The background listener
+stayed loaded. Each private shutdown returned the adapter to baseline.
+
+| Context | Client resident GTT after load, bytes | Adapter growth after load, bytes | Difference, bytes |
+|---:|---:|---:|---:|
+| 4,096 | 396,251,136 | 394,182,656 | 2,068,480 |
+| 8,192 | 494,817,280 | 492,748,800 | 2,068,480 |
+| 16,384 | 691,949,568 | 689,881,088 | 2,068,480 |
+
+The post-prompt differences matched the table. Opening only a render
+node showed 2,097,152 resident bytes and zero shared bytes on the new
+client, with zero adapter growth. In two separate HIP controls the
+differences were 2,093,056 bytes after initialization and 2,084,864
+after touching an 8 MiB allocation. These observations rule out one
+fixed subtraction. The remaining 28,672 bytes between the render-only
+and llama-server differences were not traced to individual allocations.
+
+The Linux 7.0.14 source provides a mechanism consistent with the first
+control. AMDGPU allocates a [2 MiB](https://github.com/gregkh/linux/blob/458c6079fc1d41d564c37679c8ace02cd83ee817/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.h#L173)
+[device buffer for seq64](https://github.com/gregkh/linux/blob/458c6079fc1d41d564c37679c8ace02cd83ee817/drivers/gpu/drm/amd/amdgpu/amdgpu_seq64.c#L235-L251),
+[maps it on open](https://github.com/gregkh/linux/blob/458c6079fc1d41d564c37679c8ace02cd83ee817/drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c#L1494-L1505)
+and [accounts resources in each VM](https://github.com/gregkh/linux/blob/458c6079fc1d41d564c37679c8ace02cd83ee817/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c#L350-L375).
+Mapping a resident buffer can increase a client's count without
+increasing the [adapter total](https://docs.kernel.org/gpu/amdgpu/driver-misc.html#gpu-memory-usage-information).
+
+**Independent unit check.** On Ubuntu kernel 7.0.0-44, one listener
+reported 96,128,964 KiB in both the resident and deprecated memory
+fields. The [DRM units](https://docs.kernel.org/gpu/drm-usage-stats.html#memory)
+give 98,436,059,136 bytes. AMD SMI 27.2.0 reported 96,128,964,000 bytes.
+The [10.2 reader](https://github.com/ROCm/rocm-systems/blob/43fa692e568e65a1fb84f2d1c74415b042839f10/projects/amdsmi/src/amd_smi/fdinfo.cc#L149-L163)
+multiplies the numeric field by 1,000. This unit difference is independent
+of the mapping effect. fitr reads the kernel units directly.
+
+**Development binary.** On 7.0.0-48 the Linux amd64 build with SHA-256
+`c1ee5a496a5630bbbb2096aca85f98141669a130cab43607bb3e380c8ab76f61`
+matched independent adapter and client readings for both listeners.
+The private 8,192-token listener again showed the 2,068,480-byte difference.
+At 128 and 512 prompt tokens, two pairs per step gave sampled client peaks
+of 499,912,704 and 543,481,856 bytes. Both steps detected the other
+render holder and withheld clean fit. These are in-run snapshots.
+They cannot establish exclusive allocation, exact context residency
+or a continuous peak between samples.
+
+### 0.11.32 release receipt
+
+[Release 0.11.32](https://github.com/blisspixel/fitr/releases/tag/v0.11.32)
+points at [498c3c4](https://github.com/blisspixel/fitr/commit/498c3c4e4b8c013eac68da0ce48a93be6eaac145).
+[Main CI](https://github.com/blisspixel/fitr/actions/runs/49963240698)
+passed all 18 checks with 82.34% coverage. [Native acceptance](https://github.com/blisspixel/fitr/actions/runs/49963264074)
+passed on Linux x64 and macOS Arm64. The [release workflow](https://github.com/blisspixel/fitr/actions/runs/49964071938)
+passed with 82.34% coverage. All ten assets matched the tested candidates
+and all nine checksums verified. Windows amd64 reproduced SHA-256
+`01edd0aeca1c1d8ab9af4ec5a76d203fb7369c1e5d8a48a816376b5ca4120186`.
+The updated installation passed eight SDK stdio cases and replayed both
+candidate orders and an earlier v1 confirmation fixture.
+
 ### 0.11.31 release receipt
 
 [Release 0.11.31](https://github.com/blisspixel/fitr/releases/tag/v0.11.31)

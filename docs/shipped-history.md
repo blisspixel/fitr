@@ -8,6 +8,7 @@ These entries describe capabilities and limits at the time of each release.
 
 | Release | Milestone |
 |---|---|
+| 0.11.32 | Seal actual candidate block order and reject identity changes before inference. See the [release receipt](release-acceptance.md#01132-release-receipt). |
 | 0.11.31 | Measure cold prompt depth and paired prefill, bind speculative pairs, check Linux APU reserves and report ordered workload coverage. See the [release receipt](release-acceptance.md#01131-release-receipt). |
 | 0.11.30 | Record Linux listener and launch evidence, buffer-log reconciliation and paired prefix controls. See the [release receipt](release-acceptance.md#01130-release-receipt). |
 | 0.11.29 | Align fitting guidance, protect updater errors and verify owned setup and fitting receipts. See the [release receipt](release-acceptance.md#01129-release-receipt). |

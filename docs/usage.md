@@ -346,6 +346,7 @@ of installed RAM as an unconditional model budget.
 | `fitr desktop benchmark [--role NAME] [--confirm]` | start one allowlisted local run only when `--confirm` is set and locality is proven again |
 | `fitr desktop install [--plugins-dir DIR]` / `fitr desktop remove --yes` | copy or delete only the marked Omarchy plugin directory; neither command edits `shell.json` |
 | `fitr device [--display MODE]` / `fitr profiles [new]` | fingerprint and gates; `new` writes an UNCALIBRATED local profile |
+| `fitr device --endpoint http://127.0.0.1:8080 [--display json]` | [Inspect Linux AMD GTT counters](choosing-hardware.md#read-linux-listener-counters) for a running llama-server without inference. Exit 0 means paired readings were available. Exit 4 leaves the observation unresolved. |
 | `fitr calibrate <a> <b> [--out PATH] [--lineage PATH]` | paired item discrimination; optional same-base lineage receipt |
 | `fitr calibrate merge <pair.json>... [--out PATH]` | aggregate unsigned leads without claiming verified campaign readiness |
 

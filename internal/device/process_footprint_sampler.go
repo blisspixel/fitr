@@ -30,6 +30,7 @@ type FootprintSampleSources struct {
 	OtherRenderHolders  func() []int
 	AssessExternalDrift func() (drifted bool, assessed bool)
 	ReadProcessIdentity func() (string, bool)
+	readClientGTT       func(adapter string, before uint64) (drmClient, string)
 }
 
 // ParseProcMemInfoCounters extracts MemAvailable and SwapUsed (SwapTotal -
@@ -73,6 +74,9 @@ func DefaultLinuxFootprintSources(procRoot, sysDRMRoot string, pid int) Footprin
 		},
 		ReadGTTUsed: func() (string, uint64, bool) {
 			return readSingleDRMGTTUsed(sysDRMRoot)
+		},
+		readClientGTT: func(adapter string, before uint64) (drmClient, string) {
+			return readListenerGTT(filepath.Join(procRoot, strconv.Itoa(pid)), sysDRMRoot, adapter, before)
 		},
 		OtherRenderHolders: func() []int {
 			return DetectOtherRenderNodeHolders(procRoot, pid)
@@ -128,6 +132,12 @@ type ProcessFootprintSampler struct {
 	observedAdapters      map[string]struct{}
 	samples               int
 	alignedSamples        int
+	samplingGap           bool
+	peaksTogether         bool
+	belowBaseline         bool
+	currentRSS            ProcStatusRSS
+	currentGTT            uint64
+	client                drmSeries
 	haveBaseline          bool
 	baselinePhase         string
 	hostObserved          bool
@@ -235,10 +245,28 @@ func (s *ProcessFootprintSampler) sampleLocked() {
 	if !s.haveBaseline {
 		s.captureBaselineLocked("in_run")
 	}
+	previous, previousGTT := s.hostPeak, s.gttPeak
 	hostOK := s.sampleHostLocked()
 	gttOK, sameAdapter := s.sampleGTTLocked()
+	if previous.RSSAnonPeakBytes != s.hostPeak.RSSAnonPeakBytes ||
+		previous.RSSShmemPeakBytes != s.hostPeak.RSSShmemPeakBytes || previousGTT != s.gttPeak {
+		s.peaksTogether = false
+	}
 	if hostOK && gttOK && sameAdapter {
 		s.alignedSamples++
+		if s.currentGTT == s.gttPeak && s.currentRSS.RSSAnonBytes == s.hostPeak.RSSAnonPeakBytes &&
+			s.currentRSS.RSSShmemBytes == s.hostPeak.RSSShmemPeakBytes {
+			s.peaksTogether = true
+		}
+	} else {
+		s.samplingGap = true
+	}
+	if read := s.sources.readClientGTT; read != nil {
+		if !hostOK || !sameAdapter || s.procIdentityChanged || !s.procIdentityObserved {
+			s.client.observe(drmClient{}, "incomplete")
+		} else {
+			s.client.observe(read(s.adapter, s.currentGTT))
+		}
 	}
 	s.sampleSystemLocked()
 	s.sampleAttributionLocked()
@@ -282,6 +310,7 @@ func (s *ProcessFootprintSampler) sampleHostLocked() bool {
 		return false
 	}
 	s.hostObserved = true
+	s.currentRSS = rss
 	s.hostPeak.RSSAnonPeakBytes = max(s.hostPeak.RSSAnonPeakBytes, rss.RSSAnonBytes)
 	s.hostPeak.RSSShmemPeakBytes = max(s.hostPeak.RSSShmemPeakBytes, rss.RSSShmemBytes)
 	s.hostPeak.RSSFilePeakBytes = max(s.hostPeak.RSSFilePeakBytes, rss.RSSFileBytes)
@@ -316,6 +345,10 @@ func (s *ProcessFootprintSampler) sampleGTTLocked() (observed, sameAdapter bool)
 		s.adapterChanged = true
 		return true, false
 	}
+	s.currentGTT = used
+	if used < s.gttBaseline {
+		s.belowBaseline = true
+	}
 	s.gttPeakObserved = true
 	s.gttPeak = max(s.gttPeak, used)
 	return true, true
@@ -332,6 +365,7 @@ func (s *ProcessFootprintSampler) sampleMemInfoLocked() {
 	}
 	avail, swapUsed, ok := s.sources.ReadMemInfo()
 	if !ok {
+		s.samplingGap = true
 		return
 	}
 	if !s.haveMemAvail || avail < s.memAvailMin {
@@ -351,6 +385,7 @@ func (s *ProcessFootprintSampler) sampleVMStatLocked() {
 	}
 	pswp, oom, ok := s.sources.ReadVMStat()
 	if !ok {
+		s.samplingGap = true
 		return
 	}
 	if pswp < s.pswpBase+s.pswpDeltaMax || oom < s.oomBase+s.oomDeltaMax {
@@ -416,6 +451,10 @@ func (s *ProcessFootprintSampler) Stop() ProcessFootprintReceipt {
 	defer s.mu.Unlock()
 
 	s.sampleLocked()
+	return s.receiptLocked()
+}
+
+func (s *ProcessFootprintSampler) receiptLocked() ProcessFootprintReceipt {
 	holders := make([]int, 0, len(s.otherHolders))
 	for pid := range s.otherHolders {
 		holders = append(holders, pid)
@@ -436,7 +475,7 @@ func (s *ProcessFootprintSampler) Stop() ProcessFootprintReceipt {
 		PswpoutDeltaObserved: s.pswpDeltaObserved,
 		OOMKillDeltaObserved: s.oomDeltaObserved,
 	}
-	return BuildProcessFootprintReceiptObserved(ProcessFootprintObservation{
+	rec := BuildProcessFootprintReceiptObserved(ProcessFootprintObservation{
 		Adapter:                s.adapter,
 		ObservedAdapters:       adapters,
 		SampleIntervalMS:       int(s.interval / time.Millisecond),
@@ -457,5 +496,14 @@ func (s *ProcessFootprintSampler) Stop() ProcessFootprintReceipt {
 		ExternalDriftAssessed:  s.driftAssessedCount > 0 && !s.driftUnassessedSeen,
 		ExternalDriftDetected:  s.externalDriftDetected,
 		ProcessIdentityChanged: s.procIdentityChanged,
+		IdentityUnavailable:    !s.procIdentityObserved,
+		SamplingGap:            s.samplingGap,
+		DisjointPeaks:          s.alignedSamples > 0 && !s.samplingGap && !s.belowBaseline && !s.peaksTogether,
+		BelowBaseline:          s.belowBaseline,
 	})
+	if s.sources.readClientGTT != nil {
+		summary := s.client.summary
+		rec.ClientGTT = &summary
+	}
+	return rec
 }

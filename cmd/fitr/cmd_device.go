@@ -15,9 +15,12 @@ import (
 
 // ---------------------------------------------------------------- device
 func cmdDevice(ctx context.Context, args []string) int {
-	mode, code, ok := parseDeviceCommand(args)
+	mode, endpoint, code, ok := parseDeviceCommand(args)
 	if !ok {
 		return code
+	}
+	if endpoint != nil {
+		return inspectListener(ctx, *endpoint, mode)
 	}
 	fp := device.Detect(ctx, probeBackend(ctx))
 	prof, err := device.SelectProfile("", fp)
@@ -29,21 +32,26 @@ func cmdDevice(ctx context.Context, args []string) int {
 	return writeDeviceReport(ctx, mode, fp, prof)
 }
 
-func parseDeviceCommand(args []string) (string, int, bool) {
+func parseDeviceCommand(args []string) (string, *string, int, bool) {
 	fs := commandFlags("device")
 	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
+	var endpoint *string
+	fs.Func("endpoint", "read local Linux llama-server memory counters without inference", func(value string) error {
+		endpoint = &value
+		return nil
+	})
 	if code, ok := parseCommandFlags(fs, args); !ok {
-		return "", code, false
+		return "", nil, code, false
 	}
 	if !render.ValidMode(*mode) {
 		errPrint("invalid display mode", *mode, "use auto, rich, plain, json, or none")
-		return "", exitUsage, false
+		return "", nil, exitUsage, false
 	}
 	if fs.NArg() != 0 {
-		errPrint("unexpected argument", fs.Arg(0), "fitr device [--display MODE]")
-		return "", exitUsage, false
+		errPrint("unexpected argument", fs.Arg(0), "fitr device [--endpoint URL] [--display MODE]")
+		return "", nil, exitUsage, false
 	}
-	return *mode, exitOK, true
+	return *mode, endpoint, exitOK, true
 }
 
 func writeDeviceReport(ctx context.Context, mode string, fp device.Fingerprint, prof device.Profile) int {

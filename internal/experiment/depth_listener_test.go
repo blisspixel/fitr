@@ -27,6 +27,11 @@ func TestDepthListenerCannotPromoteOrInventReadings(t *testing.T) {
 	if !s.validListenerReadings(policy, 1000) {
 		t.Fatal("missing diagnostic footprint")
 	}
+	fp.ClientGTT = &device.DRMClientGTT{State: "observed"}
+	if s.validListenerReadings(policy, 1000) {
+		t.Fatal("client with no paired readings")
+	}
+	fp.ClientGTT = nil
 	fp.FitCleanly = true
 	if s.validListenerReadings(policy, 1000) {
 		t.Fatal("clean fit from in-run baseline")

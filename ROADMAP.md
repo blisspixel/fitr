@@ -46,8 +46,8 @@ See [shipped history](docs/shipped-history.md) for previous releases and
 
 | Horizon | Release | Outcome |
 |---|---|---|
-| Released | [0.11.31](docs/release-acceptance.md#01131-release-receipt) | [Cold prompt timing and paired prefill](docs/usage.md#depth-ladder-and-counterbalanced-ab-plans), draft-pair commitments, [Linux APU availability](docs/choosing-hardware.md#linux-apu-availability), stricter matched-context replay and [ordered workload coverage](docs/workload-evidence.md#ordered-windows-and-task-coverage). |
-| Candidate | 0.11.32 | Seal and execute randomized candidate blocks in `experiment confirm`. Reject changed identities before inference. Preserve v1 replay. |
+| Released | [0.11.32](docs/release-acceptance.md#01132-release-receipt) | Seal and execute randomized candidate blocks in `experiment confirm`. Reject changed identities before inference. Preserve v1 replay. |
+| Candidate | 0.11.33 | [Read Linux DRM client and adapter GTT separately](docs/choosing-hardware.md#read-linux-listener-counters). Refuse clean fits with missing samples or peaks from different times. |
 | Now | 0.11 | Rows 7 and 8 stay open for those live checks. The model-set simultaneous observation, spill and eviction receipt, and exact-context OTHER stay open. A derived requalification report on main names the claims a changed installation leaves stale. `fitr discover requalify` prints that report from an operator-supplied document or two sealed run records without reading the host. Source-claim extraction, an owned download, and binding a listening daemon remain open. See [discovery](docs/discovery.md). The configuration account names the reading on each present start-time knob. A listener-environment copy is not a restore source. fitr does not restore a value. |
 | Then | 1.0 | A clean-machine, evidence-backed local decision system with native acceptance |
 | Later | Trust C | Stronger confinement, release provenance, and calibrated profile provenance |
@@ -80,8 +80,10 @@ exercise two binding APU limits, a live depth ladder through 131,072
 tokens, Linux speculative counters, counterbalanced prefill and two
 verifier-backed task groups. Keep these remaining boundaries explicit.
 
-- Reconcile the independent per-process and adapter counters before
-  claiming exact resident bytes. The isolated sample still differed.
+- The [render-node and HIP controls](docs/release-acceptance.md#linux-drm-controls-for-01133)
+  reproduced the GTT discrepancy. Establish which resident allocations
+  overlap across mappings and host RSS before claiming exact model bytes.
+  A constant correction would be wrong even on this one APU.
 - Collect matched task outcomes under verified token accounting. The
   262,144-token timing step exceeded the projected budget. Neither a
   projection nor measured throughput qualifies a task.
@@ -295,10 +297,11 @@ Reconcile components only when placement and buffer definitions agree.
 For [#143](https://github.com/blisspixel/fitr/issues/143) and
 [#144](https://github.com/blisspixel/fitr/issues/144), use the
 [Linux DRM client accounting contract](https://kernel.org/doc/html/v6.19-rc3/gpu/drm-usage-stats.html)
-to deduplicate DRM clients before interpreting per-process GTT. Record
-process identity, adapter identity, measurement interval, and whether
-the driver distinguishes resident and shared bytes. Cross-check a native
-AMD APU against the [AMD SMI documented counters](https://rocmdocs.amd.com/projects/amdsmi/en/latest/how-to/amdsmi-cli-tool.html).
+to deduplicate DRM clients before interpreting per-process GTT. The
+sampler checks listener lifetime, PCI device and client locally. It records
+the interval and distinguishes shared from resident bytes. The native
+[AMD SMI](https://rocmdocs.amd.com/projects/amdsmi/en/latest/how-to/amdsmi-cli-tool.html)
+cross-check found a separate unit conversion discrepancy.
 Use scoped observations for paging experiments in
 [#146](https://github.com/blisspixel/fitr/issues/146) only after they can
 distinguish warm mappings from repeated backing-file activity.

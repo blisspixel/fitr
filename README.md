@@ -10,7 +10,7 @@ checks your hardware and serving runtime, estimates memory at the context
 you need, then tests the exact configuration you choose. Each result keeps
 the evidence behind it, including what remains unmeasured.
 
-<img src="docs/assets/inventory.svg?v=0.11.32" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.33" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Install
 
@@ -55,6 +55,10 @@ For a long document or repository, [measure cold prefill](docs/usage.md#depth-la
 on a local llama-server and [test task quality](docs/context-quality.md)
 separately. [Check coverage](docs/workload-evidence.md#ordered-windows-and-task-coverage)
 to see which workflows still need a fallback.
+
+On Linux with AMD graphics, [inspect an already running llama-server](docs/choosing-hardware.md#read-linux-listener-counters)
+with `fitr device --endpoint http://127.0.0.1:8080`. It reads local counters
+without sending a prompt.
 
 ## What to try next
 

@@ -64,6 +64,7 @@ type ProcessFootprintReceipt struct {
 	AlignedSamples         int                      `json:"aligned_samples,omitempty"`
 	Host                   HostFootprint            `json:"host"`
 	AcceleratorPool        AcceleratorPoolFootprint `json:"accelerator_pool"`
+	ClientGTT              *DRMClientGTT            `json:"client_gtt,omitempty"`
 	System                 SystemFootprint          `json:"system"`
 	FootprintBytes         uint64                   `json:"footprint_bytes"`
 	Formula                string                   `json:"formula"`
@@ -212,6 +213,10 @@ type ProcessFootprintObservation struct {
 	ExternalDriftAssessed  bool
 	ExternalDriftDetected  bool
 	ProcessIdentityChanged bool
+	IdentityUnavailable    bool
+	SamplingGap            bool
+	DisjointPeaks          bool
+	BelowBaseline          bool
 }
 
 // BuildProcessFootprintReceiptObserved constructs a ProcessFootprintReceipt
@@ -329,6 +334,17 @@ func collectFootprintUnresolvedReasons(rec ProcessFootprintReceipt, obs ProcessF
 	}
 	if rec.AlignedSamples <= 0 {
 		reasons = append(reasons, "no aligned host RSS and GTT observation on a single adapter")
+	} else if obs.SamplingGap || rec.AlignedSamples < rec.Samples {
+		reasons = append(reasons, "an RSS, GTT or pressure sample is incomplete")
+	}
+	if obs.DisjointPeaks {
+		reasons = append(reasons, "the RSS and GTT component peaks did not occur in one sample")
+	}
+	if obs.BelowBaseline {
+		reasons = append(reasons, "adapter GTT usage fell below the initial baseline")
+	}
+	if obs.IdentityUnavailable {
+		reasons = append(reasons, "listener process identity was not observed")
 	}
 	if !obs.RenderHoldersScanned {
 		reasons = append(reasons, "render-node holder contention was not assessed")
@@ -401,7 +417,8 @@ func BuildProcessFootprintReceipt(
 func (r ProcessFootprintReceipt) CanSatisfyExactContextResidentClaim(contextVerified bool) bool {
 	return r.Schema == ProcessFootprintSchema &&
 		r.PIDBinding == "listener" && r.Formula == ProcessFootprintFormula &&
-		r.SampleIntervalMS > 0 && r.AlignedSamples <= r.Samples &&
+		r.SampleIntervalMS > 0 && r.AlignedSamples == r.Samples &&
+		r.ValidClientGTT() &&
 		r.consistentFootprint() &&
 		r.System.observedNoPressure() &&
 		len(r.ContaminationReasons) == 0 &&
