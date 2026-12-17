@@ -34,6 +34,9 @@ func (bundle Bundle) Validate() error {
 		}
 	}
 	rebuilt := Analyze(bundle.Plan, bundle.Trials)
+	if bundle.Plan.WindowTrials > 0 && len(rebuilt.Windows) != bundle.Plan.Trials/bundle.Plan.WindowTrials {
+		return errors.New("signed trials cannot form the scheduled windows")
+	}
 	rebuiltJSON, rebuiltErr := json.Marshal(rebuilt)
 	storedJSON, storedErr := json.Marshal(bundle.Report)
 	if rebuiltErr != nil || storedErr != nil || !bytes.Equal(rebuiltJSON, storedJSON) {

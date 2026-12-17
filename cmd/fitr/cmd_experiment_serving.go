@@ -136,7 +136,7 @@ func runServingExperiment(ctx context.Context, model string, command servingComm
 		return exitError
 	}
 	fingerprint := device.Detect(ctx, backend)
-	plan, err := experiment.NewServingPlan(resolved.Identity, fingerprint.Key(), command.concurrency,
+	plan, err := experiment.NewServingPlan(resolved.Identity, device.ExperimentKey(fingerprint.Key()), command.concurrency,
 		command.requests, command.warmup, command.ctx)
 	if err == nil && (command.controlRequests > 0 || strings.TrimSpace(command.declaredEngineFlags) != "") {
 		var flags []string

@@ -49,6 +49,9 @@ func AssessExplorationCurtailment(
 	if phase != "exploration" {
 		return CurtailmentAssessment{}, errors.New("certain curtailment is permitted only during exploration, never during confirmation")
 	}
+	if observedTotal == 0 || observedTotal == plannedTotal {
+		return CurtailmentAssessment{}, errors.New("curtailment requires a started, incomplete exploration battery")
+	}
 	if plannedTotal <= 0 || observedTotal < 0 || observedPasses < 0 ||
 		observedPasses > observedTotal || observedTotal > plannedTotal {
 		return CurtailmentAssessment{}, errors.New("invalid observed/planned counts for curtailment assessment")

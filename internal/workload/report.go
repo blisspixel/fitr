@@ -54,6 +54,7 @@ func Analyze(plan Plan, trials []Trial) Report {
 		report.Gaps = append(report.Gaps, "timed-out trials remain in the denominator")
 	}
 	attachTrialAnalysis(&report, plan, trials)
+	report.Windows = trialWindows(plan, trials)
 	if plan.Provider == PiProviderFake {
 		report.Coverage = "not_established"
 		report.MedianAcceptedMillis = nil

@@ -32,7 +32,8 @@ const experimentUsage = `usage:
   fitr experiment quant <result.json> <result.json>... --spec decision.json [--lineage conversion.json]
   fitr experiment confirm <model> <model>... --spec decision.json [--ctx N] [-k N] [--min-gap F] [--noise-from result.json]
   fitr experiment confirm <confirmation-bundle.json> [--display MODE]
-  fitr experiment workload <model> [-n 3] [--ctx N] [--workflow pi-workspace] [--backend B]
+  fitr experiment workload <model> [-n 3] [--window-trials N] [--ctx N] [--workflow pi-workspace] [--backend B]
+  fitr experiment coverage --workflows policy-repair,pi-workspace <bundle.json> [second.json]
   fitr experiment workload <workload-bundle.json> [--display MODE]
   fitr experiment serving <model> [--concurrency N] [-n N] [--warmup N] [--ctx N] [--backend B]
   fitr experiment serving <serving-bundle.json> [--display MODE]
@@ -45,6 +46,8 @@ const experimentUsage = `usage:
   fitr experiment modelset classify --plan plan.json --observation observation.json --out bundle.json
   fitr experiment modelset <modelset-bundle.json>
   fitr experiment depth <model> --targets 2048,32768 [--content PATH] [--step-time-limit 3h] [--plan-out PATH]
+  fitr experiment depth <model.gguf> --live --endpoint URL --artifact PATH --content PATH --targets 2048,32768 [--draft-artifact PATH] --out FILE
+  fitr experiment ab --live --a URL --b URL --artifact PATH --content PATH --depths 256,2048 --rounds 4 [--expected-build PATH] --out FILE
   fitr experiment ab --a LABEL --b LABEL --digest-a SHA256 --digest-b SHA256 --depths 0,32768 --rounds 4 --seed 7 [--plan-out PATH]
   fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [--components] [-k N] [--out PATH]
 
@@ -72,6 +75,8 @@ func cmdExperiment(ctx context.Context, args []string) int {
 		return cmdExperimentConfirm(ctx, args[1:])
 	case "workload":
 		return cmdExperimentWorkload(ctx, args[1:])
+	case "coverage":
+		return cmdWorkloadCoverage(args[1:])
 	case "serving":
 		return cmdExperimentServing(ctx, args[1:])
 	case "endpoint":
@@ -83,9 +88,9 @@ func cmdExperiment(ctx context.Context, args []string) int {
 	case "modelset":
 		return cmdExperimentModelSet(args[1:])
 	case "depth":
-		return cmdExperimentDepth(args[1:])
+		return runExperimentDepth(ctx, args[1:])
 	case "ab":
-		return cmdExperimentAB(args[1:])
+		return runExperimentAB(ctx, args[1:])
 	case "prefix":
 		return cmdExperimentPrefix(ctx, args[1:])
 	default:
@@ -207,7 +212,7 @@ func runConfirmationExperiment(ctx context.Context, command confirmationCommand)
 	if !ok {
 		return code
 	}
-	plan, err := experiment.NewConfirmationPlanWithBudget(identities, fingerprint.Key(), spec, command.ctx, command.repeats, budget)
+	plan, err := experiment.NewConfirmationPlanWithBudget(identities, device.ExperimentKey(fingerprint.Key()), spec, command.ctx, command.repeats, budget)
 	if err != nil {
 		errPrint("could not create confirmation plan: "+err.Error(), "", "use a confirm-level spec and distinct candidates")
 		return exitUsage
@@ -262,6 +267,7 @@ func executeConfirmationPlan(ctx context.Context, backend llm.Backend, plan expe
 
 type workloadCommand struct {
 	mode, backend, workflow string
+	window                  int
 	trials, turns           int
 	timeout, ctx            int
 	pull                    bool
@@ -284,6 +290,10 @@ func cmdExperimentWorkload(ctx context.Context, args []string) int {
 	input := command.positional[0]
 	if workloadBundlePath(input) {
 		return reopenWorkloadBundle(input, command)
+	}
+	if err := workload.CheckWindowSize(command.trials, command.window); err != nil {
+		errPrint("invalid workload windows", err.Error(), "choose an even division of the planned trials")
+		return exitUsage
 	}
 	if err := workload.ValidatePlanBounds(command.trials, command.turns, command.timeout, command.ctx); err != nil {
 		errPrint("invalid workload plan: "+err.Error(), "", "fix the declared bounds and retry")
@@ -311,6 +321,7 @@ func parseWorkloadCommand(args []string) (workloadCommand, int, bool) {
 	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
 	backend := fs.String("backend", "auto", "auto|ollama|llama-server|openai")
 	trials := fs.Int("n", 3, "predeclared workflow trials")
+	window := fs.Int("window-trials", 0, "fixed signed trial count per ordered observation window")
 	turns := fs.Int("max-turns", 12, "maximum model turns per trial")
 	timeout := fs.Int("timeout", 180, "timeout in seconds per trial")
 	requestedContext := fs.Int("ctx", 8192, "requested context tokens")
@@ -324,7 +335,7 @@ func parseWorkloadCommand(args []string) (workloadCommand, int, bool) {
 		return workloadCommand{}, exitUsage, false
 	}
 	return workloadCommand{
-		mode: *mode, backend: *backend, workflow: *workflow, trials: *trials, turns: *turns,
+		mode: *mode, backend: *backend, workflow: *workflow, window: *window, trials: *trials, turns: *turns,
 		timeout: *timeout, ctx: *requestedContext, pull: *pull,
 		positional: append([]string(nil), fs.Args()...),
 	}, exitOK, true
@@ -347,7 +358,7 @@ func rejectWorkloadSelection(command workloadCommand) (int, bool) {
 }
 
 func reopenWorkloadBundle(path string, command workloadCommand) int {
-	if command.workflow != "" || command.trials != 3 || command.turns != 12 || command.timeout != 180 ||
+	if command.window != 0 || command.workflow != "" || command.trials != 3 || command.turns != 12 || command.timeout != 180 ||
 		command.ctx != 8192 || command.backend != "auto" || command.pull {
 		errPrint("live workload flags cannot be applied to a saved bundle", path,
 			"remove live flags or run a new workload experiment")
@@ -363,10 +374,21 @@ func reopenWorkloadBundle(path string, command workloadCommand) int {
 }
 
 func newWorkloadPlan(model record.ModelIdentity, deviceKey string, command workloadCommand) (*workload.SealedPlan, error) {
+	key := device.ExperimentKey(deviceKey)
+	var plan *workload.SealedPlan
+	var err error
 	if command.workflow == workload.PiWorkflowID {
-		return workload.NewPiPlan(model, deviceKey, command.trials, command.timeout, command.ctx, workload.PiProviderLocal)
+		plan, err = workload.NewPiPlan(model, key, command.trials, command.timeout, command.ctx, workload.PiProviderLocal)
+	} else {
+		plan, err = workload.NewPlan(model, key, command.trials, command.turns, command.timeout, command.ctx)
 	}
-	return workload.NewPlan(model, deviceKey, command.trials, command.turns, command.timeout, command.ctx)
+	if err != nil {
+		return nil, err
+	}
+	if command.window > 0 {
+		err = plan.SealWindows(command.window)
+	}
+	return plan, err
 }
 
 func runWorkloadExperiment(ctx context.Context, model string, command workloadCommand) int {
@@ -425,7 +447,7 @@ func verifyWorkloadBindings(ctx context.Context, backend llm.Backend, plan workl
 	if got != want {
 		return errors.New("runtime-bound model identity differs from the sealed plan")
 	}
-	if observedDevice := device.Detect(ctx, backend).Key(); observedDevice != plan.DeviceKey {
+	if observedDevice := device.Detect(ctx, backend).Key(); observedDevice != plan.DeviceKey && device.ExperimentKey(observedDevice) != plan.DeviceKey {
 		return errors.New("device configuration differs from the sealed plan")
 	}
 	return nil
@@ -964,6 +986,9 @@ func writeWorkloadExperimentText(bundle workload.Bundle) {
 			*report.AcceptedOutcomesPerHour.Estimate))
 	}
 	writeWorkloadContractText(os.Stdout, bundle)
+	for _, w := range report.Windows {
+		writeWorkloadField(os.Stdout, fmt.Sprintf("trials %d..%d", w.First, w.Last), fmt.Sprintf("accepted %d/%d, rejected %d, timeout %d, fault %d, elapsed %d ms", w.Counts.Accepted, w.Counts.Planned, w.Counts.Rejected, w.Counts.TimedOut, w.Counts.InfrastructureFault, w.ElapsedMillis))
+	}
 	fmt.Fprintln(os.Stdout, "\nTRIALS")
 	writeWorkloadTrials(bundle)
 	if len(report.Gaps) > 0 {

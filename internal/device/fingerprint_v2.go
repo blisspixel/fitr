@@ -337,3 +337,13 @@ func cloneContextVerification(context ContextVerification) ContextVerification {
 	}
 	return snapshot
 }
+
+// ExperimentKey is the full commitment used in experiment receipts.
+// Keep the raw key and shorter display ID out of new plans.
+func ExperimentKey(key string) string {
+	if strings.TrimSpace(key) == "" {
+		return ""
+	}
+	digest := sha256.Sum256([]byte("fitr.experiment.device.v1\x00" + key))
+	return "sha256:" + hex.EncodeToString(digest[:])
+}

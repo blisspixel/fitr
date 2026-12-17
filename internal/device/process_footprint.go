@@ -265,8 +265,8 @@ func BuildProcessFootprintReceiptObserved(obs ProcessFootprintObservation) Proce
 		ProcessIdentityChanged: obs.ProcessIdentityChanged,
 	}
 	applyFootprintContamination(&rec, obs)
-	applyFootprintPressure(&rec)
 	rec.UnresolvedReasons = collectFootprintUnresolvedReasons(rec, obs)
+	applyFootprintPressure(&rec)
 	return rec
 }
 
@@ -304,7 +304,8 @@ func (sys SystemFootprint) PressureReason() string {
 func applyFootprintPressure(rec *ProcessFootprintReceipt) {
 	sys := rec.System
 	rec.CapacityFailureReason = sys.PressureReason()
-	rec.FitCleanly = rec.CapacityFailureReason == "" && sys.SwapDeltaObserved && sys.PswpoutDeltaObserved && sys.OOMKillDeltaObserved
+	// Zero pressure deltas alone cannot establish a clean fit on a shared adapter.
+	rec.FitCleanly = !rec.Contaminated && len(rec.UnresolvedReasons) == 0 && sys.observedNoPressure()
 }
 
 func collectFootprintUnresolvedReasons(rec ProcessFootprintReceipt, obs ProcessFootprintObservation) []string {

@@ -1,6 +1,7 @@
 package device
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -66,5 +67,41 @@ func TestReadUnifiedPoolAccountAbsentFilesStayNil(t *testing.T) {
 	}
 	if acc.FieldStates["crashkernel_reserved_bytes"] != "absent" || acc.FieldStates["ttm_pages_limit"] != "absent" {
 		t.Fatalf("expected absent states, got %+v", acc.FieldStates)
+	}
+}
+
+func TestAPUMissingInputsCannotSupportCapacity(t *testing.T) {
+	total, used, avail := uint64(32<<30), uint64(0), uint64(4<<30)
+	acc := &UnifiedPoolAccount{GTTTotalBytes: &total, GTTUsedBytes: &used}
+	if _, err := ComputeAPUTransientAvailability(acc, &avail, time.Now(), time.Now()); err == nil {
+		t.Error("missing MemTotal accepted")
+	}
+	acc.MemTotalBytes = &total
+	used = total + 1
+	if _, err := ComputeAPUTransientAvailability(acc, &avail, time.Now(), time.Now()); err == nil {
+		t.Error("impossible GTT counters accepted")
+	}
+	acc.MemTotalBytes = new(uint64(64 << 30))
+	if advice := FormatAPUPoolLeverAdvice(acc, 0); len(advice) > 0 {
+		t.Errorf("unsolicited advice %v", advice)
+	}
+	absent := ReadUnifiedPoolAccountAt(t.TempDir(), t.TempDir(), t.TempDir())
+	for _, key := range []string{"gtt_used_bytes", "gtt_total_bytes", "uma_carveout_bytes"} {
+		if absent.FieldStates[key] == "" {
+			t.Errorf("missing state for %s", key)
+		}
+	}
+}
+
+func TestAPUMalformedMemTotalCannotSupplyPlan(t *testing.T) {
+	for _, line := range []string{"MemTotal: 100 MB", "MemTotal: 100 kB trailing", "MemTotal: 100", "MemTotal: 100 kB\nMemTotal: 200 kB"} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "meminfo"), []byte(line+"\nSwapTotal: 0 kB\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		a := ReadUnifiedPoolAccountAt(root, root, root)
+		if a.MemTotalBytes != nil || a.FieldStates["mem_total_bytes"] != "invalid" || a.SwapTotalBytes == nil || *a.SwapTotalBytes != 0 {
+			t.Errorf("accepted %q", line)
+		}
 	}
 }

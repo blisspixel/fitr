@@ -35,11 +35,12 @@ const (
 )
 
 type MemoryObservation struct {
-	Kind           ObservationKind `json:"kind"`
-	ResourceDomain ResourceDomain  `json:"resource_domain"`
-	Bytes          int64           `json:"bytes"`
-	Source         string          `json:"source"`
-	ObservedAt     string          `json:"observed_at"`
+	APU            *APUAvailabilityObservation `json:"apu,omitempty"`
+	Kind           ObservationKind             `json:"kind"`
+	ResourceDomain ResourceDomain              `json:"resource_domain"`
+	Bytes          int64                       `json:"bytes"`
+	Source         string                      `json:"source"`
+	ObservedAt     string                      `json:"observed_at"`
 }
 
 type ContainerReceipt struct {
@@ -250,6 +251,9 @@ func (o MemoryObservation) Validate() error {
 	if _, err := time.Parse(time.RFC3339Nano, o.ObservedAt); err != nil {
 		return fmt.Errorf("observed_at: %w", err)
 	}
+	if o.APU != nil || strings.HasPrefix(o.Source, apuSourcePrefix) {
+		return o.validateAPU()
+	}
 	return nil
 }
 
@@ -450,6 +454,13 @@ func cloneObservation(source *MemoryObservation) *MemoryObservation {
 		return nil
 	}
 	clone := *source
+	if source.APU != nil {
+		a := *source.APU
+		if a.GTTUsedBytes != nil {
+			a.GTTUsedBytes = new(*a.GTTUsedBytes)
+		}
+		clone.APU = &a
+	}
 	return &clone
 }
 

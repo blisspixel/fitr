@@ -34,6 +34,7 @@ type RetentionPolicy string
 const RetainHashesAndVerifier RetentionPolicy = "hashes_and_verifier"
 
 type Plan struct {
+	WindowTrials     int                  `json:"window_trials,omitempty"`
 	Schema           string               `json:"schema"`
 	PlanSHA256       string               `json:"plan_sha256"`
 	CompletionKey    string               `json:"completion_public_key"`
@@ -197,6 +198,7 @@ type RateObservation struct {
 }
 
 type Report struct {
+	Windows                 []TrialWindow   `json:"windows,omitempty"`
 	Schema                  string          `json:"schema"`
 	PlanSHA256              string          `json:"plan_sha256"`
 	Workflow                string          `json:"workflow"`

@@ -25,6 +25,9 @@ func QualifyConditions(plan TokenConditionPlan, observed ConditionObservationSet
 	}
 	for _, item := range plan.Cases {
 		outcome := conditionOutcome(byID[item.ID])
+		if outcome == CasePass && plan.Identity.AccountingSource != AccountingNative {
+			outcome = CaseMissingAccounting
+		}
 		report.Cases = append(report.Cases, ConditionCaseResult{
 			CaseID: item.ID, Sequence: item.Sequence, Family: item.Family, Position: item.Position,
 			Seed: item.Seed, Condition: item.Condition, Outcome: outcome,
@@ -48,6 +51,11 @@ func conditionObservations(plan TokenConditionPlan, observed ConditionObservatio
 	}
 	byID := map[string]ConditionObservation{}
 	for _, item := range observed.Cases {
+		for _, count := range []*int{item.PayloadTokens, item.OverheadTokens} {
+			if count != nil && (*count < 0 || *count > MaxOperatingWindowTokens) {
+				return nil, errors.New("observed token count outside the supported range")
+			}
+		}
 		if _, ok := byID[item.CaseID]; ok {
 			return nil, errors.New("token condition observations repeat a sealed cell")
 		}
@@ -62,14 +70,13 @@ func conditionObservations(plan TokenConditionPlan, observed ConditionObservatio
 }
 
 func conditionOutcome(item ConditionObservation) string {
-	if item.PayloadTokens == nil || item.OverheadTokens == nil {
-		if item.Outcome == CaseQualityFailed {
-			return CaseQualityFailed
-		}
-		return CaseMissingAccounting
-	}
 	switch item.Outcome {
-	case CasePass, CaseQualityFailed, CaseCapacityLimited, CaseMissingAccounting, CaseTransportFailed, CaseNotTested:
+	case CasePass:
+		if item.PayloadTokens == nil || item.OverheadTokens == nil {
+			return CaseMissingAccounting
+		}
+		return CasePass
+	case CaseQualityFailed, CaseCapacityLimited, CaseMissingAccounting, CaseTransportFailed, CaseNotTested:
 		return item.Outcome
 	default:
 		return CaseNotTested

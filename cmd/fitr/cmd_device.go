@@ -7,6 +7,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/render"
@@ -55,6 +56,9 @@ func writeDeviceReport(ctx context.Context, mode string, fp device.Fingerprint, 
 		}
 		if pool := detectAPUPoolAccount(fp); pool != nil {
 			payload["unified_pool_account"] = pool
+			if a := apuAvailability(ctx, pool); a != nil {
+				payload["unified_pool_availability"] = a
+			}
 		}
 		if err := encoder.Encode(payload); err != nil {
 			errPrint("could not render device: "+err.Error(), "", "")
@@ -90,7 +94,14 @@ func writeDeviceIdentity(ctx context.Context, fp device.Fingerprint) {
 	for _, conflict := range fp.IdentityConflicts() {
 		fmt.Printf("  ! identity         %s\n", terminalText(conflict))
 	}
-	writeDeviceUnifiedPool(detectAPUPoolAccount(fp))
+	pool := detectAPUPoolAccount(fp)
+	a := apuAvailability(ctx, pool)
+	writeDeviceUnifiedPool(pool)
+	if a != nil {
+		fmt.Printf("  transient_bytes    %d (%s)\n", a.AvailableBytes, a.BindingSide)
+		fmt.Printf("  gtt_headroom       %d bytes at %s\n", a.GTTHeadroomBytes, a.GTTObservedAt.Format(time.RFC3339Nano))
+		fmt.Printf("  mem_available      %d bytes at %s\n", a.MemAvailableBytes, a.MemAvailableAt.Format(time.RFC3339Nano))
+	}
 }
 
 func writeDeviceUnifiedPool(pool *device.UnifiedPoolAccount) {
@@ -98,14 +109,20 @@ func writeDeviceUnifiedPool(pool *device.UnifiedPoolAccount) {
 		return
 	}
 	fmt.Printf("  gtt_limit_source   %s\n", terminalText(pool.GTTLimitSource))
-	if pool.GTTTotalBytes != nil {
-		fmt.Printf("  gtt_total_bytes    %d\n", *pool.GTTTotalBytes)
-	}
-	if pool.UMACarveoutBytes != nil {
-		fmt.Printf("  uma_carveout_bytes %d\n", *pool.UMACarveoutBytes)
-	}
-	if pool.CrashkernelReservedBytes != nil && *pool.CrashkernelReservedBytes > 0 {
-		fmt.Printf("  crashkernel_bytes  %d\n", *pool.CrashkernelReservedBytes)
+	for _, field := range []struct {
+		name  string
+		value *uint64
+	}{
+		{"installed_bytes", pool.InstalledBytes}, {"mem_total_bytes", pool.MemTotalBytes},
+		{"gtt_total_bytes", pool.GTTTotalBytes}, {"gtt_used_bytes", pool.GTTUsedBytes},
+		{"uma_carveout_bytes", pool.UMACarveoutBytes}, {"crashkernel_reserved_bytes", pool.CrashkernelReservedBytes},
+		{"ttm_pages_limit", pool.TTMPagesLimit}, {"amdgpu_gttsize_mib", pool.AMDGPUGTTSizeMiB}, {"swap_total_bytes", pool.SwapTotalBytes},
+	} {
+		if field.value != nil {
+			fmt.Printf("  %-18s %d\n", field.name, *field.value)
+		} else {
+			fmt.Printf("  %-18s %s\n", field.name, terminalText(pool.FieldStates[field.name]))
+		}
 	}
 	if pool.GTTExceedsRAMReason != "" {
 		fmt.Printf("  ! unified_pool     %s\n", terminalText(pool.GTTExceedsRAMReason))

@@ -12,6 +12,7 @@ import (
 
 	"github.com/blisspixel/fitr/internal/boundedio"
 	"github.com/blisspixel/fitr/internal/decision"
+	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/record"
 	"github.com/blisspixel/fitr/internal/strictjson"
 )
@@ -202,7 +203,7 @@ func validateConfirmationPoint(result *record.Record, plan ConfirmationPlan, ind
 	if result.Manifest.Model != plan.Candidates[index] {
 		return errors.New("runtime-bound artifact differs from the sealed candidate")
 	}
-	if result.Device.Key() != plan.DeviceKey || result.ContextSize() != plan.RequestedContext {
+	if (result.Device.Key() != plan.DeviceKey && device.ExperimentKey(result.Device.Key()) != plan.DeviceKey) || result.ContextSize() != plan.RequestedContext {
 		return errors.New("device or requested context differs from the confirmation plan")
 	}
 	if result.Level != plan.Level || result.Repeats != plan.Repeats || result.SeedSet != plan.SeedSet {

@@ -8,6 +8,8 @@ These entries describe capabilities and limits at the time of each release.
 
 | Release | Milestone |
 |---|---|
+| 0.11.30 | Record Linux listener and launch evidence, buffer-log reconciliation and paired prefix controls. See the [release receipt](release-acceptance.md#01130-release-receipt). |
+| 0.11.29 | Align fitting guidance, protect updater errors and verify owned setup and fitting receipts. See the [release receipt](release-acceptance.md#01129-release-receipt). |
 | 0.11.28 | Fix owned Linux runtime supervision, library hashing and environment isolation. Refresh dependencies and enable daily proposals with manual review. See the [release receipt](release-acceptance.md#01128-release-receipt). |
 | 0.11.27 | Add Linux owned launch, runtime and memory observations, depth and A/B plans, paired tool checks, record-pair requalification, matched token plans and harness bindings. Live hardware and harness acceptance remain separate. |
 | 0.11.26 | Account for quantized cache block scales, use policy v10 for monotone verdicts and report listener ownership. |

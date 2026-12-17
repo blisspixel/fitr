@@ -11,31 +11,39 @@ import (
 // Wire names checked against ggml-org/llama.cpp tools/server/README.md at
 // 171527522610996f5f0acf12334e185156ca8f44.
 func (c *Client) PrefixTokenCount(ctx context.Context, content string) (int, error) {
+	ids, err := c.TokenIDs(ctx, content)
+	return len(ids), err
+}
+
+// TokenIDs returns plain input IDs for cold, exact-length /completion probes.
+// The caller must not persist these reversible IDs.
+func (c *Client) TokenIDs(ctx context.Context, content string) ([]int, error) {
 	ctx, cancel := context.WithTimeout(ctx, controlPlaneTimeout)
 	defer cancel()
 	resp, err := c.post(ctx, "/tokenize", map[string]any{"content": content, "add_special": false, "parse_special": false})
 	if err != nil {
-		return 0, errors.New("llama-server prefix tokenizer unavailable")
+		return nil, errors.New("tokenizer unavailable")
 	}
 	defer resp.Body.Close()
-	// Do not echo server errors. They can contain the private input.
 	if resp.StatusCode != http.StatusOK {
-		return 0, errors.New("llama-server refused prefix tokenization")
+		return nil, errors.New("tokenizer refused input")
 	}
-	return prefixCount(resp)
+	return tokenIDs(resp)
 }
 
-func prefixCount(resp *http.Response) (int, error) {
+func tokenIDs(resp *http.Response) ([]int, error) {
 	var body struct {
 		Tokens []*int `json:"tokens"`
 	}
 	if err := decodeBoundedJSON(resp.Body, &body); err != nil || len(body.Tokens) == 0 {
-		return 0, errors.New("invalid prefix tokenization response")
+		return nil, errors.New("invalid prefix tokenization response")
 	}
-	for _, id := range body.Tokens {
-		if id == nil || *id < 0 {
-			return 0, errors.New("invalid prefix token ID")
+	ids := make([]int, len(body.Tokens))
+	for i, id := range body.Tokens {
+		if id == nil || *id < 0 || *id > 2147483647 {
+			return nil, errors.New("invalid prefix token ID")
 		}
+		ids[i] = *id
 	}
-	return len(body.Tokens), nil
+	return ids, nil
 }

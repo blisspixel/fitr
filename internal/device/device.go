@@ -435,8 +435,13 @@ func Detect(ctx context.Context, b llm.Backend) Fingerprint {
 // when fp uses the DRM GTT mapping domain. Kept outside Fingerprint so the
 // sealed 15-field Fingerprint schema stays frozen.
 func DetectUnifiedPoolAccount(fp Fingerprint) *UnifiedPoolAccount {
-	if runtime.GOOS == "linux" && fp.VRAMSource == AMDGTTMappingSource {
-		return ReadUnifiedPoolAccountAt("/proc", "/sys", "/sys/class/drm")
+	if runtime.GOOS == "linux" && (fp.VRAMSource == AMDGTTMappingSource || (fp.VRAMSource == "" && amdGPUName(fp.GPU))) {
+		acc := ReadUnifiedPoolAccountAt("/proc", "/sys", "/sys/class/drm")
+		// A GTT limit above RAM deliberately clears the fingerprint source.
+		// Keep the reason visible without granting a mapping domain.
+		if fp.VRAMSource == AMDGTTMappingSource || acc.GTTExceedsRAMReason != "" {
+			return acc
+		}
 	}
 	return nil
 }

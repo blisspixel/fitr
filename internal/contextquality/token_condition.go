@@ -296,6 +296,9 @@ func validateConditionReserves(plan TokenConditionPlan) error {
 	if plan.GenerationReserveTokens < 0 || plan.ReasoningReserveTokens < 0 || plan.RequestedWindowTokens < 0 {
 		return errors.New("token condition reserve or window cannot be negative")
 	}
+	if plan.GenerationReserveTokens > MaxOperatingWindowTokens || plan.ReasoningReserveTokens > MaxOperatingWindowTokens {
+		return errors.New("token condition reserve exceeds maximum supported window")
+	}
 	if plan.RequestedWindowTokens > MaxOperatingWindowTokens {
 		return errors.New("token condition requested window is outside the sealed range")
 	}

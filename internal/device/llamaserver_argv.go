@@ -9,13 +9,13 @@ import (
 )
 
 const (
-	LlamaServerParserVersion = "llama.cpp-b12774/v2"
+	LlamaServerParserVersion = "llama.cpp-b12774/v4"
 	maxLlamaServerArgvTokens = 512
 )
 
 // LlamaServerOptionReading is one recognized llama-server start-time option
 // extracted from process argv and/or environment. Paths are redacted to a
-// SHA-256 digest prefix so local filesystem paths never enter receipts.
+// SHA-256 digest so local filesystem paths never enter receipts.
 type LlamaServerOptionReading struct {
 	CanonicalKey string `json:"canonical_key"`
 	EffectClass  string `json:"effect_class"`
@@ -45,59 +45,61 @@ type llamaOptSpec struct {
 // common/speculative.cpp at 171527522610996f5f0acf12334e185156ca8f44.
 // Historical canonical keys are preserved even where upstream env names differ.
 var llamaServerFlagTable = map[string]llamaOptSpec{
-	"-c":                   {canonical: "LLAMA_ARG_CTX_SIZE", envKey: "LLAMA_ARG_CTX_SIZE", effectClass: "window", takesValue: true},
-	"--ctx-size":           {canonical: "LLAMA_ARG_CTX_SIZE", envKey: "LLAMA_ARG_CTX_SIZE", effectClass: "window", takesValue: true},
-	"-np":                  {canonical: "LLAMA_ARG_N_PARALLEL", envKey: "LLAMA_ARG_N_PARALLEL", effectClass: "window", takesValue: true},
-	"--parallel":           {canonical: "LLAMA_ARG_N_PARALLEL", envKey: "LLAMA_ARG_N_PARALLEL", effectClass: "window", takesValue: true},
-	"-kvu":                 {canonical: "LLAMA_ARG_KV_UNIFIED", envKey: "LLAMA_ARG_KV_UNIFIED", effectClass: "window", takesValue: false},
-	"-no-kvu":              {canonical: "LLAMA_ARG_KV_UNIFIED", envKey: "LLAMA_ARG_KV_UNIFIED", effectClass: "window", takesValue: false},
-	"--no-kv-unified":      {canonical: "LLAMA_ARG_KV_UNIFIED", envKey: "LLAMA_ARG_KV_UNIFIED", effectClass: "window", takesValue: false},
-	"--kv-unified":         {canonical: "LLAMA_ARG_KV_UNIFIED", envKey: "LLAMA_ARG_KV_UNIFIED", effectClass: "window", takesValue: false},
-	"-ctk":                 {canonical: "LLAMA_ARG_CACHE_TYPE_K", envKey: "LLAMA_ARG_CACHE_TYPE_K", effectClass: "memory_quality", takesValue: true},
-	"--cache-type-k":       {canonical: "LLAMA_ARG_CACHE_TYPE_K", envKey: "LLAMA_ARG_CACHE_TYPE_K", effectClass: "memory_quality", takesValue: true},
-	"-ctv":                 {canonical: "LLAMA_ARG_CACHE_TYPE_V", envKey: "LLAMA_ARG_CACHE_TYPE_V", effectClass: "memory_quality", takesValue: true},
-	"--cache-type-v":       {canonical: "LLAMA_ARG_CACHE_TYPE_V", envKey: "LLAMA_ARG_CACHE_TYPE_V", effectClass: "memory_quality", takesValue: true},
-	"-fa":                  {canonical: "LLAMA_ARG_FLASH_ATTN", envKey: "LLAMA_ARG_FLASH_ATTN", effectClass: "memory_quality", takesValue: true},
-	"--flash-attn":         {canonical: "LLAMA_ARG_FLASH_ATTN", envKey: "LLAMA_ARG_FLASH_ATTN", effectClass: "memory_quality", takesValue: true},
-	"--swa-full":           {canonical: "LLAMA_ARG_SWA_FULL", envKey: "LLAMA_ARG_SWA_FULL", effectClass: "memory_quality", takesValue: false},
-	"-b":                   {canonical: "LLAMA_ARG_BATCH", envKey: "LLAMA_ARG_BATCH", effectClass: "compute", takesValue: true},
-	"--batch-size":         {canonical: "LLAMA_ARG_BATCH", envKey: "LLAMA_ARG_BATCH", effectClass: "compute", takesValue: true},
-	"-ub":                  {canonical: "LLAMA_ARG_UBATCH", envKey: "LLAMA_ARG_UBATCH", effectClass: "compute", takesValue: true},
-	"--ubatch-size":        {canonical: "LLAMA_ARG_UBATCH", envKey: "LLAMA_ARG_UBATCH", effectClass: "compute", takesValue: true},
-	"-lm":                  {canonical: "LLAMA_ARG_LOAD_MODE", envKey: "LLAMA_ARG_LOAD_MODE", effectClass: "placement", takesValue: true},
-	"--load-mode":          {canonical: "LLAMA_ARG_LOAD_MODE", envKey: "LLAMA_ARG_LOAD_MODE", effectClass: "placement", takesValue: true},
-	"--lazy-mode":          {canonical: "LLAMA_ARG_LAZY_MODE", envKey: "LLAMA_ARG_LAZY_MODE", effectClass: "placement", takesValue: true},
-	"-lzm":                 {canonical: "LLAMA_ARG_LAZY_MODE", envKey: "LLAMA_ARG_LAZY_MODE", effectClass: "placement", takesValue: true},
-	"-ot":                  {canonical: "LLAMA_ARG_OVERRIDE_TENSOR", envKey: "LLAMA_ARG_OVERRIDE_TENSOR", effectClass: "placement", takesValue: true},
-	"--override-tensor":    {canonical: "LLAMA_ARG_OVERRIDE_TENSOR", envKey: "LLAMA_ARG_OVERRIDE_TENSOR", effectClass: "placement", takesValue: true},
-	"-cmoe":                {canonical: "LLAMA_ARG_CPU_MOE", envKey: "LLAMA_ARG_CPU_MOE", effectClass: "placement", takesValue: false},
-	"--cpu-moe":            {canonical: "LLAMA_ARG_CPU_MOE", envKey: "LLAMA_ARG_CPU_MOE", effectClass: "placement", takesValue: false},
-	"-ncmoe":               {canonical: "LLAMA_ARG_N_CPU_MOE", envKey: "LLAMA_ARG_N_CPU_MOE", effectClass: "placement", takesValue: true},
-	"--n-cpu-moe":          {canonical: "LLAMA_ARG_N_CPU_MOE", envKey: "LLAMA_ARG_N_CPU_MOE", effectClass: "placement", takesValue: true},
-	"-fit":                 {canonical: "LLAMA_ARG_FIT", envKey: "LLAMA_ARG_FIT", effectClass: "placement", takesValue: true},
-	"--fit":                {canonical: "LLAMA_ARG_FIT", envKey: "LLAMA_ARG_FIT", effectClass: "placement", takesValue: true},
-	"--spec-type":          {canonical: "LLAMA_ARG_SPEC_TYPE", envKey: "LLAMA_ARG_SPEC_TYPE", effectClass: "speculative", takesValue: true},
-	"-md":                  {canonical: "LLAMA_ARG_MODEL_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_MODEL", effectClass: "speculative", takesValue: true, isPath: true},
-	"--spec-draft-model":   {canonical: "LLAMA_ARG_MODEL_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_MODEL", effectClass: "speculative", takesValue: true, isPath: true},
-	"--model-draft":        {canonical: "LLAMA_ARG_MODEL_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_MODEL", effectClass: "speculative", takesValue: true, isPath: true},
-	"-ngld":                {canonical: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", envKey: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", effectClass: "speculative", takesValue: true},
-	"--n-gpu-layers-draft": {canonical: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", envKey: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", effectClass: "speculative", takesValue: true},
-	"--spec-draft-ngl":     {canonical: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", envKey: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", effectClass: "speculative", takesValue: true},
-	"--gpu-layers-draft":   {canonical: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", envKey: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", effectClass: "speculative", takesValue: true},
-	"--cache-type-k-draft": {canonical: "LLAMA_ARG_CACHE_TYPE_K_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_K", effectClass: "speculative", takesValue: true},
-	"-ctkd":                {canonical: "LLAMA_ARG_CACHE_TYPE_K_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_K", effectClass: "speculative", takesValue: true},
-	"--spec-draft-type-k":  {canonical: "LLAMA_ARG_CACHE_TYPE_K_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_K", effectClass: "speculative", takesValue: true},
-	"--cache-type-v-draft": {canonical: "LLAMA_ARG_CACHE_TYPE_V_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_V", effectClass: "speculative", takesValue: true},
-	"-ctvd":                {canonical: "LLAMA_ARG_CACHE_TYPE_V_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_V", effectClass: "speculative", takesValue: true},
-	"--spec-draft-type-v":  {canonical: "LLAMA_ARG_CACHE_TYPE_V_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_V", effectClass: "speculative", takesValue: true},
-	"--jinja":              {canonical: "LLAMA_ARG_JINJA", envKey: "LLAMA_ARG_JINJA", effectClass: "template", takesValue: false},
-	"--no-jinja":           {canonical: "LLAMA_ARG_JINJA", envKey: "LLAMA_ARG_JINJA", effectClass: "template", takesValue: false},
-	"--chat-template":      {canonical: "LLAMA_ARG_CHAT_TEMPLATE", envKey: "LLAMA_ARG_CHAT_TEMPLATE", effectClass: "template", takesValue: true},
-	"--chat-template-file": {canonical: "LLAMA_ARG_CHAT_TEMPLATE_FILE", envKey: "LLAMA_ARG_CHAT_TEMPLATE_FILE", effectClass: "template", takesValue: true, isPath: true},
-	"--reasoning-format":   {canonical: "LLAMA_ARG_REASONING_FORMAT", envKey: "LLAMA_ARG_THINK", effectClass: "template", takesValue: true},
-	"--reasoning-budget":   {canonical: "LLAMA_ARG_REASONING_BUDGET", envKey: "LLAMA_ARG_THINK_BUDGET", effectClass: "template", takesValue: true},
-	"-m":                   {canonical: "LLAMA_ARG_MODEL", envKey: "LLAMA_ARG_MODEL", effectClass: "identity", takesValue: true, isPath: true},
-	"--model":              {canonical: "LLAMA_ARG_MODEL", envKey: "LLAMA_ARG_MODEL", effectClass: "identity", takesValue: true, isPath: true},
+	"-c":                    {canonical: "LLAMA_ARG_CTX_SIZE", envKey: "LLAMA_ARG_CTX_SIZE", effectClass: "window", takesValue: true},
+	"--ctx-size":            {canonical: "LLAMA_ARG_CTX_SIZE", envKey: "LLAMA_ARG_CTX_SIZE", effectClass: "window", takesValue: true},
+	"-np":                   {canonical: "LLAMA_ARG_N_PARALLEL", envKey: "LLAMA_ARG_N_PARALLEL", effectClass: "window", takesValue: true},
+	"--parallel":            {canonical: "LLAMA_ARG_N_PARALLEL", envKey: "LLAMA_ARG_N_PARALLEL", effectClass: "window", takesValue: true},
+	"-kvu":                  {canonical: "LLAMA_ARG_KV_UNIFIED", envKey: "LLAMA_ARG_KV_UNIFIED", effectClass: "window", takesValue: false},
+	"-no-kvu":               {canonical: "LLAMA_ARG_KV_UNIFIED", envKey: "LLAMA_ARG_KV_UNIFIED", effectClass: "window", takesValue: false},
+	"--no-kv-unified":       {canonical: "LLAMA_ARG_KV_UNIFIED", envKey: "LLAMA_ARG_KV_UNIFIED", effectClass: "window", takesValue: false},
+	"--kv-unified":          {canonical: "LLAMA_ARG_KV_UNIFIED", envKey: "LLAMA_ARG_KV_UNIFIED", effectClass: "window", takesValue: false},
+	"-ctk":                  {canonical: "LLAMA_ARG_CACHE_TYPE_K", envKey: "LLAMA_ARG_CACHE_TYPE_K", effectClass: "memory_quality", takesValue: true},
+	"--cache-type-k":        {canonical: "LLAMA_ARG_CACHE_TYPE_K", envKey: "LLAMA_ARG_CACHE_TYPE_K", effectClass: "memory_quality", takesValue: true},
+	"-ctv":                  {canonical: "LLAMA_ARG_CACHE_TYPE_V", envKey: "LLAMA_ARG_CACHE_TYPE_V", effectClass: "memory_quality", takesValue: true},
+	"--cache-type-v":        {canonical: "LLAMA_ARG_CACHE_TYPE_V", envKey: "LLAMA_ARG_CACHE_TYPE_V", effectClass: "memory_quality", takesValue: true},
+	"-fa":                   {canonical: "LLAMA_ARG_FLASH_ATTN", envKey: "LLAMA_ARG_FLASH_ATTN", effectClass: "memory_quality", takesValue: true},
+	"--flash-attn":          {canonical: "LLAMA_ARG_FLASH_ATTN", envKey: "LLAMA_ARG_FLASH_ATTN", effectClass: "memory_quality", takesValue: true},
+	"--swa-full":            {canonical: "LLAMA_ARG_SWA_FULL", envKey: "LLAMA_ARG_SWA_FULL", effectClass: "memory_quality", takesValue: false},
+	"-b":                    {canonical: "LLAMA_ARG_BATCH", envKey: "LLAMA_ARG_BATCH", effectClass: "compute", takesValue: true},
+	"--batch-size":          {canonical: "LLAMA_ARG_BATCH", envKey: "LLAMA_ARG_BATCH", effectClass: "compute", takesValue: true},
+	"-ub":                   {canonical: "LLAMA_ARG_UBATCH", envKey: "LLAMA_ARG_UBATCH", effectClass: "compute", takesValue: true},
+	"--ubatch-size":         {canonical: "LLAMA_ARG_UBATCH", envKey: "LLAMA_ARG_UBATCH", effectClass: "compute", takesValue: true},
+	"-lm":                   {canonical: "LLAMA_ARG_LOAD_MODE", envKey: "LLAMA_ARG_LOAD_MODE", effectClass: "placement", takesValue: true},
+	"--load-mode":           {canonical: "LLAMA_ARG_LOAD_MODE", envKey: "LLAMA_ARG_LOAD_MODE", effectClass: "placement", takesValue: true},
+	"--lazy-mode":           {canonical: "LLAMA_ARG_LAZY_MODE", envKey: "LLAMA_ARG_LAZY_MODE", effectClass: "placement", takesValue: true},
+	"-lzm":                  {canonical: "LLAMA_ARG_LAZY_MODE", envKey: "LLAMA_ARG_LAZY_MODE", effectClass: "placement", takesValue: true},
+	"-ot":                   {canonical: "LLAMA_ARG_OVERRIDE_TENSOR", envKey: "LLAMA_ARG_OVERRIDE_TENSOR", effectClass: "placement", takesValue: true},
+	"--override-tensor":     {canonical: "LLAMA_ARG_OVERRIDE_TENSOR", envKey: "LLAMA_ARG_OVERRIDE_TENSOR", effectClass: "placement", takesValue: true},
+	"-cmoe":                 {canonical: "LLAMA_ARG_CPU_MOE", envKey: "LLAMA_ARG_CPU_MOE", effectClass: "placement", takesValue: false},
+	"--cpu-moe":             {canonical: "LLAMA_ARG_CPU_MOE", envKey: "LLAMA_ARG_CPU_MOE", effectClass: "placement", takesValue: false},
+	"-ncmoe":                {canonical: "LLAMA_ARG_N_CPU_MOE", envKey: "LLAMA_ARG_N_CPU_MOE", effectClass: "placement", takesValue: true},
+	"--moe-cache-mib":       {canonical: "LLAMA_ARG_MOE_CACHE_MIB", envKey: "LLAMA_ARG_MOE_CACHE_MIB", effectClass: "placement", takesValue: true},
+	"--moe-cache-cpu-share": {canonical: "LLAMA_ARG_MOE_CACHE_CPU_SHARE", envKey: "LLAMA_ARG_MOE_CACHE_CPU_SHARE", effectClass: "placement", takesValue: true},
+	"--n-cpu-moe":           {canonical: "LLAMA_ARG_N_CPU_MOE", envKey: "LLAMA_ARG_N_CPU_MOE", effectClass: "placement", takesValue: true},
+	"-fit":                  {canonical: "LLAMA_ARG_FIT", envKey: "LLAMA_ARG_FIT", effectClass: "placement", takesValue: true},
+	"--fit":                 {canonical: "LLAMA_ARG_FIT", envKey: "LLAMA_ARG_FIT", effectClass: "placement", takesValue: true},
+	"--spec-type":           {canonical: "LLAMA_ARG_SPEC_TYPE", envKey: "LLAMA_ARG_SPEC_TYPE", effectClass: "speculative", takesValue: true},
+	"-md":                   {canonical: "LLAMA_ARG_MODEL_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_MODEL", effectClass: "speculative", takesValue: true, isPath: true},
+	"--spec-draft-model":    {canonical: "LLAMA_ARG_MODEL_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_MODEL", effectClass: "speculative", takesValue: true, isPath: true},
+	"--model-draft":         {canonical: "LLAMA_ARG_MODEL_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_MODEL", effectClass: "speculative", takesValue: true, isPath: true},
+	"-ngld":                 {canonical: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", envKey: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", effectClass: "speculative", takesValue: true},
+	"--n-gpu-layers-draft":  {canonical: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", envKey: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", effectClass: "speculative", takesValue: true},
+	"--spec-draft-ngl":      {canonical: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", envKey: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", effectClass: "speculative", takesValue: true},
+	"--gpu-layers-draft":    {canonical: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", envKey: "LLAMA_ARG_N_GPU_LAYERS_DRAFT", effectClass: "speculative", takesValue: true},
+	"--cache-type-k-draft":  {canonical: "LLAMA_ARG_CACHE_TYPE_K_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_K", effectClass: "speculative", takesValue: true},
+	"-ctkd":                 {canonical: "LLAMA_ARG_CACHE_TYPE_K_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_K", effectClass: "speculative", takesValue: true},
+	"--spec-draft-type-k":   {canonical: "LLAMA_ARG_CACHE_TYPE_K_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_K", effectClass: "speculative", takesValue: true},
+	"--cache-type-v-draft":  {canonical: "LLAMA_ARG_CACHE_TYPE_V_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_V", effectClass: "speculative", takesValue: true},
+	"-ctvd":                 {canonical: "LLAMA_ARG_CACHE_TYPE_V_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_V", effectClass: "speculative", takesValue: true},
+	"--spec-draft-type-v":   {canonical: "LLAMA_ARG_CACHE_TYPE_V_DRAFT", envKey: "LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_V", effectClass: "speculative", takesValue: true},
+	"--jinja":               {canonical: "LLAMA_ARG_JINJA", envKey: "LLAMA_ARG_JINJA", effectClass: "template", takesValue: false},
+	"--no-jinja":            {canonical: "LLAMA_ARG_JINJA", envKey: "LLAMA_ARG_JINJA", effectClass: "template", takesValue: false},
+	"--chat-template":       {canonical: "LLAMA_ARG_CHAT_TEMPLATE", envKey: "LLAMA_ARG_CHAT_TEMPLATE", effectClass: "template", takesValue: true},
+	"--chat-template-file":  {canonical: "LLAMA_ARG_CHAT_TEMPLATE_FILE", envKey: "LLAMA_ARG_CHAT_TEMPLATE_FILE", effectClass: "template", takesValue: true, isPath: true},
+	"--reasoning-format":    {canonical: "LLAMA_ARG_REASONING_FORMAT", envKey: "LLAMA_ARG_THINK", effectClass: "template", takesValue: true},
+	"--reasoning-budget":    {canonical: "LLAMA_ARG_REASONING_BUDGET", envKey: "LLAMA_ARG_THINK_BUDGET", effectClass: "template", takesValue: true},
+	"-m":                    {canonical: "LLAMA_ARG_MODEL", envKey: "LLAMA_ARG_MODEL", effectClass: "identity", takesValue: true, isPath: true},
+	"--model":               {canonical: "LLAMA_ARG_MODEL", envKey: "LLAMA_ARG_MODEL", effectClass: "identity", takesValue: true, isPath: true},
 }
 
 // ParseLlamaServerArgv parses a bounded llama-server argv vector and optional
@@ -235,14 +237,28 @@ func recordLlamaArgvOption(cfg *LlamaServerLaunchConfig, spec llamaOptSpec, val 
 // equality boundary for templates, tensor expressions and unknown values.
 func sanitizeLlamaOptionValue(raw string, spec llamaOptSpec) string {
 	if spec.isPath {
-		sum := sha256.Sum256([]byte(raw))
-		return "path_sha256:" + hex.EncodeToString(sum[:8])
+		return launchPathDigest(raw)
 	}
-	if spec.canonical == "LLAMA_ARG_SPEC_TYPE" {
+	switch spec.canonical {
+	case "LLAMA_ARG_MOE_CACHE_CPU_SHARE":
+		// Only expose a bounded decimal in [0,1]. Other spellings keep
+		// a digest boundary and cannot become a measured fraction.
+		if len(raw) <= 16 && strings.Trim(raw, "0123456789.") == "" {
+			if n, err := strconv.ParseFloat(raw, 64); err == nil && n >= 0 && n <= 1 {
+				return raw
+			}
+		}
+	case "LLAMA_ARG_MOE_CACHE_MIB":
+		if n, err := strconv.ParseUint(raw, 10, 31); err == nil && strconv.FormatUint(n, 10) == raw {
+			return raw
+		}
+	case "LLAMA_ARG_SPEC_TYPE":
 		if validSpecTypes(raw) {
 			return raw
 		}
-	} else if spec.canonical != "LLAMA_ARG_CHAT_TEMPLATE" && spec.canonical != "LLAMA_ARG_OVERRIDE_TENSOR" {
+	case "LLAMA_ARG_CHAT_TEMPLATE", "LLAMA_ARG_OVERRIDE_TENSOR":
+	// Always digest free-form values.
+	default:
 		if n, err := strconv.ParseInt(raw, 10, 32); err == nil && strconv.FormatInt(n, 10) == raw {
 			return raw
 		}
@@ -287,10 +303,11 @@ func CheckBuildExpectation(expected ExpectedBuild, buildInfo, systemInfo string)
 	if expected.Commit == "" && len(expected.SystemInfoContains) == 0 && len(expected.SystemInfoAbsent) == 0 {
 		return BuildExpectationResult{State: "met"}
 	}
-	if strings.TrimSpace(buildInfo) == "" && strings.TrimSpace(systemInfo) == "" {
+	if (strings.TrimSpace(expected.Commit) != "" && strings.TrimSpace(buildInfo) == "") ||
+		((len(expected.SystemInfoAbsent) > 0 || len(expected.SystemInfoContains) > 0) && strings.TrimSpace(systemInfo) == "") {
 		return BuildExpectationResult{
 			State:      "unobserved",
-			Mismatches: []string{"runtime build_info and system_info were not reported"},
+			Mismatches: []string{"required build_info or system_info was not reported"},
 		}
 	}
 	var mismatches []string
@@ -349,4 +366,33 @@ func (f Fingerprint) SpeculationNote() string {
 		mode = "unresolved"
 	}
 	return "speculative decoding setting " + mode + ". Draft acceptance unobserved."
+}
+
+func launchPathDigest(path string) string {
+	sum := sha256.Sum256([]byte(path))
+	return "path_sha256:" + hex.EncodeToString(sum[:])
+}
+
+// MatchesDraftPaths uses only operator-supplied paths. Never open paths
+// suggested by the listener, including paths from its environment.
+func (f Fingerprint) MatchesDraftPaths(target, draft string) bool {
+	if f.ConfigSource != ConfigSourceLlamaStartup || f.Config["FITR_LLAMA_PARSER"] != LlamaServerParserVersion || target == "" || draft == "" || target == draft {
+		return false
+	}
+	for key, path := range map[string]string{"LLAMA_ARG_MODEL": target, "LLAMA_ARG_MODEL_DRAFT": draft} {
+		source := f.Config["FITR_SOURCE_"+key]
+		if (source != "argv" && source != "environment") || f.Config[key] != launchPathDigest(path) {
+			return false
+		}
+	}
+	return true
+}
+
+// SpeculationMode never exposes unknown raw launch arguments.
+func (f Fingerprint) SpeculationMode() string {
+	mode := f.Config["LLAMA_ARG_SPEC_TYPE"]
+	if f.ConfigSource != ConfigSourceLlamaStartup || !validSpecTypes(mode) {
+		return "unobserved"
+	}
+	return mode
 }

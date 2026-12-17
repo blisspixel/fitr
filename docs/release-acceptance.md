@@ -9,6 +9,97 @@ revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
 
+### December 16 measurements for 0.11.31
+
+These are development builds. Timing and workload samples describe
+specific configurations and do not qualify a model for other tasks.
+
+**Cold depth.** A local Linux HIP llama-server with one 1,048,576-token
+slot served Qwen4-35B-A3B BF16 on a Ryzen AI Max+ PRO 495. The live
+collector (Linux amd64 SHA-256
+`0c688d2fc814578e5602f808ada9f40c9249b045c711103975cdfd1a7c88e47e`)
+used 2,612,939 UTF-8 bytes of public repository documentation and Go
+source from 3a2f3c4. The local file digest was
+`6d6bad5e4c8287cef7d90342aa75720cd4eb25ea7c6c3e8a5d906d3cec9ddcbc`.
+The completion digest was
+`55bb7f0dc4e2b3b2d541204965106adaba9a4a5a559f94cd68b48fc38c365049`.
+Each measured step reported the exact prompt length, zero cached
+tokens and 16 generated tokens.
+
+| Prompt tokens | Prefill seconds | Decode tokens/s |
+|---:|---:|---:|
+| 1,024 | 2.04 | 22.77 |
+| 8,192 | 15.49 | 22.17 |
+| 32,768 | 66.11 | 20.84 |
+| 65,536 | 150.61 | 19.34 |
+| 131,072 | 376.84 | 16.77 |
+
+The next projection was 829.30 seconds against a 720-second step
+budget. The run exited 4. Replaying the 131,072-token measurement with
+400- and 300-second limits returned 0 and 3 respectively. The skipped
+262,144 and unattempted 491,520 targets both returned 4, even with more
+generous decision limits. System swap-out counters moved across the
+overall session, which included hashing a 111 GB file twice. Do not
+infer clean residency, causal speed differences or task quality.
+
+**Linux APU.** A separate private llama-server b12977 with SmolLM2
+135M Q4_K_M, one 8,192-token slot and an 8 GiB reserve exercised both
+limiting inputs. The Linux amd64 development binary SHA-256 was
+`68767e5efabf70c91b25fd29ebb9e5c9ece808d50713644884f1279a08140632`.
+The host had 201,885,274,112 bytes in MemTotal and a 188,978,561,024-byte
+GTT mapping limit. The 536,870,912-byte carve-out was counted separately.
+
+| Test | GTT headroom, bytes | MemAvailable, bytes | Usable after reserve, bytes |
+|---|---:|---:|---:|
+| Shared | 90,015,264,768 | 48,335,523,840 | 39,745,589,248 |
+| Isolated | 188,467,150,848 | 198,081,966,080 | 179,877,216,256 |
+
+Both quick batteries exited 3 on behavior. Each listener receipt had
+nine aligned readings and zero measured swap-out and OOM deltas.
+The shared case detected a second render holder. The isolated case
+had none. Neither in-run baseline supported a clean fit. In isolation,
+40 independent 100 ms samples agreed with the receipt peaks of
+338,354,176 anonymous bytes, 89,743,360 shared bytes and 560,979,968
+GTT bytes. File-backed RSS was excluded. A separate process sampler
+captured a pre-load GTT baseline of 18,661,376 bytes and a post-load
+reading of 511,410,176 bytes. Adapter growth differed from the process
+resident GTT counter by 2,068,480 bytes. Exact attribution remains
+unresolved. The operator-authorized isolation and restoration were
+external to fitr. The original command, model, build and slot were
+verified after restoration.
+
+**Windows.** Two private llama-server b12774 processes using the same
+SmolLM2 file completed four counterbalanced rounds at 256 and 1,024
+tokens. Other CPU work overlapped this functional test. A separate
+Vulkan Qwen2.5 14B probe measured cold prefill through 30,720 tokens
+on a 32,768-token slot. Neither comparison selects a route.
+
+With isolated Ollama 0.40.21, Qwen2.5 14B at 8,192 requested tokens
+completed two windows of two trials per task. Policy repair accepted
+4/4 and the pinned workspace protocol accepted 0/4 with no infrastructure
+faults or timeouts. Reopening both reports reproduced the counts.
+Coverage returned 4 and named only the workspace task for fallback.
+This exercised the protocol without launching Pi.
+
+**Hosted native.** The [paired draft test](https://github.com/blisspixel/fitr/actions/runs/49952337186)
+at 8e875e9 rejected a mismatched file on Linux and independently
+reconstructed the target, draft and pair commitments. At 128 and 512
+tokens it observed zero cached tokens and 11 of 11 draft tokens
+accepted at each step. These small checks do not establish losslessness.
+
+### 0.11.30 release receipt
+
+[Release 0.11.30](https://github.com/blisspixel/fitr/releases/tag/v0.11.30)
+points at [3a2f3c4](https://github.com/blisspixel/fitr/commit/3a2f3c4440ee1abe5c533e2347dfc240c93be608).
+[Main CI](https://github.com/blisspixel/fitr/actions/runs/49931102436)
+passed all 18 checks with 82.26% aggregate coverage.
+[Native acceptance](https://github.com/blisspixel/fitr/actions/runs/49931114195)
+passed on Linux x64 and macOS Arm64.
+The [release workflow](https://github.com/blisspixel/fitr/actions/runs/49932256719)
+passed with 82.25% coverage. All nine manifest entries matched.
+Windows amd64 reproduced SHA-256
+`ad7f32afd06becf6b6e8fc725f6d47cac47e15c9b6770c5adac0cf6a87f18ca4`.
+
 ### Linux owned runtime, December 16, 2026
 
 `TestLiveLinuxOwnedRuntime` passed on Ubuntu amd64 under WSL2 with an

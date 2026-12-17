@@ -11,6 +11,28 @@ That does not require fitr to become an orchestration platform. It requires a
 bounded workflow to become a first-class experiment with a stable contract,
 an authority envelope, and independent proof.
 
+## Ordered windows and task coverage
+
+Seal equal consecutive windows with `--window-trials`. The value must
+divide the trial count into at least two windows. Each reports the full
+outcome counts and summed trial time in signed trial order. Reopening
+cannot change the schedule. A short series describes those trials only.
+
+```bash
+fitr experiment workload qwen3:8b --workflow policy-repair -n 4 --window-trials 2 --ctx 8192
+fitr experiment workload qwen3:8b --workflow pi-workspace -n 4 --window-trials 2 --ctx 8192
+fitr experiment coverage --workflows policy-repair,pi-workspace policy.json workspace.json
+```
+
+Use the two saved bundle paths in the last command. Each declared task
+needs its own signed trials on the same model, device commitment and
+requested context. A local verifier must accept every trial, at least
+three, to establish that task. Missing tasks, rejected trials, fake
+providers, timeouts and infrastructure faults retain distinct reasons
+for fallback (exit 4). Incompatible or duplicate evidence is an error.
+No rate is pooled across workflows. This does not establish effective
+context, long-term stability or behavior in an installed Pi process.
+
 ## What exists today
 
 The separate `experiment workload` path ships a fixed policy-repair contract

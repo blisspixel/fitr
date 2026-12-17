@@ -1,4 +1,4 @@
-fitr 0.11.30 - evidence for what local AI works on this machine
+fitr 0.11.31 - evidence for what local AI works on this machine
 
 usage:
   fitr
@@ -33,13 +33,20 @@ compare:
   fitr calibrate <model-a> <model-b> [--out PATH] [--lineage PATH]
   fitr calibrate merge <pair.json>... [--out PATH]
   fitr decide [model|result.json] --spec decision.json [--display MODE]
+  fitr decide --depth-report depth.json --spec cold.json
+  fitr experiment depth <model.gguf> --live --artifact PATH --content PATH
+    --endpoint URL --targets N,N --out FILE
+  fitr experiment ab --live --a URL --b URL --artifact PATH --content PATH
+    --depths N,N --rounds 4 --out FILE
   fitr experiment context <model> --ctx 4096,8192,... [-k N]
   fitr experiment quant <result.json> <result.json>... --spec decision.json
     [--lineage conversion.json]
   fitr experiment confirm <model-a> <model-b> --spec decision.json [--ctx N] [-k
     N] [--min-gap F] [--noise-from result.json]
-  fitr experiment workload <model> [-n N] [--ctx N] [--workflow pi-workspace]
-    [--backend B]
+  fitr experiment workload <model> [-n N] [--window-trials N] [--ctx N]
+    [--workflow pi-workspace] [--backend B]
+  fitr experiment coverage --workflows policy-repair,pi-workspace <bundle.json>
+    [second.json]
   fitr experiment serving <model> [--concurrency N] [-n N] [--warmup N] [--ctx
     N] [--backend B]
   fitr experiment reference plan|run seals a recorded external pack; it does not
