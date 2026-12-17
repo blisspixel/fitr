@@ -3,6 +3,8 @@ package experiment
 import (
 	"errors"
 	"slices"
+
+	"github.com/blisspixel/fitr/internal/device"
 )
 
 // TimingCondition seals the plain token prefix and sampling policy. Token
@@ -17,7 +19,11 @@ type TimingCondition struct {
 	Sources      []TimingSource          `json:"sources"`
 }
 
+const MaxTimingDraftBytes = 64 << 30
+
 type TimingSource struct {
+	DraftBytes     int64  `json:"observed_draft_bytes,omitempty"`
+	PairSHA256     string `json:"observed_pair_sha256,omitempty"`
 	Speculation    string `json:"speculation"`
 	DraftSHA256    string `json:"observed_draft_sha256,omitempty"`
 	IdentitySHA256 string `json:"identity_sha256"`
@@ -28,13 +34,22 @@ type TimingSource struct {
 
 const ColdTimingPolicy = "llama-server.plain-tokens.cold.greedy.seed42.v1"
 
-func (c TimingCondition) valid(targets []int, arms int) bool {
+func (s TimingSource) validPair(target string) bool {
+	if s.DraftSHA256 == "" {
+		return s.DraftBytes == 0 && s.PairSHA256 == ""
+	}
+	return s.LaunchSource == device.ConfigSourceLlamaStartup && s.Speculation != "unobserved" &&
+		sha256DigestPattern.MatchString(s.DraftSHA256) && s.DraftSHA256 != target && s.DraftBytes > 0 && s.DraftBytes <= MaxTimingDraftBytes &&
+		s.PairSHA256 == device.SpeculativePairDigest(s.Speculation, target, s.DraftSHA256, s.DraftBytes)
+}
+
+func (c TimingCondition) valid(targets []int, arms int, target string) bool {
 	if c.Policy != ColdTimingPolicy || c.Decode != 16 || c.LimitSeconds < 1 || len(c.Sources) != arms || !sha256DigestPattern.MatchString(c.TokenSHA256) ||
 		c.Content.Kind != "real" || !sha256DigestPattern.MatchString(c.Content.SHA256) || c.Content.ByteLength <= 0 || c.Content.ByteLength > maxDepthContentLen {
 		return false
 	}
 	for _, s := range c.Sources {
-		if !sha256DigestPattern.MatchString(s.IdentitySHA256) || !sha256DigestPattern.MatchString(s.BuildSHA256) || s.LaunchSource == "" || s.Speculation == "" || (s.DraftSHA256 != "" && !sha256DigestPattern.MatchString(s.DraftSHA256)) {
+		if !sha256DigestPattern.MatchString(s.IdentitySHA256) || !sha256DigestPattern.MatchString(s.BuildSHA256) || s.LaunchSource == "" || s.Speculation == "" || !s.validPair(target) {
 			return false
 		}
 	}
@@ -49,7 +64,7 @@ func (c TimingCondition) valid(targets []int, arms int) bool {
 }
 
 func (plan DepthPlan) WithTiming(c TimingCondition) (DepthPlan, error) {
-	if !c.valid(plan.Targets, 1) || c.Content != plan.Content || c.LimitSeconds != plan.StepTimeLimitSeconds || plan.Model.Validate() != nil {
+	if !c.valid(plan.Targets, 1, plan.Model.Value) || c.Content != plan.Content || c.LimitSeconds != plan.StepTimeLimitSeconds || plan.Model.Validate() != nil {
 		return DepthPlan{}, errors.New("invalid live depth condition")
 	}
 	c.Sources = slices.Clone(c.Sources)
@@ -61,7 +76,7 @@ func (plan DepthPlan) WithTiming(c TimingCondition) (DepthPlan, error) {
 }
 
 func (plan ABPlan) WithTiming(c TimingCondition) (ABPlan, error) {
-	if !c.valid(plan.Depths, 2) || c.Sources[0].IdentitySHA256 == c.Sources[1].IdentitySHA256 || !sha256DigestPattern.MatchString(plan.EndpointA.ArtifactDigest) ||
+	if !c.valid(plan.Depths, 2, plan.EndpointA.ArtifactDigest) || c.Sources[0].IdentitySHA256 == c.Sources[1].IdentitySHA256 || !sha256DigestPattern.MatchString(plan.EndpointA.ArtifactDigest) ||
 		c.Sources[0].IdentitySHA256 != plan.EndpointA.ConfigDigest || c.Sources[1].IdentitySHA256 != plan.EndpointB.ConfigDigest {
 		return ABPlan{}, errors.New("invalid live comparison condition")
 	}

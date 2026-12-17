@@ -213,11 +213,12 @@ func (r *timingRun) observeSource(ctx context.Context, c *llamaserver.Client) er
 		if !fp.MatchesDraftPaths(r.artifact, r.draft) {
 			return errors.New("draft and target paths require matching, unambiguous Linux listener evidence")
 		}
-		r.draftSHA = r.draftDigest()
-		if r.draftSHA == "" || r.draftSHA == r.identity.Value {
-			return errors.New("invalid or identical draft artifact")
+		pair, err := device.BindSpeculativePair(r.identity.Value, r.draft, source.Speculation, experiment.MaxTimingDraftBytes)
+		if err != nil || pair.Draft.SHA256 == r.identity.Value || (r.draftSHA != "" && r.draftSHA != pair.Draft.SHA256) {
+			return errors.New("invalid, changed or identical draft artifact")
 		}
-		source.DraftSHA256 = r.draftSHA
+		r.draftSHA = pair.Draft.SHA256
+		source.DraftSHA256, source.DraftBytes, source.PairSHA256 = r.draftSHA, pair.Draft.ByteLength, pair.PairDigest
 	}
 	if source.LaunchSource == "" {
 		source.LaunchSource = device.ConfigSourceUnobserved
@@ -305,10 +306,9 @@ func discardedTiming(ctx context.Context) int {
 }
 
 func (r *timingRun) draftDigest() string {
-	name := filepath.Base(r.draft)
-	id, err := record.NewModelIdentity(name, name, "llama-server", "llama-server", "", r.draft, 0)
+	digest, err := device.BindDraftFileDigest(r.draft, experiment.MaxTimingDraftBytes)
 	if err != nil {
 		return ""
 	}
-	return id.Value
+	return digest.SHA256
 }

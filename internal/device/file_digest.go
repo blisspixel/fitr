@@ -70,15 +70,20 @@ func BindSpeculativePair(targetArtifactDigest, draftPath, specType string, maxDr
 	if err != nil {
 		return SpeculativePairBinding{}, err
 	}
-	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "fitr.speculative-pair.v1\x00%s\x00%s\x00%s\x00%d",
-		mode, target, draft.SHA256, draft.ByteLength)
 	return SpeculativePairBinding{
 		SpecType:             mode,
 		TargetArtifactDigest: target,
 		Draft:                draft,
-		PairDigest:           "sha256:" + hex.EncodeToString(h.Sum(nil)),
+		PairDigest:           SpeculativePairDigest(mode, target, draft.SHA256, draft.ByteLength),
 	}, nil
+}
+
+// SpeculativePairDigest replays a pair commitment without reopening a local file.
+func SpeculativePairDigest(mode, target, draftSHA string, bytes int64) string {
+	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "fitr.speculative-pair.v1\x00%s\x00%s\x00%s\x00%d",
+		mode, target, draftSHA, bytes)
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }
 
 func bindBoundedRegularFileDigest(role, path string, limit int64) (BoundFileDigest, error) {
@@ -103,6 +108,10 @@ func bindBoundedRegularFileDigest(role, path string, limit int64) (BoundFileDige
 		return BoundFileDigest{}, err
 	}
 	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(info, opened) || !opened.Mode().IsRegular() {
+		return BoundFileDigest{}, errors.New("file replaced before hashing")
+	}
 	h := sha256.New()
 	n, err := io.Copy(h, io.LimitReader(f, limit+1))
 	if err != nil {
@@ -113,6 +122,10 @@ func bindBoundedRegularFileDigest(role, path string, limit int64) (BoundFileDige
 	}
 	if n > limit {
 		return BoundFileDigest{}, fmt.Errorf("%s file exceeds bounded digest cap (%d bytes)", role, limit)
+	}
+	after, err := os.Lstat(path)
+	if err != nil || !os.SameFile(info, after) || n != info.Size() || after.Size() != n || !after.ModTime().Equal(info.ModTime()) {
+		return BoundFileDigest{}, errors.New("file changed while hashing")
 	}
 	return BoundFileDigest{
 		Role:       role,
