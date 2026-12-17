@@ -9,6 +9,22 @@ revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
 
+### 0.11.31 release receipt
+
+[Release 0.11.31](https://github.com/blisspixel/fitr/releases/tag/v0.11.31)
+points at [5223f02](https://github.com/blisspixel/fitr/commit/5223f02c1895d384e0851a974963110e457daf5f).
+[Main CI](https://github.com/blisspixel/fitr/actions/runs/49957276455)
+passed all 18 checks with 82.33% coverage. [Native acceptance](https://github.com/blisspixel/fitr/actions/runs/49957310990)
+passed on Linux x64 and macOS Arm64. The [tagged workflow](https://github.com/blisspixel/fitr/actions/runs/49958153179)
+passed with 82.32% coverage. All ten downloads matched the tested assets
+and all nine manifest entries verified.
+
+The rebuilt, downloaded and installed Windows amd64 executables shared
+SHA-256 `6da005372bfb9db2fb182fa63d563333e521f5151a6c7f04b5d465dca8e0d0ef`.
+The installed copy passed all eight SDK stdio cases without model calls.
+The Linux amd64 executable replayed the development depth report below
+with exit codes 0, 3, 4 and 4.
+
 ### December 16 measurements for 0.11.31
 
 These are development builds. Timing and workload samples describe
@@ -41,6 +57,11 @@ budget. The run exited 4. Replaying the 131,072-token measurement with
 generous decision limits. System swap-out counters moved across the
 overall session, which included hashing a 111 GB file twice. Do not
 infer clean residency, causal speed differences or task quality.
+
+A separate 491,520-token attempt was interrupted after system-wide
+swap-outs crossed the external test limit. The timing was discarded.
+The counters also rose after the attempt stopped, so the data cannot
+attribute that activity to one process.
 
 **Linux APU.** A separate private llama-server b12977 with SmolLM2
 135M Q4_K_M, one 8,192-token slot and an 8 GiB reserve exercised both

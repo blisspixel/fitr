@@ -3,11 +3,13 @@ package experiment
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/blisspixel/fitr/internal/boundedio"
@@ -18,7 +20,8 @@ import (
 )
 
 const (
-	ConfirmationPlanSchema   = "fitr.experiment.confirmation.plan.v1"
+	legacyConfirmationSchema = "fitr.experiment.confirmation.plan.v1"
+	ConfirmationPlanSchema   = "fitr.experiment.confirmation.plan.v2"
 	ConfirmationBundleSchema = "fitr.experiment.confirmation.bundle.v1"
 	confirmationKind         = "configuration"
 	maximumConfirmationCtx   = 16 * 1024 * 1024
@@ -35,7 +38,11 @@ type ConfirmationPlan struct {
 	Repeats            int                    `json:"repeats"`
 	Level              string                 `json:"level"`
 	Budget             *ConfirmationBudget    `json:"budget,omitempty"`
-	InterleavedOrder   []string               `json:"interleaved_order,omitempty"`
+	// InterleavedOrder was a v1 proposal. The v1 collector always ran in
+	// declaration order. Never interpret this field as observed execution.
+	InterleavedOrder []string `json:"interleaved_order,omitempty"`
+	// BlockOrder lists one-based candidate positions in collection order.
+	BlockOrder []int `json:"block_order,omitempty"`
 }
 
 type ConfirmationBundle struct {
@@ -62,17 +69,11 @@ func NewConfirmationPlanWithBudget(candidates []record.ModelIdentity, deviceKey 
 		DeviceKey: strings.TrimSpace(deviceKey), SeedSet: "confirm-" + hex.EncodeToString(seedBytes),
 		RequestedContext: requestedContext, Repeats: repeats, Level: "full", Budget: budget,
 	}
-	if len(candidates) >= 2 && repeats >= 2 {
-		names := make([]string, len(candidates))
-		for i, c := range candidates {
-			names[i] = c.Resolved
-		}
-		var seed uint64
-		for i := range 8 {
-			seed = (seed << 8) | uint64(seedBytes[i])
-		}
-		plan.InterleavedOrder = CounterbalancedCandidateOrder(names, repeats, seed)
+	order, err := confirmationBlockOrder(len(candidates), seedBytes)
+	if err != nil {
+		return ConfirmationPlan{}, err
 	}
+	plan.BlockOrder = order
 	specDigest, err := factorDigest("confirmation_decision_spec", spec)
 	if err != nil {
 		return ConfirmationPlan{}, err
@@ -102,8 +103,41 @@ func (plan ConfirmationPlan) Validate(spec decision.DecisionSpec) error {
 	return nil
 }
 
+func confirmationBlockOrder(count int, seed []byte) ([]int, error) {
+	if count < 2 || count > 4 {
+		return nil, errors.New("confirmation requires between two and four candidates")
+	}
+	return permutePoints([]int{1, 2, 3, 4}[:count], seed, "fitr.confirmation-block-order.v1\x00")
+}
+
+func (plan ConfirmationPlan) validateOrder() error {
+	if plan.Schema == legacyConfirmationSchema && plan.InterleavedOrder == nil && plan.BlockOrder == nil {
+		return nil
+	}
+	seed, err := hex.DecodeString(strings.TrimPrefix(plan.SeedSet, "confirm-"))
+	if err != nil || len(seed) != 16 || plan.SeedSet != "confirm-"+hex.EncodeToString(seed) {
+		return errors.New("invalid confirmation order seed")
+	}
+	if plan.Schema == legacyConfirmationSchema {
+		names := make([]string, len(plan.Candidates))
+		for i, c := range plan.Candidates {
+			names[i] = c.Resolved
+		}
+		expected := CounterbalancedCandidateOrder(names, plan.Repeats, binary.BigEndian.Uint64(seed))
+		if plan.BlockOrder != nil || !slices.Equal(plan.InterleavedOrder, expected) {
+			return errors.New("invalid historical confirmation order proposal")
+		}
+		return nil
+	}
+	order, err := confirmationBlockOrder(len(plan.Candidates), seed)
+	if err != nil || plan.InterleavedOrder != nil || !slices.Equal(plan.BlockOrder, order) {
+		return errors.New("confirmation block order does not match its seed")
+	}
+	return nil
+}
+
 func (plan ConfirmationPlan) validateWithoutDigest(spec decision.DecisionSpec) error {
-	if plan.Schema != ConfirmationPlanSchema || plan.Level != "full" {
+	if (plan.Schema != ConfirmationPlanSchema && plan.Schema != legacyConfirmationSchema) || plan.Level != "full" {
 		return errors.New("unsupported confirmation plan schema or level")
 	}
 	if err := spec.Validate(); err != nil {
@@ -129,7 +163,10 @@ func (plan ConfirmationPlan) validateWithoutDigest(spec decision.DecisionSpec) e
 	if err := validateConfirmationBudget(plan.Budget); err != nil {
 		return err
 	}
-	return validateConfirmationCandidates(plan.Candidates)
+	if err := validateConfirmationCandidates(plan.Candidates); err != nil {
+		return err
+	}
+	return plan.validateOrder()
 }
 
 func validateConfirmationBudget(budget *ConfirmationBudget) error {
@@ -169,7 +206,13 @@ func validateConfirmationCandidates(candidates []record.ModelIdentity) error {
 	return nil
 }
 
-func ConfirmationPlanBinding(plan ConfirmationPlan, pointIndex int) record.ExperimentBinding {
+// ConfirmationPlanBinding binds a one-based candidate to its execution slot.
+// Reports and bundle records stay in the operator's declared candidate order.
+func ConfirmationPlanBinding(plan ConfirmationPlan, candidate int) record.ExperimentBinding {
+	pointIndex := candidate
+	if plan.Schema == ConfirmationPlanSchema {
+		pointIndex = slices.Index(plan.BlockOrder, candidate) + 1
+	}
 	return record.ExperimentBinding{
 		Schema: record.ExperimentBindingSchema, Kind: confirmationKind, Stage: string(StageConfirm),
 		PlanSHA256: plan.PlanSHA256, PointIndex: pointIndex, PointCount: len(plan.Candidates),
@@ -203,13 +246,17 @@ func validateConfirmationPoint(result *record.Record, plan ConfirmationPlan, ind
 	if result.Manifest.Model != plan.Candidates[index] {
 		return errors.New("runtime-bound artifact differs from the sealed candidate")
 	}
-	if (result.Device.Key() != plan.DeviceKey && device.ExperimentKey(result.Device.Key()) != plan.DeviceKey) || result.ContextSize() != plan.RequestedContext {
+	if !plan.MatchesDevice(result.Device.Key()) || result.ContextSize() != plan.RequestedContext {
 		return errors.New("device or requested context differs from the confirmation plan")
 	}
 	if result.Level != plan.Level || result.Repeats != plan.Repeats || result.SeedSet != plan.SeedSet {
 		return errors.New("measurement protocol differs from the confirmation plan")
 	}
 	return nil
+}
+
+func (plan ConfirmationPlan) MatchesDevice(key string) bool {
+	return key == plan.DeviceKey || device.ExperimentKey(key) == plan.DeviceKey
 }
 
 func NewConfirmationBundle(plan ConfirmationPlan, spec decision.DecisionSpec,

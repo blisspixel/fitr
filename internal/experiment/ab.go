@@ -249,9 +249,8 @@ func pairedDiffT95(diffs []float64) (mean, lo, hi float64) {
 	return mean, math.Round((mean-half)*1e6) / 1e6, math.Round((mean+half)*1e6) / 1e6
 }
 
-// CounterbalancedCandidateOrder produces an interleaved, counterbalanced trial
-// schedule across candidates for new confirmation plans (#149), avoiding
-// blocked all-A-then-all-B thermal drift.
+// CounterbalancedCandidateOrder reproduces the proposed v1 schedule. Keep
+// this algorithm stable for replay. It does not describe collection order.
 func CounterbalancedCandidateOrder(candidates []string, rounds int, seed uint64) []string {
 	if len(candidates) == 0 || rounds <= 0 {
 		return nil

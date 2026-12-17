@@ -18,6 +18,7 @@ import (
 	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/experiment"
 	"github.com/blisspixel/fitr/internal/llm"
+	"github.com/blisspixel/fitr/internal/lock"
 	"github.com/blisspixel/fitr/internal/record"
 	"github.com/blisspixel/fitr/internal/render"
 	"github.com/blisspixel/fitr/internal/workload"
@@ -222,24 +223,45 @@ func runConfirmationExperiment(ctx context.Context, command confirmationCommand)
 
 func executeConfirmationPlan(ctx context.Context, backend llm.Backend, plan experiment.ConfirmationPlan,
 	spec decision.DecisionSpec, command confirmationCommand) int {
+	if err := plan.Validate(spec); err != nil {
+		errPrint("invalid confirmation plan: "+err.Error(), "", "start a fresh confirmation")
+		return exitError
+	}
+	if plan.Schema != experiment.ConfirmationPlanSchema || command.ctx != plan.RequestedContext || command.repeats != plan.Repeats {
+		errPrint("confirmation settings differ from the current plan", "", "start a fresh confirmation")
+		return exitError
+	}
+	lease, err := lock.Acquire("eval", "configuration confirmation")
+	if err != nil {
+		errPrint("could not start confirmation: "+err.Error(), "", "wait for the active evaluation to finish")
+		return exitError
+	}
+	defer func() { _ = lease.Release() }()
 	display := render.New("none")
 	defer display.Close()
-	results := make([]*record.Record, 0, len(plan.Candidates))
-	for index, candidate := range plan.Candidates {
-		fmt.Fprintf(os.Stderr, "  confirm  %d/%d  %s\n", index+1, len(plan.Candidates), terminalText(candidate.Resolved))
-		binding := experiment.ConfirmationPlanBinding(plan, index+1)
-		result, err := execute(ctx, backend, candidate.Resolved, runOpts{
-			level: "full", profile: command.profile, seedSet: plan.SeedSet,
-			reps: command.repeats, checksReps: command.repeats,
-			numCtx: command.ctx, memoryCtx: command.ctx, experiment: &binding,
-		}, display)
+	results := make([]*record.Record, len(plan.Candidates))
+	for slot, position := range plan.BlockOrder {
+		candidate := plan.Candidates[position-1]
+		fmt.Fprintf(os.Stderr, "  confirm  %d/%d  %s\n", slot+1, len(plan.Candidates), terminalText(candidate.Resolved))
+		binding := experiment.ConfirmationPlanBinding(plan, position)
+		result, err := executeUnderLease(ctx, backend, candidate.Requested, runOpts{
+			level: plan.Level, profile: command.profile, seedSet: plan.SeedSet,
+			reps: plan.Repeats, checksReps: plan.Repeats,
+			numCtx: plan.RequestedContext, memoryCtx: plan.RequestedContext, experiment: &binding,
+			validatePrepared: func(run *runExecution) error {
+				if run.resolved.Identity != candidate || !plan.MatchesDevice(run.result.Device.Key()) {
+					return errors.New("artifact or device changed since confirmation planning")
+				}
+				return nil
+			},
+		}, display, lease)
 		if err != nil {
 			if ctx.Err() != nil {
 				fmt.Fprintln(os.Stderr, "\ninterrupted")
 				return exitInterrupt
 			}
 			errPrint("confirmation point failed: "+err.Error(),
-				fmt.Sprintf("%d completed point(s) remain saved; no confirmation bundle was created", len(results)),
+				fmt.Sprintf("%d completed point(s) remain saved; no confirmation bundle was created", slot),
 				"resolve the failure and start a new predeclared confirmation")
 			return exitError
 		}
@@ -249,8 +271,13 @@ func executeConfirmationPlan(ctx context.Context, backend llm.Backend, plan expe
 			return exitError
 		}
 		fmt.Fprintf(os.Stderr, "  saved    %s\n", terminalText(path))
-		results = append(results, result)
+		results[position-1] = result
 	}
+	return finishConfirmationExperiment(plan, spec, results, command.mode)
+}
+
+func finishConfirmationExperiment(plan experiment.ConfirmationPlan, spec decision.DecisionSpec,
+	results []*record.Record, mode string) int {
 	bundle, err := experiment.NewConfirmationBundle(plan, spec, results)
 	if err != nil {
 		errPrint("could not analyze confirmation: "+err.Error(), "the sealed point records remain saved", "")
@@ -262,7 +289,7 @@ func executeConfirmationPlan(ctx context.Context, backend llm.Backend, plan expe
 		return exitError
 	}
 	fmt.Fprintf(os.Stderr, "  bundle   %s\n", terminalText(path))
-	return renderConfirmationExperiment(bundle, command.mode)
+	return renderConfirmationExperiment(bundle, mode)
 }
 
 type workloadCommand struct {
