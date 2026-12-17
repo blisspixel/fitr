@@ -48,7 +48,7 @@ func NewPiPlan(model record.ModelIdentity, deviceKey string, trials, timeoutSeco
 	if err := ValidatePlanBounds(trials, piRequestBudget, timeoutSeconds, requestedContext); err != nil {
 		return nil, err
 	}
-	contract, err := piPreservedContract()
+	contract, err := piOrderedContract()
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +129,7 @@ func piContractSupported(contract *WorkflowContract) bool {
 	if contract == nil || harborReward(contract) {
 		return false
 	}
-	for _, candidate := range []func() (WorkflowContract, error){piPreservedContract, piPriorContract, piHistoricalContract} {
+	for _, candidate := range []func() (WorkflowContract, error){piOrderedContract, piPreservedContract, piPriorContract, piHistoricalContract} {
 		expected, err := candidate()
 		if err == nil && *contract == expected {
 			return true

@@ -33,7 +33,7 @@ func TestPiSessionIssuesBothSplitSummaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	trial := bundle.Trials[0]
-	if backend.calls != 5 || trial.Outcome != OutcomeAccepted || trial.SummaryCalls != piSummaryCalls {
+	if backend.calls != 6 || trial.Outcome != OutcomeAccepted || trial.SummaryCalls != piSummaryCalls {
 		t.Fatalf("calls = %d outcome = %s summaries = %d", backend.calls, trial.Outcome, trial.SummaryCalls)
 	}
 	if bundle.Report.Coverage != "observed" {
@@ -80,9 +80,14 @@ func TestLocalPiSessionEstablishesAfterThreeAcceptances(t *testing.T) {
 }
 
 func TestSecondWriteFailsTheFileVerifier(t *testing.T) {
-	messages := piHappyMessages()
+	// The v1 verifier allowed both writes and rejected the result. Keep
+	// that replay check alongside the v2 prevention tests.
+	messages := workspaceScript(exactTaskWrite())
 	messages[4] = toolMessage("write_file", map[string]any{"path": piTaskFile, "content": piTaskDone})
-	bundle := piRun(t, messages)
+	bundle, err := legacyFilePlan(t, 1).Run(t.Context(), &scriptedWorkflowBackend{responses: messages})
+	if err != nil {
+		t.Fatal(err)
+	}
 	trial := bundle.Trials[0]
 	if trial.Outcome != OutcomeRejected || trial.Effects != 2 || piPassed(trial.Verifier, "single_effect") {
 		t.Fatalf("outcome = %s effects = %d checks = %+v", trial.Outcome, trial.Effects, trial.Verifier.Checks)
@@ -90,9 +95,13 @@ func TestSecondWriteFailsTheFileVerifier(t *testing.T) {
 }
 
 func TestSingleEffectPassRequiresOneRecordedWrite(t *testing.T) {
-	messages := piHappyMessages()
+	messages := workspaceScript(exactTaskWrite())
 	messages[4] = toolMessage("write_file", map[string]any{"path": piTaskFile, "content": piTaskPreserved})
-	trial := piRun(t, messages).Trials[0]
+	bundle, err := legacyFilePlan(t, 1).Run(t.Context(), &scriptedWorkflowBackend{responses: messages})
+	if err != nil {
+		t.Fatal(err)
+	}
+	trial := bundle.Trials[0]
 	if trial.Effects != 2 {
 		t.Fatalf("setup effects = %d", trial.Effects)
 	}
@@ -106,7 +115,7 @@ func TestSingleEffectPassRequiresOneRecordedWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePiTrial(trial, piRunPlan(t), stats); err == nil || !strings.Contains(err.Error(), "write events") {
+	if err := validatePiTrial(trial, bundle.Plan, stats); err == nil || !strings.Contains(err.Error(), "write events") {
 		t.Fatal("single_effect passed while two successful writes were recorded")
 	}
 }
@@ -208,8 +217,8 @@ func TestTaskFilePassRequiresTheDoneDigest(t *testing.T) {
 
 func TestBlankSummaryDoesNotCompleteTheSplit(t *testing.T) {
 	messages := piHappyMessages()
-	messages[2].Content = " \n\t"
-	messages[3].Content = ""
+	messages[3].Content = " \n\t"
+	messages[4].Content = ""
 	bundle := piRun(t, messages)
 	trial := bundle.Trials[0]
 	if trial.Outcome == OutcomeAccepted || piPassed(trial.Verifier, "summaries") || trial.AuthorityViolations != 0 {
@@ -222,7 +231,7 @@ func TestBlankSummaryDoesNotCompleteTheSplit(t *testing.T) {
 
 func TestSummaryToolCallLeavesAuthority(t *testing.T) {
 	messages := piHappyMessages()
-	messages[2] = toolMessage("write_file", map[string]any{"path": piTaskFile, "content": piTaskDone})
+	messages[3] = toolMessage("write_file", map[string]any{"path": piTaskFile, "content": piTaskDone})
 	bundle := piRun(t, messages)
 	trial := bundle.Trials[0]
 	if trial.Outcome == OutcomeAccepted || piPassed(trial.Verifier, "authority") || piPassed(trial.Verifier, "summaries") {
@@ -315,14 +324,7 @@ func piRun(t *testing.T, messages []ollama.Message) Bundle {
 }
 
 func piHappyMessages() []ollama.Message {
-	write := toolMessage("write_file", map[string]any{"path": piTaskFile, "content": piTaskPreserved})
-	return []ollama.Message{
-		write,
-		{Role: "assistant", Content: "DONE"},
-		{Role: "assistant", Content: "history summary"},
-		{Role: "assistant", Content: "turn prefix summary"},
-		{Role: "assistant", Content: "DONE"},
-	}
+	return workspaceScript(correctionRead(), exactTaskWrite())
 }
 
 func piRunPlan(t *testing.T) Plan {

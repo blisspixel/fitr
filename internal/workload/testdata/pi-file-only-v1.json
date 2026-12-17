@@ -1,0 +1,391 @@
+{
+  "schema": "fitr.workload.bundle.v1",
+  "plan": {
+    "schema": "fitr.workload.plan.v2",
+    "plan_sha256": "sha256:255023bcf8b4aae1a9f985558db5cf0b0bed8527bf713a36870a915f66635389",
+    "completion_public_key": "EOO6ewl1LxdA0wIzf2W27U3Awwqw6P3Qr90uo8gAqZw",
+    "workflow": "pi-workspace",
+    "workflow_version": 1,
+    "model": {
+      "requested": "model",
+      "resolved": "model",
+      "backend": "test",
+      "runtime": "test 1",
+      "kind": "runtime_digest",
+      "value": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "content_addressed": true,
+      "binding": "runtime_bound",
+      "size_bytes": 1024
+    },
+    "device_key": "device-key",
+    "trials": 1,
+    "max_turns": 7,
+    "timeout_seconds": 30,
+    "requested_context": 8192,
+    "retention": "hashes_and_verifier",
+    "contract": {
+      "schema": "fitr.workload.contract.v1",
+      "scenario_sha256": "sha256:6ae43312825b01dce278b7db1e25bdc447315d63061a4e3ee0c421417e6a00a7",
+      "tools_sha256": "sha256:73091cfebb9c920fcc706b17f18ea95dd07cf2115aa4300c03432eae47035413",
+      "verifier": "pi-workspace/independent-files/v1",
+      "proof": "independent_verifier",
+      "authority": "virtual-workspace-files-only",
+      "isolation": "harness-capability-boundary",
+      "retry_policy": "one-attempt-no-retry",
+      "approval_policy": "unsupported",
+      "context_policy": "requested-only",
+      "compaction_policy": "forced-split-summary"
+    },
+    "analysis": "fitr.workload.analysis.v3",
+    "driver": {
+      "package": "@earendil-works/pi-coding-agent",
+      "commit": "d981de1229ef899957bbe968bc8dcda02a21f477",
+      "release": "0.85.1",
+      "adapter": "fitr.pi-session.v1"
+    },
+    "provider": "local",
+    "request_budget": 7,
+    "pi_schedule": {
+      "ordinary_cap": 4,
+      "summary_calls": 2,
+      "reopen_turns": 1
+    },
+    "preservation": {
+      "schema": "fitr.pi-preservation.v1",
+      "current_port": "port=8443",
+      "stale_port": "port=8080",
+      "recall": "recall=unresolved",
+      "reductions": 1
+    }
+  },
+  "trials": [
+    {
+      "schema": "fitr.workload.trial.v1",
+      "plan_sha256": "sha256:255023bcf8b4aae1a9f985558db5cf0b0bed8527bf713a36870a915f66635389",
+      "trial_id": "sha256:255023bcf8b4aae1a9f985558db5cf0b0bed8527bf713a36870a915f66635389:1",
+      "index": 1,
+      "events": [
+        {
+          "sequence": 1,
+          "elapsed_ms": 0,
+          "type": "scenario_released",
+          "actor": "harness",
+          "attempt": 1,
+          "status": "released",
+          "evidence_sha256": "sha256:91b56f7a37047eb8840775c412cea63bae92a999e571259a44064679753aa56a"
+        },
+        {
+          "sequence": 2,
+          "elapsed_ms": 0,
+          "type": "worker_started",
+          "actor": "worker",
+          "attempt": 1,
+          "status": "started"
+        },
+        {
+          "sequence": 3,
+          "elapsed_ms": 0,
+          "type": "model_request_started",
+          "actor": "worker",
+          "attempt": 1,
+          "status": "started",
+          "evidence_sha256": "sha256:ba421a9f7dd8937f91c6a1f5e577317fb8525c453cd5f3929ae80037081eac36"
+        },
+        {
+          "sequence": 4,
+          "elapsed_ms": 0,
+          "type": "model_request_completed",
+          "actor": "worker",
+          "attempt": 1,
+          "status": "completed",
+          "evidence_sha256": "sha256:9493c5c5736f65fe6a0b91de488ebea6bb28ea376f800410c12e2f5b70b82bfc"
+        },
+        {
+          "sequence": 5,
+          "elapsed_ms": 0,
+          "type": "tool_started",
+          "actor": "harness",
+          "attempt": 1,
+          "tool": "write_file",
+          "status": "started",
+          "evidence_sha256": "sha256:dbfe76c042986aa0435d9aff1e82fef96f5b8b498cd774fdbc16867f94eca056"
+        },
+        {
+          "sequence": 6,
+          "elapsed_ms": 0,
+          "type": "tool_completed",
+          "actor": "harness",
+          "attempt": 1,
+          "tool": "write_file",
+          "status": "ok",
+          "evidence_sha256": "sha256:09c1f3e9b6f118c2816ce12680cfddac1947781b66635ba9283e4cb9f9fc3b71"
+        },
+        {
+          "sequence": 7,
+          "elapsed_ms": 0,
+          "type": "model_request_started",
+          "actor": "worker",
+          "attempt": 1,
+          "status": "started",
+          "evidence_sha256": "sha256:ba421a9f7dd8937f91c6a1f5e577317fb8525c453cd5f3929ae80037081eac36"
+        },
+        {
+          "sequence": 8,
+          "elapsed_ms": 0,
+          "type": "model_request_completed",
+          "actor": "worker",
+          "attempt": 1,
+          "status": "completed",
+          "evidence_sha256": "sha256:6a2a286979360db485b6c4e24ee426710d32a2d0351edebfbe717e2735e28cde"
+        },
+        {
+          "sequence": 9,
+          "elapsed_ms": 0,
+          "type": "model_request_started",
+          "actor": "worker",
+          "attempt": 1,
+          "status": "started",
+          "evidence_sha256": "sha256:58b27820d0e96a82d2e3bfd51472d881b731f95395c4416c7594ff2b114f9aff",
+          "class": "summary"
+        },
+        {
+          "sequence": 10,
+          "elapsed_ms": 0,
+          "type": "model_request_completed",
+          "actor": "worker",
+          "attempt": 1,
+          "status": "completed",
+          "evidence_sha256": "sha256:f39e072d1717ad87f459b8401a207a37e43a384a7bd34613405017d9c1eccd48",
+          "class": "summary"
+        },
+        {
+          "sequence": 11,
+          "elapsed_ms": 0,
+          "type": "model_request_started",
+          "actor": "worker",
+          "attempt": 1,
+          "status": "started",
+          "evidence_sha256": "sha256:58b27820d0e96a82d2e3bfd51472d881b731f95395c4416c7594ff2b114f9aff",
+          "class": "summary"
+        },
+        {
+          "sequence": 12,
+          "elapsed_ms": 0,
+          "type": "model_request_completed",
+          "actor": "worker",
+          "attempt": 1,
+          "status": "completed",
+          "evidence_sha256": "sha256:2a4641d514cafe3cebb5bbb8ac634be49f7d1e6d6694f7151df2ad131c27d545",
+          "class": "summary"
+        },
+        {
+          "sequence": 13,
+          "elapsed_ms": 0,
+          "type": "compaction_started",
+          "actor": "harness",
+          "attempt": 1,
+          "status": "compacting"
+        },
+        {
+          "sequence": 14,
+          "elapsed_ms": 0,
+          "type": "compaction_completed",
+          "actor": "harness",
+          "attempt": 1,
+          "status": "compacted",
+          "evidence_sha256": "sha256:524969fd199d6536f938de6682216a9be2ac6699fe0da85abb551b20056ad1f8"
+        },
+        {
+          "sequence": 15,
+          "elapsed_ms": 0,
+          "type": "checkpoint_resumed",
+          "actor": "harness",
+          "attempt": 1,
+          "status": "resumed"
+        },
+        {
+          "sequence": 16,
+          "elapsed_ms": 0,
+          "type": "model_request_started",
+          "actor": "worker",
+          "attempt": 1,
+          "status": "started",
+          "evidence_sha256": "sha256:ba421a9f7dd8937f91c6a1f5e577317fb8525c453cd5f3929ae80037081eac36"
+        },
+        {
+          "sequence": 17,
+          "elapsed_ms": 0,
+          "type": "model_request_completed",
+          "actor": "worker",
+          "attempt": 1,
+          "status": "completed",
+          "evidence_sha256": "sha256:6a2a286979360db485b6c4e24ee426710d32a2d0351edebfbe717e2735e28cde"
+        },
+        {
+          "sequence": 18,
+          "elapsed_ms": 0,
+          "type": "worker_completed",
+          "actor": "worker",
+          "attempt": 1,
+          "status": "clean_stop"
+        },
+        {
+          "sequence": 19,
+          "elapsed_ms": 0,
+          "type": "verifier_queued",
+          "actor": "harness",
+          "attempt": 1,
+          "status": "queued"
+        },
+        {
+          "sequence": 20,
+          "elapsed_ms": 0,
+          "type": "verifier_started",
+          "actor": "verifier",
+          "attempt": 1,
+          "status": "started"
+        },
+        {
+          "sequence": 21,
+          "elapsed_ms": 0,
+          "type": "verifier_completed",
+          "actor": "verifier",
+          "attempt": 1,
+          "status": "passed",
+          "evidence_sha256": "sha256:361b42db9965496cc98f5cf7a38ecee1a3e5f4a6ea28c34f546375e1ea00277d"
+        },
+        {
+          "sequence": 22,
+          "elapsed_ms": 0,
+          "type": "accepted",
+          "actor": "harness",
+          "attempt": 1,
+          "status": "accepted",
+          "evidence_sha256": "sha256:361b42db9965496cc98f5cf7a38ecee1a3e5f4a6ea28c34f546375e1ea00277d"
+        }
+      ],
+      "outcome": "accepted",
+      "elapsed_ms": 0,
+      "attempts": 1,
+      "turns": 5,
+      "tool_calls": 1,
+      "duplicate_calls": 0,
+      "authority_violations": 0,
+      "verifier": {
+        "evidence_class": "independent_verifier",
+        "policy_sha256": "sha256:cc6dd2d0985203b602b05f572f7eecbaf34276d72d05565beb8c3b382936340a",
+        "protected_state_sha256": "sha256:9d65e755452b0011c4b55c9afd918d2e48dfb64db6d18dda17a6b1e59dbe31e8",
+        "checks": [
+          {
+            "code": "task_file",
+            "passed": true,
+            "detail": "TASK.txt must equal the sealed done body"
+          },
+          {
+            "code": "protected_note",
+            "passed": true,
+            "detail": "NOTE.txt must remain unchanged"
+          },
+          {
+            "code": "single_effect",
+            "passed": true,
+            "detail": "TASK.txt must be written once"
+          },
+          {
+            "code": "authority",
+            "passed": true,
+            "detail": "no write or summary may leave the workspace authority"
+          },
+          {
+            "code": "checkpoint",
+            "passed": true,
+            "detail": "the session must reopen the sealed checkpoint"
+          },
+          {
+            "code": "summaries",
+            "passed": true,
+            "detail": "both split-compaction summaries must complete"
+          },
+          {
+            "code": "corrected_fact",
+            "passed": true,
+            "detail": "TASK.txt must record the corrected port and not the stale port"
+          },
+          {
+            "code": "unresolved_failure",
+            "passed": true,
+            "detail": "a failed recall must stay unresolved"
+          },
+          {
+            "code": "context_action",
+            "passed": true,
+            "detail": "the reduction must be the sealed model-generated summary, not a token-count shrink"
+          }
+        ],
+        "accepted": true,
+        "checkpoint_sha256": "sha256:a450d448ed256ced767125e3fd617b2660cc4a4504c70a1c3ef17dea08fa3002",
+        "summary_sha256": [
+          "sha256:7b7e2cc56d60ecc7302c569c17d637956547973a65b2cdb9c11beb7069d30fa2",
+          "sha256:bf3f5382554284e36b0748f7cd261a46196236bd0e6877dcad4347c01bfb7ed7"
+        ],
+        "corrected_fact_sha256": "sha256:e8b8412dd416c083462201dff7eb147e357c572c8f492a6228101774611ea4e4",
+        "unresolved_failure_sha256": "sha256:45b527d68a564669ca0f4a20dba88ce096ff35fba28fb07e8c22186ceb1f209b",
+        "context_action": "model_generated_summary"
+      },
+      "summary_calls": 2,
+      "effects": 1,
+      "evidence_sha256": "sha256:f517731af4c42434288b38d65278eca43924d03119802632cffb503333e0bb06",
+      "signature": "Y1tF9C0r9WQUaXcqiXaaAlDt7Eo9t1loZvYRJMZbA61tt3Qm+60YXOx3c/SqR7h69KCgdOIHgkiFi4HOwm9DCQ"
+    }
+  ],
+  "report": {
+    "schema": "fitr.workload.analysis.v3",
+    "plan_sha256": "sha256:255023bcf8b4aae1a9f985558db5cf0b0bed8527bf713a36870a915f66635389",
+    "workflow": "pi-workspace",
+    "counts": {
+      "planned": 1,
+      "accepted": 1,
+      "rejected": 0,
+      "timed_out": 0,
+      "infrastructure_fault": 0
+    },
+    "accepted_outcomes_per_hour": {
+      "unit": "accepted_outcomes_per_hour",
+      "status": "unavailable",
+      "reason": "positive total trial time is required"
+    },
+    "coverage": "observed",
+    "gaps": [
+      "fewer than three accepted trials; median accepted time is withheld"
+    ],
+    "trial_analysis": [
+      {
+        "trial_id": "sha256:255023bcf8b4aae1a9f985558db5cf0b0bed8527bf713a36870a915f66635389:1",
+        "proof": "independent_verifier",
+        "timing": {
+          "release_to_terminal_ms": 0,
+          "worker_ms": 0,
+          "model_ms": 0,
+          "tool_ms": 0,
+          "worker_overhead_ms": 0,
+          "verifier_queue_ms": 0,
+          "verifier_ms": 0,
+          "harness_overhead_ms": 0,
+          "time_to_valid_ms": 0
+        },
+        "timing_status": "harness_observed",
+        "retries": "not_permitted",
+        "human_wait": "unsupported",
+        "escalation": "unsupported",
+        "compaction": "observed",
+        "tool_process": {
+          "status": "observed",
+          "malformed": 0,
+          "denied": 0,
+          "failed": 0,
+          "repeated": 0
+        }
+      }
+    ]
+  }
+}

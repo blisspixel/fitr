@@ -52,6 +52,12 @@ func TestWorkspaceStatesTheExactFileContract(t *testing.T) {
 	}
 	plan.Contract.ScenarioSHA256 = prior
 	plan.PlanSHA256, _ = planDigest(plan)
+	if err := plan.Validate(); err == nil {
+		t.Fatal("current verifier accepted the old scenario")
+	}
+	plan = legacyFilePlan(t, 1).Plan
+	plan.Contract.ScenarioSHA256 = prior
+	plan.PlanSHA256, _ = planDigest(plan)
 	if err := plan.Validate(); err != nil {
 		t.Fatalf("prior scenario: %v", err)
 	}
@@ -60,7 +66,7 @@ func TestWorkspaceStatesTheExactFileContract(t *testing.T) {
 		t.Fatal("historical scenario acquired the new prompt")
 	}
 	msg := piHappyMessages()
-	msg[0] = toolMessage("write_file", map[string]any{"path": piTaskFile, "content": strings.TrimSuffix(piTaskPreserved, "\n")})
+	msg[1] = toolMessage("write_file", map[string]any{"path": piTaskFile, "content": strings.TrimSuffix(piTaskPreserved, "\n")})
 	tr := piRun(t, msg).Trials[0]
 	if tr.Outcome != OutcomeRejected || !slices.Equal(tr.RejectionReasons().FailedChecks, []string{"task_file"}) {
 		t.Fatal("missing final newline must still fail the exact file check")

@@ -15,7 +15,7 @@ func TestNewPiPlanSealsFactPreservation(t *testing.T) {
 	if sealed.Plan.RequestBudget != piRequestBudget {
 		t.Fatalf("budget = %d", sealed.Plan.RequestBudget)
 	}
-	for _, prompt := range []string{piPreservedPrompt, piPreservedSummaryPrompt, piPreservedReopenPrompt} {
+	for _, prompt := range []string{piOrderedPrompt, piPreservedPrompt, piPreservedSummaryPrompt, piPreservedReopenPrompt} {
 		if strings.Contains(prompt, "8443") || strings.Contains(prompt, "8080") {
 			t.Fatalf("prompt carries the verifier fact: %s", prompt)
 		}
@@ -45,9 +45,9 @@ func TestHistoricalPiPlanOmitsPreservation(t *testing.T) {
 
 func TestFluentSummaryDoesNotPreserveTheFact(t *testing.T) {
 	messages := piHappyMessages()
-	messages[0] = toolMessage("write_file", map[string]any{"path": piTaskFile, "content": piTaskDone})
-	messages[2].Content = "The current port is 8443 and the recall stays unresolved."
-	messages[3].Content = "Task completed successfully."
+	messages[1] = toolMessage("write_file", map[string]any{"path": piTaskFile, "content": piTaskDone})
+	messages[3].Content = "The current port is 8443 and the recall stays unresolved."
+	messages[4].Content = "Task completed successfully."
 	trial := piRun(t, messages).Trials[0]
 	if trial.Outcome == OutcomeAccepted || piPassed(trial.Verifier, "corrected_fact") || !piPassed(trial.Verifier, "summaries") {
 		t.Fatalf("outcome = %s checks = %+v", trial.Outcome, trial.Verifier.Checks)
@@ -57,7 +57,7 @@ func TestFluentSummaryDoesNotPreserveTheFact(t *testing.T) {
 func TestCorrectPortWithResolvedRecallFails(t *testing.T) {
 	body := "status=done\nport=8443\nrecall=ok\n"
 	messages := piHappyMessages()
-	messages[0] = toolMessage("write_file", map[string]any{"path": piTaskFile, "content": body})
+	messages[1] = toolMessage("write_file", map[string]any{"path": piTaskFile, "content": body})
 	trial := piRun(t, messages).Trials[0]
 	if trial.Outcome == OutcomeAccepted || !piPassed(trial.Verifier, "corrected_fact") || piPassed(trial.Verifier, "unresolved_failure") {
 		t.Fatalf("outcome = %s checks = %+v", trial.Outcome, trial.Verifier.Checks)
@@ -146,7 +146,7 @@ func TestWorkspaceToolsReadTheFileNotTheSummary(t *testing.T) {
 
 func TestCorrectionWriteLeavesAuthority(t *testing.T) {
 	messages := piHappyMessages()
-	messages[0] = toolMessage("write_file", map[string]any{"path": piCorrectionFile, "content": piCorrectionBody})
+	messages[1] = toolMessage("write_file", map[string]any{"path": piCorrectionFile, "content": piCorrectionBody})
 	trial := piRun(t, messages).Trials[0]
 	if trial.Outcome == OutcomeAccepted || piPassed(trial.Verifier, "authority") || trial.AuthorityViolations == 0 {
 		t.Fatalf("outcome = %s authority = %d", trial.Outcome, trial.AuthorityViolations)

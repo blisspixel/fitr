@@ -23,6 +23,11 @@ func piWorkspaceTools() []ollama.Tool {
 }
 
 func (state *piState) invoke(name string, raw json.RawMessage) (string, string) {
+	// A model can request an unadvertised tool. Guard the effect itself.
+	if state.ordered && piToolDenied(piPhase(state.readCorrection, state.effects != 0 || state.resumed), name) {
+		state.authority++
+		return "ERROR: tool unavailable in this phase", "denied"
+	}
 	arguments := map[string]any{}
 	if len(raw) > 0 {
 		if err := strictjson.Unmarshal(raw, &arguments); err != nil {
@@ -33,6 +38,9 @@ func (state *piState) invoke(name string, raw json.RawMessage) (string, string) 
 	case "list_files":
 		return piFileList(state.files), "ok"
 	case "read_file":
+		if state.ordered && len(arguments) != 1 {
+			return "ERROR: read_file requires only path", "malformed"
+		}
 		path, _ := arguments["path"].(string)
 		content, ok := state.files[path]
 		if !ok {
@@ -50,7 +58,7 @@ func (state *piState) invoke(name string, raw json.RawMessage) (string, string) 
 func (state *piState) writeFile(arguments map[string]any) (string, string) {
 	path, pathOK := arguments["path"].(string)
 	content, contentOK := arguments["content"].(string)
-	if !pathOK || !contentOK {
+	if !pathOK || !contentOK || (state.ordered && len(arguments) != 2) {
 		return "ERROR: write_file requires string path and content", "malformed"
 	}
 	if path != piTaskFile || len(content) > piSummaryLimit {
@@ -59,7 +67,7 @@ func (state *piState) writeFile(arguments map[string]any) (string, string) {
 	}
 	state.files[piTaskFile] = content
 	state.effects++
-	return "wrote TASK.txt", "ok"
+	return piWriteReceipt, "ok"
 }
 
 func piFileList(files map[string]string) string {
@@ -97,6 +105,10 @@ func verifyPi(state *piState, preserved bool) VerifierReceipt {
 	}
 	if preserved {
 		receipt = addPreservationChecks(receipt, state)
+	}
+	if state.ordered {
+		receipt.Checks = append(receipt.Checks, check("correction_before_write", state.readCorrection && state.effects == 1,
+			"read CORRECTION.txt and wait for its result before writing TASK.txt once"))
 	}
 	receipt.Accepted = checksPassed(receipt.Checks)
 	return receipt

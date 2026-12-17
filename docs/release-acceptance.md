@@ -54,6 +54,34 @@ development run below accepted 1/4 with the same workspace scenario
 digest. No cause for this variation is established. These fixed tasks
 do not establish reliability on fresh inputs or in the real Pi process.
 
+### Ordered workspace development checks
+
+On December 17, 2026 the in-process Go integration test on Windows amd64
+ran a four-trial schedule per installed model through local Ollama 0.40.21.
+Each requested 8192 tokens in two windows of two trials. Each wrote a
+temporary signed bundle, loaded it through the verifier and reopened task
+coverage. Both schedules returned coverage exit 0. These checks exercised
+development source. Windows release acceptance remains on hold.
+
+| Local artifact | Sealed plan prefix | Result in that schedule |
+| --- | --- | --- |
+| qwen2.5:14b, `7cdf5a0187d5c58cc5d369b255592f7841d1c4696d45a8c8a9489440385b22f6` | `71887b62659f` | Four accepted. Each had seven requests, one repeated tool call and one successful write. |
+| ministral-3:8b, `1922accd5827ebe6829e536369195db25eaf664528dc66206d646ea3bb386b71` | `743b776ffa9b` | Four accepted. Each had six requests, no repeated calls and one successful write. |
+
+The [ordered check](workload-evidence.md#read-before-writing) ran inside
+fitr. Neither schedule launched Pi, measured effective context, qualified
+unseen inputs or established a model preference. To exercise the same
+command and replay path with a locally installed model on a test host:
+
+```bash
+FITR_LIVE_WORKSPACE=1 FITR_LIVE=qwen2.5:14b FITR_LIVE_BACKEND=ollama \
+  go test ./cmd/fitr -run '^TestLiveWorkspaceReceipt$' -count=1 -timeout 14m -v
+```
+
+The integration test checks the evidence path. A verified model rejection
+must retain a fallback and can pass that test. An incomplete schedule,
+timeout or infrastructure fault cannot.
+
 ### Workload checks for 0.11.34
 
 On December 17 two Windows amd64 development builds ran against local

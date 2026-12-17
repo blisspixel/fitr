@@ -26,7 +26,46 @@ import (
 
 	"github.com/blisspixel/fitr/internal/eval"
 	"github.com/blisspixel/fitr/internal/llm"
+	"github.com/blisspixel/fitr/internal/workload"
 )
+
+// Keep the additional four-trial schedule opt-in even on a live smoke run.
+// A verified rejection is a valid outcome. Transport failures cannot pass.
+func TestLiveWorkspaceReceipt(t *testing.T) {
+	if os.Getenv("FITR_LIVE_WORKSPACE") != "1" {
+		t.Skip("set FITR_LIVE_WORKSPACE=1 and FITR_LIVE=<model> to exercise workload receipts")
+	}
+	ctx := t.Context()
+	model, backend, _ := liveBackend(t, ctx)
+	root := t.TempDir()
+	t.Setenv("FITR_RESULTS", root)
+	code := cmdExperiment(ctx, []string{"workload", model, "--backend", backend, "--workflow", workload.PiWorkflowID,
+		"--ctx", "8192", "-n", "4", "--window-trials", "2", "--display", "none"})
+	paths, err := filepath.Glob(filepath.Join(root, ".experiments", "workload-*.json"))
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("workload exit %d, receipts %d, error %v", code, len(paths), err)
+	}
+	b, err := workload.LoadBundle(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := b.Report.Counts
+	if !b.Plan.OrderedWorkspace() || len(b.Report.Windows) != 2 || c.Planned != 4 ||
+		c.Accepted+c.Rejected != 4 || code != workloadExitCode(c) {
+		t.Fatalf("incomplete workload receipt: exit %d counts %+v", code, c)
+	}
+	for _, trial := range b.Trials {
+		t.Logf("trial %d %s requests=%d effects=%d repeated=%d authority=%d reasons=%+v", trial.Index,
+			trial.Outcome, trial.Turns, trial.Effects, trial.DuplicateCalls, trial.AuthorityViolations, trial.RejectionReasons())
+	}
+	want := exitOK
+	if c.Rejected > 0 {
+		want = exitUnresolved
+	}
+	if got := cmdExperiment(ctx, []string{"coverage", "--workflows", workload.PiWorkflowID, paths[0], "--display", "none"}); got != want {
+		t.Fatalf("replayed coverage exit %d, want %d", got, want)
+	}
+}
 
 func TestLiveBackendSelectionIsExplicit(t *testing.T) {
 	t.Run("Ollama remains the default", func(t *testing.T) {

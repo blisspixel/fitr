@@ -44,6 +44,10 @@ func TestPiWorkspaceTextProjectsTheSealedProof(t *testing.T) {
 	policyText := workloadPlain(t, policy.Plan)
 	piText := workloadPlain(t, pi.Plan)
 	const policyProof = "deterministic assertion; retries not permitted; human wait and escalation unsupported"
+	if !strings.Contains(strings.Join(strings.Fields(piText), " "), "wait for the result before writing TASK.txt") ||
+		strings.Contains(policyText, "CORRECTION.txt") {
+		t.Fatalf("workspace write order missing or leaked into policy output: %s", piText)
+	}
 	if collapsed := strings.Join(strings.Fields(policyText), " "); !strings.Contains(collapsed, policyProof) || strings.Contains(policyText, "does not launch Pi") {
 		t.Fatalf("policy-repair text changed its sealed proof:\n%s", policyText)
 	}
