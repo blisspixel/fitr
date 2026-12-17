@@ -157,7 +157,10 @@ set -eu
 # Release metadata and digest verification, held asset checks and staged
 # file rechecks add 4,608 bytes in the Windows amd64 Go 1.27.5 build
 # (17,884,160 -> 17,888,768). No new modules. Retain 936 bytes of headroom.
-max_bytes=17889704
+# Offline depth and paired timing replay, exact build expectations and
+# complete stop validation add 14,848 bytes on Windows amd64 with Go 1.27.5
+# (17,888,768 -> 17,903,616). No new modules. Keep 936 bytes of headroom.
+max_bytes=17904552
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

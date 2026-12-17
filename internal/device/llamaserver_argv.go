@@ -253,7 +253,7 @@ func sanitizeLlamaOptionValue(raw string, spec llamaOptSpec) string {
 			return raw
 		}
 	case "LLAMA_ARG_SPEC_TYPE":
-		if validSpecTypes(raw) {
+		if ValidSpecTypes(raw) {
 			return raw
 		}
 	case "LLAMA_ARG_CHAT_TEMPLATE", "LLAMA_ARG_OVERRIDE_TENSOR":
@@ -272,7 +272,8 @@ func sanitizeLlamaOptionValue(raw string, spec llamaOptSpec) string {
 	return "value_sha256:" + hex.EncodeToString(sum[:])
 }
 
-func validSpecTypes(raw string) bool {
+// ValidSpecTypes recognizes modes that can appear in listener observations.
+func ValidSpecTypes(raw string) bool {
 	for mode := range strings.SplitSeq(raw, ",") {
 		switch mode {
 		case "none", "draft-simple", "draft-eagle3", "draft-mtp", "draft-dflash", "draft-dspark", "draft-dflash2", "draft-lilicorr",
@@ -290,6 +291,22 @@ type ExpectedBuild struct {
 	Commit             string   `json:"commit,omitempty"`
 	SystemInfoContains []string `json:"system_info_contains,omitempty"`
 	SystemInfoAbsent   []string `json:"system_info_absent,omitempty"`
+}
+
+// Meaningful refuses empty declarations and conditions that would be
+// silently skipped when checking the server's reported build features.
+func (e ExpectedBuild) Meaningful() bool {
+	if e.Commit != "" && strings.TrimSpace(e.Commit) == "" {
+		return false
+	}
+	for _, features := range [][]string{e.SystemInfoContains, e.SystemInfoAbsent} {
+		for _, feature := range features {
+			if strings.TrimSpace(feature) == "" {
+				return false
+			}
+		}
+	}
+	return e.Commit != "" || len(e.SystemInfoContains)+len(e.SystemInfoAbsent) > 0
 }
 
 // BuildExpectationResult reports whether runtime build metadata matched the
@@ -362,7 +379,7 @@ func (f Fingerprint) SpeculationNote() string {
 	if mode == "" && f.Config["LLAMA_ARG_MODEL_DRAFT"] == "" {
 		return ""
 	}
-	if !validSpecTypes(mode) {
+	if !ValidSpecTypes(mode) {
 		mode = "unresolved"
 	}
 	return "speculative decoding setting " + mode + ". Draft acceptance unobserved."
@@ -391,7 +408,7 @@ func (f Fingerprint) MatchesDraftPaths(target, draft string) bool {
 // SpeculationMode never exposes unknown raw launch arguments.
 func (f Fingerprint) SpeculationMode() string {
 	mode := f.Config["LLAMA_ARG_SPEC_TYPE"]
-	if f.ConfigSource != ConfigSourceLlamaStartup || !validSpecTypes(mode) {
+	if f.ConfigSource != ConfigSourceLlamaStartup || !ValidSpecTypes(mode) {
 		return "unobserved"
 	}
 	return mode

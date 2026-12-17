@@ -51,6 +51,7 @@ compare:
   fitr decide --depth-report depth.json --spec cold.json
   fitr experiment depth <model.gguf> --live --artifact PATH --content PATH --endpoint URL --targets N,N --out FILE
   fitr experiment ab --live --a URL --b URL --artifact PATH --content PATH --depths N,N --rounds 4 --out FILE
+  fitr experiment replay <report.json>
   fitr experiment context <model> --ctx 4096,8192,... [-k N]
   fitr experiment quant <result.json> <result.json>... --spec decision.json [--lineage conversion.json]
   fitr experiment confirm <model-a> <model-b> --spec decision.json [--ctx N] [-k N] [--min-gap F] [--noise-from result.json]

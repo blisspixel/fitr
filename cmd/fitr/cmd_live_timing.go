@@ -286,7 +286,11 @@ func (r *timingRun) output(report any, plain string, ok bool) int {
 	if !saveTimingJSON(r.out, report) {
 		return exitError
 	}
-	switch render.Resolve(r.mode) {
+	return displayTiming(r.mode, report, plain, ok)
+}
+
+func displayTiming(mode string, report any, plain string, ok bool) int {
+	switch render.Resolve(mode) {
 	case "json":
 		if writeExperimentJSON(report) != 0 {
 			return exitError

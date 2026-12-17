@@ -1,33 +1,22 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 
 	"github.com/blisspixel/fitr/internal/boundedio"
 	"github.com/blisspixel/fitr/internal/decision"
-	"github.com/blisspixel/fitr/internal/strictjson"
 )
 
 // Depth decisions stand alone. A filename and local SHA-256 cannot join
 // these observations to a separately measured battery or a fresh role.
 func decideDepth(path string, spec decision.DecisionSpec, mode string) int {
-	raw, err := boundedio.ReadFile(path, 1<<20)
-	if err != nil || strictjson.Validate(raw) != nil {
+	raw, err := boundedio.ReadFile(path, maxTimingReportBytes)
+	if err != nil {
 		return invalidDepth()
 	}
-	var receipt depthResult
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&receipt) != nil {
-		return invalidDepth()
-	}
-	completion := receipt.Completion
-	receipt.Completion = ""
-	digest, err := autoDigest(receipt)
-	if err != nil || digest != completion || !receipt.ValidLiveMeasurements() {
+	receipt, ok := replayDepth(raw)
+	if !ok {
 		return invalidDepth()
 	}
 	evidence := receipt.DecisionEvidence()
@@ -37,7 +26,7 @@ func decideDepth(path string, spec decision.DecisionSpec, mode string) int {
 		return exitUsage
 	}
 	result.PlanSHA256 = receipt.Plan.PlanSHA256
-	result.CompletionSHA256 = completion
+	result.CompletionSHA256 = receipt.Completion
 	switch mode {
 	case "json":
 		if writeExperimentJSON(result) != exitOK {

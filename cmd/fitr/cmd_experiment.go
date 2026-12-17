@@ -51,6 +51,7 @@ const experimentUsage = `usage:
   fitr experiment depth <model.gguf> --live --endpoint URL --artifact PATH --content PATH --targets 2048,32768 [--draft-artifact PATH] --out FILE
   fitr experiment ab --live --a URL --b URL --artifact PATH --content PATH --depths 256,2048 --rounds 4 [--expected-build PATH] --out FILE
   fitr experiment ab --a LABEL --b LABEL --digest-a SHA256 --digest-b SHA256 --depths 0,32768 --rounds 4 --seed 7 [--plan-out PATH]
+  fitr experiment replay <report.json> [--display MODE]
   fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [--components] [-k N] [--out PATH]
 
 Context analysis is exploratory. Every input must be a sealed fitr result.
@@ -93,6 +94,8 @@ func cmdExperiment(ctx context.Context, args []string) int {
 		return runExperimentDepth(ctx, args[1:])
 	case "ab":
 		return runExperimentAB(ctx, args[1:])
+	case "replay":
+		return cmdExperimentReplay(args[1:])
 	case "prefix":
 		return cmdExperimentPrefix(ctx, args[1:])
 	default:

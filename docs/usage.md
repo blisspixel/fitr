@@ -1463,6 +1463,7 @@ output paths for each run.
 fitr experiment depth model.gguf --live --endpoint http://127.0.0.1:8080 \
   --artifact /models/model.gguf --content ./document.txt --targets 1024,8192 \
   --step-time-limit 120s --plan-out depth-plan.json --out depth.json
+fitr experiment replay depth.json
 fitr decide --depth-report depth.json --spec cold.json
 ```
 
@@ -1504,14 +1505,38 @@ Choose positive depths and 4 to 20 even rounds. For example, run
 fitr experiment ab --live --a http://127.0.0.1:8080 --b http://127.0.0.1:8081 \
   --artifact /models/model.gguf --content ./document.txt --depths 256,1024 \
   --rounds 4 --seed 7 --plan-out pair-plan.json --out pair.json
+fitr experiment replay pair.json --display json
 ```
 
 The seeded schedule gives each arm the first position equally often.
 `--expected-build PATH` checks observable build features before private
-content is sent. A busy peer, missing timings or drift invalidates the
+content is sent. Use exact JSON field names, omit unused fields and give
+each feature a nonblank value. For example, `{"system_info_contains":["Vulkan"]}`
+requires that text in the observed system information.
+A busy peer, missing timings or drift invalidates the
 comparison. Slot polls cannot rule out activity between samples or shared
 host load. The paired interval describes prefill throughput at that depth.
 It cannot establish a better route or more accepted work.
+
+### Reopen a timing report offline
+
+`fitr experiment replay <report.json>` reads one live depth or paired A/B
+`--out` file up to 1 MiB. You can move the file to another computer.
+Replay needs no server, original document, model file or separate plan.
+It writes nothing to disk. Use `--display none` for an exit-code check.
+
+Replay verifies the sealed schedule, cache counts, timing arithmetic and
+completion digest. It recomputes the ladder summary and maximum measured
+depth within the limit, or checks each ordered sample against its arm and
+recomputes the paired intervals and verdicts. A checksum alone cannot prove
+who ran the experiment or whether the observations are true.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | A complete report checked out. An inconclusive comparison can still be complete. |
+| 4 | The ladder stopped early. Later steps remain unmeasured. |
+| 1 | The input is unreadable, inconsistent or unsealed. A plan alone or a discarded A/B run cannot be replayed. |
+| 2 | Supply one report path and a supported display mode. |
 
 ### Paired tool checks behind a prefix
 
