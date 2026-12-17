@@ -191,11 +191,30 @@ def fixture_environment(temporary, results):
     return environment
 
 
-def prepare_fixture(binary, temporary, results):
+def build_fixture_helpers(directory):
+    # A cold Go cache can take longer than the fixture execution deadline.
+    # Build once in a separate home, outside all eight evidence stores.
+    environment = fixture_environment(directory, directory / "results")
+    helpers = {}
+    for source in (HELPER, SELECTION_HELPER):
+        target = directory / (source.stem + (".exe" if os.name == "nt" else ""))
+        run_local(["go", "build", "-o", str(target), str(source)], environment, timeout=180)
+        require(target.is_file() and not target.is_symlink(), "missing compiled fixture helper")
+        helpers[source] = (target, digest_file(target))
+    return helpers
+
+
+def run_fixture(helpers, source, temporary, results, *extra):
+    target, expected = helpers[source]
+    require(target.is_file() and not target.is_symlink() and digest_file(target) == expected,
+            "compiled fixture helper changed")
     results.mkdir()
-    saved = json.loads(run_local([
-        "go", "run", str(HELPER), str(results), str(FIXTURE),
-    ], fixture_environment(temporary, results), timeout=60))
+    environment = dict(get_default_environment(), **child_environment(temporary, results))
+    return json.loads(run_local([str(target), str(results), str(FIXTURE), *extra], environment, timeout=60))
+
+
+def prepare_fixture(binary, temporary, results, helpers):
+    saved = run_fixture(helpers, HELPER, temporary, results)
     environment = dict(get_default_environment(), **child_environment(temporary, results))
     spec = {
         "schema": "fitr.role.spec.v1", "name": "coding", "description": "private-role-canary",
@@ -224,12 +243,9 @@ def prepare_fixture(binary, temporary, results):
     return review
 
 
-def prepare_selection_fixture(binary, temporary, results, state):
+def prepare_selection_fixture(binary, temporary, results, state, helpers):
     require(state in {"qualified", "stale"}, "unknown managed selection fixture state")
-    results.mkdir()
-    saved = json.loads(run_local([
-        "go", "run", str(SELECTION_HELPER), str(results), str(FIXTURE), state,
-    ], fixture_environment(temporary, results), timeout=60))
+    saved = run_fixture(helpers, SELECTION_HELPER, temporary, results, state)
     require(saved["state"] == state and saved.get("selection") is not None,
             "managed fixture did not produce the requested selection")
     selected = saved["selection"]["selected"]
@@ -495,14 +511,14 @@ def validate_redaction(value, private_values, depth=0):
             validate_redaction(decoded, private_values, depth + 1)
 
 
-async def run_case(binary, version, mode, fixture):
+async def run_case(binary, version, mode, fixture, helpers):
     with tempfile.TemporaryDirectory(prefix="fitr-sdk-acceptance-") as raw:
         temporary = Path(raw).resolve()
         results = temporary / "results"
         if fixture == "manual":
-            expected = prepare_fixture(binary, temporary, results)
+            expected = prepare_fixture(binary, temporary, results, helpers)
         elif fixture in {"managed-qualified", "managed-stale"}:
-            expected = prepare_selection_fixture(binary, temporary, results, fixture.removeprefix("managed-"))
+            expected = prepare_selection_fixture(binary, temporary, results, fixture.removeprefix("managed-"), helpers)
         else:
             require(fixture == "empty", "unknown SDK acceptance fixture")
             expected = None
@@ -575,10 +591,12 @@ async def accept(binary):
     cases = []
     # Preserve the original empty/manual four cases, then add both managed
     # selection states under both real SDK negotiation modes.
-    for fixtures in (("empty", "manual"), ("managed-qualified", "managed-stale")):
-        for mode in MODES:
-            for fixture in fixtures:
-                cases.append(await run_case(binary, version, mode, fixture))
+    with tempfile.TemporaryDirectory(prefix="fitr-sdk-build-") as raw:
+        helpers = build_fixture_helpers(Path(raw).resolve())
+        for fixtures in (("empty", "manual"), ("managed-qualified", "managed-stale")):
+            for mode in MODES:
+                for fixture in fixtures:
+                    cases.append(await run_case(binary, version, mode, fixture, helpers))
     require(input_identities(binary) == identities, "acceptance inputs changed during the run")
     return {"schema": "fitr.acceptance.mcp-sdk.v1", "state": "passed", "scope": "official-sdk-stdio",
             "recorded_at": datetime.now(timezone.utc).isoformat(), "fitr_version": version,

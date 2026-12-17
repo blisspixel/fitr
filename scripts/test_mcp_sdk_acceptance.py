@@ -190,6 +190,54 @@ class EvidenceTests(unittest.TestCase):
 
 class ManagedFixtureTests(unittest.TestCase):
     @staticmethod
+    def selection_helper(temporary):
+        target = temporary / "selection-helper"
+        target.write_bytes(b"selection fixture")
+        return {smoke.SELECTION_HELPER: (target, smoke.digest_file(target))}
+
+    def test_modified_helper_cannot_populate_a_case(self):
+        with tempfile.TemporaryDirectory() as raw:
+            temporary = Path(raw)
+            helpers = self.selection_helper(temporary)
+            helpers[smoke.SELECTION_HELPER][0].write_bytes(b"changed")
+            with patch.object(smoke, "run_local", return_value="{}") as command, \
+                 self.assertRaisesRegex(smoke.AcceptanceError, "helper changed"):
+                smoke.run_fixture(helpers, smoke.SELECTION_HELPER, temporary, temporary / "results", "stale")
+            command.assert_not_called()
+            self.assertFalse((temporary / "results").exists())
+
+    def test_acceptance_builds_each_helper_once_before_sdk_cases(self):
+        version = (smoke.ROOT / "internal/buildinfo/version.txt").read_text().strip()
+        built, cases = [], []
+
+        def command(args, environment=None, timeout=30):
+            if args == ["candidate", "version"]:
+                return "fitr " + version
+            self.assertFalse(cases, "fixture compilation ran inside a case")
+            self.assertEqual(args[:3], ["go", "build", "-o"])
+            self.assertEqual(environment, {"pinned": "build"})
+            target = Path(args[3])
+            target.write_bytes(b"fixture")
+            built.append((Path(args[4]), target))
+            return ""
+
+        async def exercise(*args):
+            cases.append(args)
+            return {}
+
+        with patch.object(smoke, "input_identities", return_value={}), \
+             patch.object(smoke, "installed_dependencies", return_value={"mcp": "2.3.0"}), \
+             patch.object(smoke, "fixture_environment", return_value={"pinned": "build"}), \
+             patch.object(smoke, "run_local", side_effect=command), \
+             patch.object(smoke.sys, "addaudithook"), patch.object(smoke, "run_case", new=exercise):
+            anyio.run(smoke.accept, Path("candidate"))
+        self.assertEqual([item[0] for item in built], [smoke.HELPER, smoke.SELECTION_HELPER])
+        self.assertEqual(len(cases), 8)
+        for source, target in built:
+            self.assertFalse(target.exists(), "temporary helper was left behind")
+            self.assertTrue(all(case[4][source][0] == target for case in cases))
+
+    @staticmethod
     def fixture_results(state="qualified"):
         selection = {"spec_sha256": "sha256:original", "points": [], "selected": {
             "model": {"requested": "private-alias", "resolved": "private-model"}, "store_ref": {"schema": "fitr.evidence.store.ref.v1"},
@@ -203,10 +251,15 @@ class ManagedFixtureTests(unittest.TestCase):
             with self.subTest(state=state), tempfile.TemporaryDirectory() as raw:
                 temporary = Path(raw)
                 saved, review, status = self.fixture_results(state)
-                with patch.object(smoke, "fixture_environment", return_value={}), patch.object(smoke, "run_local", side_effect=[json.dumps(saved), json.dumps(review), json.dumps(status)]) as commands:
-                    result = smoke.prepare_selection_fixture(Path("binary"), temporary, temporary / "results", state)
+                helpers = self.selection_helper(temporary)
+                with patch.object(smoke, "run_local", side_effect=[json.dumps(saved), json.dumps(review), json.dumps(status)]) as commands:
+                    result = smoke.prepare_selection_fixture(Path("binary"), temporary, temporary / "results", state, helpers)
                 self.assertEqual(result["_selection_status"], status)
-                self.assertEqual(commands.call_args_list[0].args[0][:3], ["go", "run", str(smoke.SELECTION_HELPER)])
+                command = commands.call_args_list[0]
+                self.assertEqual(command.args[0], [str(helpers[smoke.SELECTION_HELPER][0]),
+                                                  str(temporary / "results"), str(smoke.FIXTURE), state])
+                self.assertEqual(command.kwargs["timeout"], 60)
+                self.assertEqual(command.args[1]["FITR_RESULTS"], str(temporary / "results"))
                 self.assertEqual(commands.call_args_list[-1].args[0][1:4], ["role", "status", "coding"])
 
     def test_unbound_managed_fixture_or_cli_substitution_cannot_pass(self):
@@ -228,8 +281,8 @@ class ManagedFixtureTests(unittest.TestCase):
                 review["revision"] = saved["selection"]["spec_sha256"]
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as raw:
                 temporary = Path(raw)
-                with patch.object(smoke, "fixture_environment", return_value={}), patch.object(smoke, "run_local", side_effect=[json.dumps(saved), json.dumps(review), json.dumps(status)]), self.assertRaises(smoke.AcceptanceError):
-                    smoke.prepare_selection_fixture(Path("binary"), temporary, temporary / "results", "stale")
+                with patch.object(smoke, "run_local", side_effect=[json.dumps(saved), json.dumps(review), json.dumps(status)]), self.assertRaises(smoke.AcceptanceError):
+                    smoke.prepare_selection_fixture(Path("binary"), temporary, temporary / "results", "stale", self.selection_helper(temporary))
 
     def test_new_helper_bytes_are_bound_in_receipt_inputs(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -354,6 +407,7 @@ class IsolationTests(unittest.TestCase):
     def test_changed_inputs_cannot_publish_passed_receipt(self):
         version = (smoke.ROOT / "internal/buildinfo/version.txt").read_text().strip()
         with patch.object(smoke, "input_identities", side_effect=[{"binary": "before"}, {"binary": "after"}]), \
+             patch.object(smoke, "build_fixture_helpers", return_value={}), \
              patch.object(smoke, "installed_dependencies", return_value={"mcp": "2.3.0"}), \
              patch.object(smoke, "run_local", return_value="fitr " + version), \
              patch.object(smoke.sys, "addaudithook"), patch.object(smoke, "run_case", new=AsyncMock(return_value={})), \
