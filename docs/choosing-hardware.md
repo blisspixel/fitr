@@ -193,9 +193,9 @@ the base. Swap is explicitly excluded.
 The policy schemas are `fitr.capacity.policy.v1` and
 `fitr.capacity.plan.v1`. They retain the resource domain, source, observation
 time, operator choice, container receipt when available, and exact formula.
-On Linux unified-memory hosts, current availability comes from
-`/proc/meminfo` `MemAvailable`; on Windows host or unified-memory paths it
-comes from `Win32_OperatingSystem.FreePhysicalMemory`. Dedicated accelerator
+On Linux, host availability comes from `/proc/meminfo` `MemAvailable`.
+The AMD APU mapping domain also requires the GTT headroom above.
+On Windows the host or unified-memory reading comes from `Win32_OperatingSystem.FreePhysicalMemory`. Dedicated accelerator
 availability uses the vendor reading when one exists. Platforms without a
 defensible current-availability source can use an explicit budget, but cannot
 derive one from a reserve.

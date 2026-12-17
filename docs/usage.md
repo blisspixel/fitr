@@ -1426,7 +1426,7 @@ fitr experiment ab --live --a http://127.0.0.1:8080 --b http://127.0.0.1:8081 \
   --rounds 4 --seed 7 --plan-out pair-plan.json --out pair.json
 ```
 
-The schedule alternates which arm goes first across the seeded rounds.
+The seeded schedule gives each arm the first position equally often.
 `--expected-build PATH` checks observable build features before private
 content is sent. A busy peer, missing timings or drift invalidates the
 comparison. Slot polls cannot rule out activity between samples or shared

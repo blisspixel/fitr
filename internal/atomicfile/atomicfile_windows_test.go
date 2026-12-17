@@ -67,3 +67,17 @@ func checkReceiptAfterReplacement(t *testing.T, path, want string) {
 		t.Fatalf("unexpected files after replacement: %v, %v", entries, err)
 	}
 }
+
+func TestWriteSurvivesLongerTransientWindowsReader(t *testing.T) {
+	path, handle := blockedReceipt(t)
+	closed := make(chan error, 1)
+	time.AfterFunc(time.Second, func() { closed <- windows.CloseHandle(handle) })
+	err := Write(path, []byte("replacement"), 0600)
+	if closeErr := <-closed; closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err != nil {
+		t.Fatalf("reader released the receipt after one second: %v", err)
+	}
+	checkReceiptAfterReplacement(t, path, "replacement")
+}
