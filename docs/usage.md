@@ -10,6 +10,8 @@ curl -fsSL https://raw.githubusercontent.com/blisspixel/fitr/main/install.sh | s
 
 Windows (PowerShell):
 
+If Defender quarantined 0.11.34, use [Windows recovery](#windows-recovery).
+
 ```powershell
 irm https://raw.githubusercontent.com/blisspixel/fitr/main/install.ps1 | iex
 ```
@@ -22,12 +24,41 @@ can still invoke fitr immediately. The default evidence path needs no Go,
 Python, or venv. Pin a release with `FITR_VERSION=v0.9.12`; relocate with
 `FITR_BIN`.
 
+The default installer stops if the stable binary cannot be downloaded.
+GitHub can withdraw a stable release while its Git tag remains available
+to Go. A failed download must not silently switch to `go install` at
+`@latest`. A pinned release can still fall back to building that specific
+version unless `FITR_REQUIRE_BINARY=1` is set. A custom release URL always
+requires the binary. Both installers check that `fitr version` succeeds
+before reporting success or changing the persistent PATH.
+
 Both installers bind the downloaded binary to the exact asset entry in the
 release's `SHA256SUMS` file. A missing checksum tool, manifest, or asset entry
 is an error. `FITR_NO_VERIFY=1` is an explicit unsafe opt-out for environments
 where verification is impossible.
 
-From source (Go 1.27.5+):
+### Windows recovery
+
+**Do not install, run or restore the 0.11.34 Windows amd64 executable.**
+Keep Defender enabled. See the [release hold](release-acceptance.md#windows-release-hold-for-01134).
+If 0.11.33 is already installed, keep it. If the executable is missing,
+install the previous stable release in a fresh PowerShell window with
+the default GitHub release source and checksum verification enabled.
+
+```powershell
+$env:FITR_VERSION = "v0.11.33"
+$env:FITR_REQUIRE_BINARY = "1"
+irm https://raw.githubusercontent.com/blisspixel/fitr/main/install.ps1 | iex
+```
+
+Close that window to clear the two per-process settings. In a new terminal,
+`fitr version` should print `fitr 0.11.33`. If protection blocks installation,
+stop and review Protection History. Do not add an exclusion.
+
+### From source
+
+Use Go 1.27.5 or newer. During the Windows hold, use the recovery steps
+above on Windows amd64. Avoid the 0.11.34 tag and automatic tag selection.
 
 ```bash
 git clone https://github.com/blisspixel/fitr && cd fitr

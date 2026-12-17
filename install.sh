@@ -159,7 +159,8 @@ if [ "$got_binary" -eq 1 ]; then
   chmod +x "$tmp"
   mv "$tmp" "$BIN_DIR/$bin"
   trap 'rm -f "$tmp.sums"' EXIT
-elif [ "${FITR_REQUIRE_BINARY:-}" = "1" ]; then
+# A Git tag can remain available after a release leaves the stable channel.
+elif [ "${FITR_REQUIRE_BINARY:-}" = "1" ] || [ "$VERSION" = latest ] || [ -n "$RELEASE_BASE_URL" ]; then
   err "could not fetch the required release binary" "$url" \
     "verify the candidate assets and checksum manifest"
 elif have go; then
@@ -173,13 +174,13 @@ else
     "install curl (or Go 1.27.5+), or clone and 'make install'"
 fi
 
-echo "  installed: $BIN_DIR/$bin"
-if [ -x "$BIN_DIR/$bin" ]; then
-  installed_ver=$("$BIN_DIR/$bin" version 2>/dev/null || true)
-  if [ -n "$installed_ver" ]; then
-    echo "  verified execution: $installed_ver"
-  fi
+if ! installed_ver=$("$BIN_DIR/$bin" version) ||
+    ! printf '%s\n' "$installed_ver" | awk 'NR != 1 || !/^fitr [^[:space:]]+$/ { bad = 1 } END { exit (bad || NR != 1) }'; then
+  err "could not verify installed fitr" "$BIN_DIR/$bin version failed" \
+    "check the installation and local protection history"
 fi
+echo "  installed: $BIN_DIR/$bin"
+echo "  verified execution: $installed_ver"
 
 if [ "${FITR_NO_PATH:-}" != "1" ]; then
   case ":$PATH:" in

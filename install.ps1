@@ -106,7 +106,8 @@ if ($gotBinary) {
     Move-Item -Force $tmp $dest
 } else {
     Remove-Item -Force $tmp -ErrorAction SilentlyContinue
-    if ($env:FITR_REQUIRE_BINARY -eq "1") {
+    # A Git tag can remain available after a release leaves the stable channel.
+    if ($env:FITR_REQUIRE_BINARY -eq "1" -or $Version -eq "latest" -or $ReleaseBaseUrl) {
         Stop-Fitr "could not fetch the required release binary" $url "verify the candidate assets and checksum manifest"
     }
     $go = Get-Command go -ErrorAction SilentlyContinue
@@ -124,6 +125,15 @@ if ($gotBinary) {
         Stop-Fitr "go install failed" $_.Exception.Message "needs Go 1.27.5+; or git clone https://github.com/$Repo and 'go install ./cmd/fitr'"
     }
     $env:GOBIN = $prevGobin
+}
+
+try {
+    $installedVer = & "$dest" version
+    if ($LASTEXITCODE -ne 0 -or $installedVer -isnot [string] -or $installedVer -cnotmatch '^fitr \S+$') {
+        throw "the installed version command did not return a fitr version"
+    }
+} catch {
+    Stop-Fitr "could not verify installed fitr" $_.Exception.Message "check the installation and local protection history"
 }
 
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
@@ -148,13 +158,7 @@ if (-not $onPath -and $env:FITR_NO_PATH -ne "1") {
 $env:Path = "$BinDir;$env:Path"
 
 Write-Host "  installed: $dest"
-
-try {
-    $installedVer = & "$dest" version 2>$null
-    if ($installedVer) {
-        Write-Host "  verified execution: $installedVer"
-    }
-} catch {}
+Write-Host "  verified execution: $installedVer"
 
 if (Get-Command ollama -ErrorAction SilentlyContinue) {
     Write-Host "  runtime: found ollama on PATH"
