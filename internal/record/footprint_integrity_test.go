@@ -2,6 +2,8 @@ package record
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"testing"
 
 	"github.com/blisspixel/fitr/internal/device"
@@ -34,6 +36,22 @@ func TestListenerEvidenceBoundToManifestAndCompletion(t *testing.T) {
 		return b
 	}
 	original := encode()
+	// Frozen from the complete payload on 498c3c4 before client_gtt existed.
+	if fmt.Sprintf("%x", sha256.Sum256(original)) != "9658cf191f788409f0f6ca910390578edeac5720a70d26e0625eefa4a1dc951e" {
+		t.Fatal("historical listener evidence no longer reproduces")
+	}
+	fp.ClientGTT = &device.DRMClientGTT{State: "multiple_clients"}
+	if bytes.Equal(original, encode()) || r.validateListenerEvidence() != nil {
+		t.Fatal("client evidence is missing from the sealed result")
+	}
+	fp.ClientGTT.State = "observed"
+	if r.validateListenerEvidence() == nil {
+		t.Fatal("observed client without measurements accepted")
+	}
+	fp.ClientGTT = nil
+	if !bytes.Equal(original, encode()) {
+		t.Fatal("missing optional client changed historical evidence")
+	}
 	*r.Paging[0].ReadBytesDelta = 11
 	if bytes.Equal(original, encode()) {
 		t.Fatal("read bytes not sealed")

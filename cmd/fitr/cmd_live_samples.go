@@ -264,6 +264,9 @@ func renderDepthTiming(report depthResult) string {
 		}
 		if s.ProcessFootprint != nil {
 			fmt.Fprint(&b, "   diagnostic in-run footprint")
+			if c := s.ProcessFootprint.ClientGTT; c != nil && c.State == "observed" && s.ProcessFootprint.ValidClientGTT() {
+				fmt.Fprintf(&b, "   client GTT peak %d bytes (adapter %d bytes at that sample)", *c.Peak.Resident, *c.Peak.AdapterUsed)
+			}
 		}
 		if s.DraftN != nil {
 			fmt.Fprintf(&b, "   draft accepted %d/%d", *s.DraftAccepted, *s.DraftN)

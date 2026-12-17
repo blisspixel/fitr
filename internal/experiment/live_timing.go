@@ -160,7 +160,7 @@ func (s DepthStepObservation) validListenerReadings(policy string, size int64) b
 	}
 	if fp := s.ProcessFootprint; fp != nil {
 		if fp.Schema != device.ProcessFootprintSchema || fp.PIDBinding != "listener" || fp.Formula != device.ProcessFootprintFormula ||
-			fp.Samples <= 0 || fp.ProcessIdentityChanged || fp.AcceleratorPool.BaselinePhase != "in_run" || fp.FitCleanly {
+			fp.Samples <= 0 || fp.ProcessIdentityChanged || !fp.ValidClientGTT() || fp.AcceleratorPool.BaselinePhase != "in_run" || fp.FitCleanly {
 			return false
 		}
 	}

@@ -17,7 +17,7 @@ func (r *Record) validateListenerEvidence() error {
 		return errors.New("listener evidence requires a planned llama-server observation")
 	}
 	if fp := r.ProcessFootprint; fp != nil && (fp.Schema != device.ProcessFootprintSchema || fp.PIDBinding != "listener" ||
-		fp.SampleIntervalMS != 500 || fp.ProcessIdentityChanged || fp.Samples <= 0 ||
+		fp.SampleIntervalMS != 500 || fp.ProcessIdentityChanged || fp.Samples <= 0 || !fp.ValidClientGTT() ||
 		fp.AcceleratorPool.BaselinePhase != "in_run" && fp.AcceleratorPool.BaselinePhase != "unobserved") {
 		return errors.New("invalid in-run listener footprint")
 	}

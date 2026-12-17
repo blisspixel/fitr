@@ -252,6 +252,33 @@ does not present it as memory at the run's ordinary 8K or 16K context.
 
 ### Read Linux listener counters
 
+To inspect a running llama-server on a Linux AMD machine, give its literal
+loopback address and port. The command uses the local socket table, procfs
+and sysfs. It makes no HTTP request, loads no model and saves no run.
+
+```bash
+fitr device --endpoint http://127.0.0.1:8080
+fitr device --endpoint http://127.0.0.1:8080 --display json
+```
+
+Exit 0 means fitr observed paired counters. Exit 4 means the observation
+was unavailable or inconsistent. Neither result establishes a clean fit.
+
+| Reading | What it counts |
+|---|---|
+| Client resident | GTT bytes mapped to one AMD DRM client, including allocations that may also appear in other clients. |
+| Adapter used | GTT usage across the device, including other processes and driver allocations. |
+| Reported shared | Bytes the driver reports as shared in the preferred GTT placement. Zero cannot establish private ownership. |
+
+The sampler matches the PCI device and checks the listener lifetime.
+Duplicate descriptors for the same client must agree. Multiple distinct
+clients return `multiple_clients`. A changed adapter count across a client
+read returns `unstable`. Incomplete readings withhold the client series.
+The JSON keeps the first, highest resident and last samples, each paired with
+its own adapter reading. An absent shared or total field stays absent.
+No process ID, PCI address, endpoint or client identifier is exported.
+See the [measured examples and counter sources](release-acceptance.md#linux-drm-controls-for-01133).
+
 On Linux, `fitr run` against a `llama-server` executable on a literal loopback
 address seals `linux-listener-v1` before inference. Each observed phase stores
 the listener's major faults and storage read bytes alongside host-wide swap-in
@@ -278,7 +305,11 @@ file-backed RSS, which it excludes. GTT is adapter-wide. Other render-node
 holders contaminate the observation. The server is already loaded when the
 first sample is taken, and the independent peaks need not coincide. This path
 cannot establish exact-context resident bytes or assign GTT to one process.
-Native AMD comparison remains open in [#143](https://github.com/blisspixel/fitr/issues/143).
+The optional `client_gtt` series appears in this diagnostic and in measured
+live depth steps. It never enters the footprint sum. Incomplete sampling,
+unobserved process identity, GTT below baseline or peaks in different
+samples prevent a clean claim. Allocation ownership and overlap remain
+open in [#143](https://github.com/blisspixel/fitr/issues/143).
 
 ### Performance
 

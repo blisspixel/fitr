@@ -142,7 +142,11 @@ set -eu
 # Sealed confirmation block order, v1 proposal replay and pre-inference
 # admission add 6,144 bytes to the Go 1.27.5 Windows amd64 build
 # (17,819,136 -> 17,825,280). Retain the 936 byte margin.
-max_bytes=17826216
+# Bound Linux client GTT readings, descriptor deduplication, listener
+# inspection and stricter footprint validation add 15,872 bytes with
+# Go 1.27.5 on Windows amd64 (17,825,280 -> 17,841,152). No dependency
+# was added. The remaining margin stays 936 bytes.
+max_bytes=17842088
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
