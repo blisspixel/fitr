@@ -765,12 +765,13 @@ boundary required by the 1.0 workload experiment.
       thing.
       Print the verified digest and a command a user can run independently,
       which costs nothing and removes the need to trust fitr's own report of
-      its own verification. Emit an SBOM from the build information the
-      standard library already embeds, adding no module. Attest the manifest in
+      its own verification. On main the [rebuild and inventory job](docs/release-signing.md#automated-checks)
+      compares all six targets on a fresh runner and creates one CycloneDX
+      inventory per target from embedded module records. A [local recipe](docs/release-signing.md#rebuild-the-published-files)
+      exercises the same comparison against published 0.11.33. Confirm the
+      new draft checks at the next approved tag. Attest the manifest in
       CI, which raises the build-provenance level without any runtime cost or
-      client dependency. Extend the deterministic rebuild from one target to
-      all six on a clean runner and publish a recipe a third party can follow,
-      which is what converts determinism into reproducibility. Then sign the
+      client dependency. Then sign the
       manifest with an algorithm the standard library verifies, which is the
       only step that adds authenticity without adding a dependency, a network
       call, or a trusted third party, and which must not ship before its key

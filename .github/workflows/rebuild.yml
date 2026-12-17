@@ -1,0 +1,62 @@
+name: verify release rebuild
+on:
+  workflow_call:
+    inputs:
+      candidate:
+        type: string
+        required: true
+      fetch-depth:
+        type: number
+        default: 1
+    outputs:
+      manifest:
+        description: SHA-256 of the independently rebuilt and compared manifest
+        value: ${{ jobs.verify.outputs.manifest }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+    outputs:
+      manifest: ${{ steps.compare.outputs.manifest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ inputs.fetch-depth }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      # Build before the original artifact arrives. Never restore shared
+      # compilation or module caches into the comparison job.
+      - name: rebuild every release target from source
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          export GOCACHE="$RUNNER_TEMP/rebuild-cache"
+          export GOMODCACHE="$RUNNER_TEMP/rebuild-modules"
+          go mod download
+          go mod verify
+          make dist dist-checksums
+          git diff --exit-code
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.candidate }}
+          path: ${{ runner.temp }}/original
+      - name: compare bytes and inspect embedded module records
+        id: compare
+        shell: bash
+        run: |
+          python3 -I -B scripts/verify_release.py "$RUNNER_TEMP/original" "$RUNNER_TEMP/inventories"
+          echo "manifest=$(sha256sum dist/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-sboms-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/inventories/*.cdx.json
+          if-no-files-found: error

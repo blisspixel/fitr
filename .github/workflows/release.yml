@@ -192,8 +192,15 @@ jobs:
           name: release-candidate
           path: dist/
 
-  installer:
+  rebuild:
     needs: build
+    uses: ./.github/workflows/rebuild.yml
+    with:
+      candidate: release-candidate
+      fetch-depth: 0
+
+  installer:
+    needs: [build, rebuild]
     strategy:
       fail-fast: false
       matrix:
@@ -243,7 +250,7 @@ jobs:
           path: ${{ runner.temp }}/installer-*-server.log
 
   publish:
-    needs: installer
+    needs: [installer, rebuild]
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -255,8 +262,12 @@ jobs:
           path: dist
       - name: verify every release asset
         shell: bash
+        env:
+          VERIFIED_MANIFEST: ${{ needs.rebuild.outputs.manifest }}
         run: |
           cd dist
+          test "$(sha256sum SHA256SUMS | cut -d' ' -f1)" = "$VERIFIED_MANIFEST"
+          test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" -eq 10
           sha256sum --check SHA256SUMS
           assets=(
             fitr-linux-amd64
@@ -291,4 +302,5 @@ jobs:
           mkdir "$published"
           gh release download "${GITHUB_REF_NAME}" --dir "$published"
           test "$(find "$published" -maxdepth 1 -type f | wc -l | tr -d ' ')" -eq 10
+          cmp dist/SHA256SUMS "$published/SHA256SUMS"
           (cd "$published" && sha256sum --check SHA256SUMS)

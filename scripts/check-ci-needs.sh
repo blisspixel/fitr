@@ -28,7 +28,7 @@ fi
 # A result that is not a short token is reported as unreadable so the
 # log does not echo an unexpected payload.
 if ! parsed=$(printf '%s' "$input" | jq -r '
-  def required: ["test","dist","coverage","reference-python","mcp-sdk","installer","security"];
+  def required: ["test","dist","rebuild","coverage","reference-python","mcp-sdk","installer","security"];
   def token:
     if type == "string" and test("^[a-z0-9_-]+$") then . else "unreadable" end;
   if type != "object" or length == 0 then

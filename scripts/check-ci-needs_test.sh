@@ -14,7 +14,7 @@ fail=0
 success_json() {
   printf '%s' '{'
   sep=""
-  for name in test dist coverage reference-python mcp-sdk installer security; do
+  for name in test dist rebuild coverage reference-python mcp-sdk installer security; do
     printf '%s"%s":{"result":"success","outputs":{}}' "$sep" "$name"
     sep=","
   done
@@ -71,6 +71,7 @@ run_case timed_out 1 "ci gate incomplete:" "$(printf '%s' "$(success_json)" | jq
 run_case missing_result 1 "ci gate incomplete:" "$(printf '%s' "$(success_json)" | jq -c '.installer |= del(.result)')"
 run_case null_result 1 "ci gate incomplete:" "$(printf '%s' "$(success_json)" | jq -c '.["mcp-sdk"].result = null')"
 run_case dropped_job 1 "ci gate incomplete:" "$(printf '%s' "$(success_json)" | jq -c 'del(.security)')"
+run_case missing_rebuild 1 "rebuild=missing" "$(printf '%s' "$(success_json)" | jq -c 'del(.rebuild)')"
 run_case extra_failure 1 "ci gate incomplete:" "$(printf '%s' "$(success_json)" | jq -c '.extra = {"result":"failure"}')"
 run_case weird_result 1 "ci gate incomplete:" "$(printf '%s' "$(success_json)" | jq -c '.test.result = "not a token"')"
 # A result that is not a short token must not be copied into the log.

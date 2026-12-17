@@ -1,4 +1,62 @@
-# Release Manifest Signing (Hybrid Ed25519 + ML-DSA-65)
+# Verifying a release
+
+## Rebuild the published files
+
+Use a clean Linux checkout with Git, GNU make, coreutils, Python 3 and
+the Go toolchain in the selected tag's `go.mod`. The example also uses
+the GitHub CLI. Review the source and confirm the commit you intend to
+trust first. A source archive without Git history loses the version stamp.
+The following example starts in a checkout of main because 0.11.33
+predates the verifier. It runs build tools and reads the downloaded
+executables as data.
+
+```sh
+set -eu
+work=$(mktemp -d)
+cp scripts/verify_release.py "$work/"
+cd "$work"
+git clone --branch v0.11.33 https://github.com/blisspixel/fitr.git source
+gh release download v0.11.33 --repo blisspixel/fitr --dir published
+cd source
+test "$(git rev-parse HEAD)" = 0d670cf584d5f4b001bffb7802e874dfa219f550
+export GOTOOLCHAIN=local
+export GOCACHE="$work/build-cache" GOMODCACHE="$work/modules"
+go mod download
+go mod verify
+make dist dist-checksums
+python3 -I -B ../verify_release.py ../published ../inventories
+```
+
+The verifier compares all six binaries, the three notice and license
+files and the complete manifest. It rejects extra files, missing targets,
+symbolic links and shared binary files. It prints each verified binary
+hash. On Windows, compare the Windows amd64 line with the result of
+`Get-FileHash -Algorithm SHA256 -LiteralPath (Get-Command fitr.exe).Source`.
+This reads the installed file without launching it.
+
+Each `inventories/*.cdx.json` file is a [CycloneDX 1.6](https://cyclonedx.org/docs/1.6/json/)
+software bill of materials for one binary. The verifier checks the Git
+revision, clean build stamp, target, compiler version and build settings.
+It checks each module reported by [Go build information](https://go.dev/doc/go1.25)
+against `go.sum`. The Go version identifies the toolchain. Individual
+standard library packages, build host software, model files and serving
+runtimes are outside this inventory.
+
+## Automated checks
+
+CI and the tag workflow use a [separate hosted job](../.github/workflows/rebuild.yml)
+with a fresh checkout and empty Go caches. It finishes building before
+downloading the original candidate. Successful comparisons produce a
+`release-sboms-<attempt>` workflow artifact. The tag workflow checks the
+rebuilt manifest digest again before uploading to the owner draft and
+compares the downloaded draft manifest with the verified one. These
+inventories are separate from the ten release files.
+
+Both jobs share the source, hosting provider and pinned toolchain.
+Agreement alone cannot authenticate the publisher, rule out a compromised
+toolchain or classify a Defender alert. See [Windows recovery](usage.md#windows-recovery).
+
+## Release manifest signing plan
 
 fitr release checksum manifests (`SHA256SUMS`) currently establish transfer
 integrity rather than authenticity until the repository owner completes offline
@@ -27,7 +85,7 @@ earlier FIPS module revisions do not support `crypto/mldsa` and fail closed.
 - `SHA256SUMS.mldsa65.sig`: 3,309-byte raw ML-DSA-65 signature
   (`mldsa65.pub.pem`: 1,952-byte raw key in PKIX PEM).
 
-Public keys are published independently of the release asset bucket so a
+Public keys must be published independently of the release asset bucket so a
 compromise of release storage alone cannot silently replace the verification
 keys.
 

@@ -58,6 +58,7 @@ jobs:
         run: |
           bash scripts/check-ci-needs_test.sh
           sh scripts/check-release-run_test.sh
+          python3 -I -B -m unittest discover -s scripts -p test_verify_release.py
       - name: Ubuntu runner image pin
         if: runner.os == 'Linux'
         shell: bash
@@ -148,11 +149,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version: '1.27.5' }
       - run: make dist
-      # Deterministic, not reproducible. This rebuilds the same target in the
-      # same job, on the same runner, from the same checkout and toolchain, so
-      # it catches a build that varies run to run. It does not establish that an
-      # independent party can recreate these bytes: -buildvcs is left on, so a
-      # build from a source tarball with no .git carries different stamping.
+      # Retain the same-job determinism check alongside the separate rebuild.
       - name: deterministic Linux rebuild
         shell: bash
         run: |
@@ -190,6 +187,12 @@ jobs:
         with:
           name: binaries
           path: dist/
+
+  rebuild:
+    needs: dist
+    uses: ./.github/workflows/rebuild.yml
+    with:
+      candidate: binaries
 
   coverage:
     runs-on: ubuntu-26.04
@@ -504,7 +507,7 @@ jobs:
 
   ci:
     if: always()
-    needs: [test, dist, coverage, reference-python, mcp-sdk, installer, security]
+    needs: [test, dist, rebuild, coverage, reference-python, mcp-sdk, installer, security]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:

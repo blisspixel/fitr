@@ -38,7 +38,8 @@ fitr is one static binary with no Python requirement. It works with
 For guided Ollama setup, run [`fitr auto`](docs/auto-mode.md#start-on-a-new-machine).
 If the model list is empty, you can approve a starter download.
 
-See [updates and verification](docs/usage.md#update) and the
+See [updates](docs/usage.md#update), [how to reproduce all six binaries](docs/release-signing.md#rebuild-the-published-files)
+and the
 [Windows release hold](docs/release-acceptance.md#windows-release-hold-for-01134).
 
 ## Quick start
