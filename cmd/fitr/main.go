@@ -260,7 +260,7 @@ func takesValue(flagArg string) bool {
 		"quant", "runtime-build", "device-key", "plan", "verifier", "conditions",
 		"size-class", "arrival-ms", "schedule-seed", "schedule-tolerance-ms", "target-ttft-ms", "target-latency-ms",
 		"control-requests", "declared-engine-flags", "endpoint-report", "endpoint-plan",
-		"server-log", "depth-report", "targets", "content", "step-time-limit", "plan-out", "a", "b", "digest-a", "digest-b", "depths", "rounds", "seed", "expected-build",
+		"server-log", "draft-artifact", "depth-report", "targets", "content", "step-time-limit", "plan-out", "a", "b", "digest-a", "digest-b", "depths", "rounds", "seed", "expected-build",
 		"prefix-content", "prefix-tokens", "families",
 		"gpu-busy", "other-model", "served-context",
 		"members", "observation", "capacity-policy",

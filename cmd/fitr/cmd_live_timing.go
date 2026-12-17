@@ -25,6 +25,7 @@ type expectationBlocked string
 func (e expectationBlocked) Error() string { return string(e) }
 
 type timingOptions struct {
+	draft                                     string
 	endpoints, digests                        []string
 	targets                                   []int
 	artifact, content, model, plan, out, mode string
@@ -35,6 +36,7 @@ type timingOptions struct {
 }
 
 type timingRun struct {
+	draftSHA string
 	timingOptions
 	clients   []*llamaserver.Client
 	infos     []llamaserver.ProbeInfo
@@ -152,6 +154,13 @@ func (r *timingRun) prepare(ctx context.Context) error {
 		return errors.New("local artifact does not match declared digest")
 	}
 	r.identity = id
+	if r.draft != "" {
+		path, err := filepath.Abs(r.draft)
+		if err != nil {
+			return errors.New("invalid draft path")
+		}
+		r.draft = path
+	}
 	desc, content, err := experiment.ReadDepthContent(r.content)
 	if err != nil || !utf8.Valid(content) {
 		return errors.New("expected bounded regular UTF-8 input")
@@ -199,7 +208,17 @@ func (r *timingRun) observeSource(ctx context.Context, c *llamaserver.Client) er
 	}
 	r.condition.Context = info.Context
 	fp := device.Detect(ctx, c)
-	source := experiment.TimingSource{LaunchSource: fp.ConfigSource}
+	source := experiment.TimingSource{LaunchSource: fp.ConfigSource, Speculation: fp.SpeculationMode()}
+	if r.draft != "" {
+		if !fp.MatchesDraftPaths(r.artifact, r.draft) {
+			return errors.New("draft and target paths require matching, unambiguous Linux listener evidence")
+		}
+		r.draftSHA = r.draftDigest()
+		if r.draftSHA == "" || r.draftSHA == r.identity.Value {
+			return errors.New("invalid or identical draft artifact")
+		}
+		source.DraftSHA256 = r.draftSHA
+	}
 	if source.LaunchSource == "" {
 		source.LaunchSource = device.ConfigSourceUnobserved
 	}
@@ -234,7 +253,7 @@ func (r *timingRun) finish(ctx context.Context) bool {
 		return false
 	}
 	id, err := r.fileIdentity()
-	if err != nil || id != r.identity || !r.stable(ctx) {
+	if err != nil || id != r.identity || (r.draft != "" && r.draftSHA != r.draftDigest()) || !r.stable(ctx) {
 		return false
 	}
 	for i, c := range r.clients {
@@ -283,4 +302,13 @@ func discardedTiming(ctx context.Context) int {
 		return exitInterrupt
 	}
 	return exitUnresolved
+}
+
+func (r *timingRun) draftDigest() string {
+	name := filepath.Base(r.draft)
+	id, err := record.NewModelIdentity(name, name, "llama-server", "llama-server", "", r.draft, 0)
+	if err != nil {
+		return ""
+	}
+	return id.Value
 }

@@ -18,6 +18,8 @@ type TimingCondition struct {
 }
 
 type TimingSource struct {
+	Speculation    string `json:"speculation"`
+	DraftSHA256    string `json:"observed_draft_sha256,omitempty"`
 	IdentitySHA256 string `json:"identity_sha256"`
 	BuildSHA256    string `json:"build_sha256"`
 	LaunchSource   string `json:"launch_source"`
@@ -32,7 +34,7 @@ func (c TimingCondition) valid(targets []int, arms int) bool {
 		return false
 	}
 	for _, s := range c.Sources {
-		if !sha256DigestPattern.MatchString(s.IdentitySHA256) || !sha256DigestPattern.MatchString(s.BuildSHA256) || s.LaunchSource == "" {
+		if !sha256DigestPattern.MatchString(s.IdentitySHA256) || !sha256DigestPattern.MatchString(s.BuildSHA256) || s.LaunchSource == "" || s.Speculation == "" || (s.DraftSHA256 != "" && !sha256DigestPattern.MatchString(s.DraftSHA256)) {
 			return false
 		}
 	}

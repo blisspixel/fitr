@@ -90,12 +90,13 @@ trap cleanup EXIT INT TERM
 start_server() {
   model_path="$1"
   label="$2"
+  shift 2
   stop_server
   stdout_log="${acceptance_dir}/servers/${label}.stdout.log"
   stderr_log="${acceptance_dir}/servers/${label}.stderr.log"
   "${LLAMA_SERVER_BIN}" -m "${model_path}" \
     --host 127.0.0.1 --port "${port}" --ctx-size "${ctx}" \
-    --n-gpu-layers 0 --jinja >"${stdout_log}" 2>"${stderr_log}" &
+    --n-gpu-layers 0 --jinja "$@" >"${stdout_log}" 2>"${stderr_log}" &
   server_pid=$!
   ready=0
   for _ in {1..240}; do
@@ -264,6 +265,44 @@ run_fitr run-b "0,3" "${FITR_UNDER_TEST}" run "${model_b_name}" \
 validate_saved_run "$(saved_result_for "${model_b_name}")" "${model_b_name}" "${FITR_ACCEPTANCE_MODEL_B}"
 run_fitr view-b "0,3" "${FITR_UNDER_TEST}" view "${model_b_name}"
 stop_server
+
+# A local launch records paths as commitments. Check actual draft and target
+# file hashes independently without making a loaded-byte or quality claim.
+if [ "$(uname -s)" = Linux ]; then
+  start_server "$FITR_ACCEPTANCE_MODEL_B" draft --parallel 1 --spec-type draft-simple \
+    --spec-draft-model "$FITR_ACCEPTANCE_MODEL_A" --spec-draft-ngl 0
+  draft_args=(experiment depth "$model_b_name" --live --endpoint "$endpoint" \
+    --artifact "$FITR_ACCEPTANCE_MODEL_B" --content README.md --targets 128,512 --step-time-limit 90s)
+  run_fitr draft-refusal 4 "$FITR_UNDER_TEST" "${draft_args[@]}" --draft-artifact "$FITR_ACCEPTANCE_MODEL_B"
+  grep -F 'matching, unambiguous Linux listener evidence' "$acceptance_dir/commands/draft-refusal.log" >/dev/null
+  run_fitr draft-pair 0 "$FITR_UNDER_TEST" "${draft_args[@]}" --draft-artifact "$FITR_ACCEPTANCE_MODEL_A" \
+    --plan-out "$acceptance_dir/depth-plan.json" --out "$acceptance_dir/depth.json" --display plain
+  stop_server
+  python3 - "$acceptance_dir" "$FITR_ACCEPTANCE_MODEL_A" "$FITR_ACCEPTANCE_MODEL_B" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+folder, draft, target = map(Path, sys.argv[1:])
+receipt = json.loads((folder / "depth.json").read_bytes())
+plan = receipt["plan"]
+assert plan == json.loads((folder / "depth-plan.json").read_bytes())
+assert receipt["completion_sha256"].startswith("sha256:")
+assert plan["model"]["value"] == "sha256:" + hashlib.sha256(target.read_bytes()).hexdigest()
+source, = plan["live"]["sources"]
+assert source["launch_source"] == "listener-startup" and source["speculation"] == "draft-simple"
+assert source["observed_draft_sha256"] == "sha256:" + hashlib.sha256(draft.read_bytes()).hexdigest()
+assert str(draft) not in json.dumps(receipt) and str(target) not in json.dumps(receipt)
+assert [s["prompt_tokens"] for s in receipt["steps"]] == [128, 512]
+for step in receipt["steps"]:
+    assert step["outcome"] == "measured" and step["cached_tokens"] == 0
+    assert step["draft_n"] > 0 and 0 <= step["draft_n_accepted"] <= step["draft_n"]
+PY
+  printf '%s\n' '{"schema":"fitr.decision.spec.v1","name":"cold","evidence_level":"decide","requirements":[{"id":"prefill","cold_prefill_seconds_at":{"target_tokens":512,"max_seconds":90,"content":"real"}}]}' > "$acceptance_dir/cold.json"
+  run_fitr draft-readback 0 "$FITR_UNDER_TEST" decide --depth-report "$acceptance_dir/depth.json" \
+    --spec "$acceptance_dir/cold.json" --display json
+fi
 
 # llama-server reports an observed file hash, not a receipt binding the loaded
 # bytes. Board and Compare must refuse to rank these otherwise complete runs.

@@ -9,13 +9,13 @@ import (
 )
 
 const (
-	LlamaServerParserVersion = "llama.cpp-b12774/v2"
+	LlamaServerParserVersion = "llama.cpp-b12774/v3"
 	maxLlamaServerArgvTokens = 512
 )
 
 // LlamaServerOptionReading is one recognized llama-server start-time option
 // extracted from process argv and/or environment. Paths are redacted to a
-// SHA-256 digest prefix so local filesystem paths never enter receipts.
+// SHA-256 digest so local filesystem paths never enter receipts.
 type LlamaServerOptionReading struct {
 	CanonicalKey string `json:"canonical_key"`
 	EffectClass  string `json:"effect_class"`
@@ -235,8 +235,7 @@ func recordLlamaArgvOption(cfg *LlamaServerLaunchConfig, spec llamaOptSpec, val 
 // equality boundary for templates, tensor expressions and unknown values.
 func sanitizeLlamaOptionValue(raw string, spec llamaOptSpec) string {
 	if spec.isPath {
-		sum := sha256.Sum256([]byte(raw))
-		return "path_sha256:" + hex.EncodeToString(sum[:8])
+		return launchPathDigest(raw)
 	}
 	if spec.canonical == "LLAMA_ARG_SPEC_TYPE" {
 		if validSpecTypes(raw) {
@@ -350,4 +349,33 @@ func (f Fingerprint) SpeculationNote() string {
 		mode = "unresolved"
 	}
 	return "speculative decoding setting " + mode + ". Draft acceptance unobserved."
+}
+
+func launchPathDigest(path string) string {
+	sum := sha256.Sum256([]byte(path))
+	return "path_sha256:" + hex.EncodeToString(sum[:])
+}
+
+// MatchesDraftPaths uses only operator-supplied paths. Never open paths
+// suggested by the listener, including paths from its environment.
+func (f Fingerprint) MatchesDraftPaths(target, draft string) bool {
+	if f.ConfigSource != ConfigSourceLlamaStartup || f.Config["FITR_LLAMA_PARSER"] != LlamaServerParserVersion || target == "" || draft == "" || target == draft {
+		return false
+	}
+	for key, path := range map[string]string{"LLAMA_ARG_MODEL": target, "LLAMA_ARG_MODEL_DRAFT": draft} {
+		source := f.Config["FITR_SOURCE_"+key]
+		if (source != "argv" && source != "environment") || f.Config[key] != launchPathDigest(path) {
+			return false
+		}
+	}
+	return true
+}
+
+// SpeculationMode never exposes unknown raw launch arguments.
+func (f Fingerprint) SpeculationMode() string {
+	mode := f.Config["LLAMA_ARG_SPEC_TYPE"]
+	if f.ConfigSource != ConfigSourceLlamaStartup || !validSpecTypes(mode) {
+		return "unobserved"
+	}
+	return mode
 }

@@ -206,6 +206,7 @@ func (r *timingRun) watchIdle(ctx context.Context, index int) bool {
 func renderDepthTiming(report depthResult) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Cold prefill and decode   %s\n", report.Plan.PlanSHA256)
+	fmt.Fprintf(&b, "Speculation   %s", report.Plan.Live.Sources[0].Speculation)
 	for _, s := range report.Steps {
 		fmt.Fprintf(&b, "\n%8d tokens   %s", s.TargetTokens, s.Outcome)
 		if s.ProjectedPrefillSeconds != nil {
@@ -219,6 +220,8 @@ func renderDepthTiming(report depthResult) string {
 		fmt.Fprintf(&b, "   prefill %.4f s (%.1f tok/s)   decode %.1f tok/s", s.PrefillSeconds, s.PrefillTPS, s.DecodeTPS)
 		if s.DraftN != nil {
 			fmt.Fprintf(&b, "   draft accepted %d/%d", *s.DraftAccepted, *s.DraftN)
+		} else if report.Plan.Live.Sources[0].Speculation != "unobserved" {
+			fmt.Fprint(&b, "   draft acceptance unobserved")
 		}
 	}
 

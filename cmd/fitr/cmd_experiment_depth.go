@@ -24,6 +24,7 @@ func runExperimentDepth(ctx context.Context, args []string) int {
 	live := fs.Bool("live", false, "measure a local llama-server with exact token IDs")
 	artifact := fs.String("artifact", "", "local model file reported by the server")
 	out := fs.String("out", "", "live report path")
+	draft := fs.String("draft-artifact", "", "local draft model file matching a Linux launch reading")
 	endpoint := fs.String("endpoint", "", "literal loopback llama-server URL")
 	mode := fs.String("display", "auto", "auto|rich|plain|json|none")
 	if code, ok := parseCommandFlags(fs, args); !ok {
@@ -47,9 +48,9 @@ func runExperimentDepth(ctx context.Context, args []string) int {
 		if *deviceKey != "local" {
 			return exitUsage
 		}
-		return runLiveTiming(ctx, timingOptions{endpoints: []string{*endpoint}, model: fs.Arg(0), targets: targets, limit: stepLimit, artifact: *artifact, content: *contentPath, plan: *planOut, out: *out, mode: *mode})
+		return runLiveTiming(ctx, timingOptions{endpoints: []string{*endpoint}, model: fs.Arg(0), draft: *draft, targets: targets, limit: stepLimit, artifact: *artifact, content: *contentPath, plan: *planOut, out: *out, mode: *mode})
 	}
-	if *out != "" || *artifact != "" || *endpoint != "" {
+	if *out != "" || *artifact != "" || *endpoint != "" || *draft != "" {
 		return exitUsage
 	}
 	return offlineDepth(fs.Arg(0), *deviceKey, *contentPath, *planOut, *mode, targets, stepLimit)
