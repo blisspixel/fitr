@@ -95,10 +95,10 @@ func installUpdate(ctx context.Context, client *updater.Client, plan updater.Pla
 			_ = os.Remove(stagedPath)
 		}
 	}()
-	if err := updater.VerifyVersion(ctx, stagedPath, plan.LatestVersion); err != nil {
+	if err := updater.VerifyVersion(ctx, stagedPath, plan.LatestVersion, digest); err != nil {
 		return updateFailure(ctx, "downloaded fitr binary failed its version check", err)
 	}
-	deferred, err := updater.Install(stagedPath, targetPath, currentDigest)
+	deferred, err := updater.Install(stagedPath, targetPath, currentDigest, digest)
 	if err != nil {
 		return updateFailure(ctx, "could not replace the fitr executable", err)
 	}

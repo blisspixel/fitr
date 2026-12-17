@@ -7,7 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -51,6 +51,8 @@ type Plan struct {
 	ChecksumsURL      string
 	ReleaseURL        string
 	ReportedAssetSize int64
+	assetDigest       string
+	checksumsDigest   string
 }
 
 // Client fetches official release metadata and assets. LatestURL is exported
@@ -85,13 +87,13 @@ type releaseAsset struct {
 	Name               string `json:"name"`
 	BrowserDownloadURL string `json:"browser_download_url"`
 	Size               int64  `json:"size"`
+	Digest             string `json:"digest"`
 }
 
 type releaseReceipt struct {
 	TagName    string         `json:"tag_name"`
-	HTMLURL    string         `json:"html_url"`
-	Draft      bool           `json:"draft"`
-	Prerelease bool           `json:"prerelease"`
+	Draft      *bool          `json:"draft"`
+	Prerelease *bool          `json:"prerelease"`
 	Assets     []releaseAsset `json:"assets"`
 }
 
@@ -124,7 +126,7 @@ func (c *Client) Lookup(ctx context.Context, currentVersion string) (Plan, error
 		return Plan{}, fmt.Errorf("read latest release: %w", err)
 	}
 	var release releaseReceipt
-	if err := json.Unmarshal(body, &release); err != nil {
+	if err := jsonv2.Unmarshal(body, &release); err != nil {
 		return Plan{}, fmt.Errorf("decode latest release: %w", err)
 	}
 	latestText, latest, err := stableReleaseVersion(release)
@@ -138,27 +140,27 @@ func (c *Client) Lookup(ctx context.Context, currentVersion string) (Plan, error
 	if asset.Size <= 0 || asset.Size > maxBinaryBytes {
 		return Plan{}, fmt.Errorf("release asset %s reports an invalid size of %d bytes", assetName, asset.Size)
 	}
-	if err := c.validateOfficialAssetURLs(assetName, asset.BrowserDownloadURL, checksums.BrowserDownloadURL); err != nil {
+	if err := c.validateOfficialAssets(release.TagName, asset, checksums); err != nil {
 		return Plan{}, err
 	}
 	return buildPlan(currentVersion, current, latestText, latest, release, asset, checksums), nil
 }
 
 func stableReleaseVersion(release releaseReceipt) (string, semVersion, error) {
-	if release.Draft || release.Prerelease {
+	if release.Draft == nil || release.Prerelease == nil {
+		return "", semVersion{}, errors.New("GitHub latest release receipt is missing draft or prerelease status")
+	}
+	if *release.Draft || *release.Prerelease {
 		return "", semVersion{}, errors.New("GitHub latest release receipt unexpectedly names a draft or prerelease")
 	}
-	tagName := strings.TrimSpace(release.TagName)
-	if !strings.HasPrefix(tagName, "v") || strings.Contains(tagName, "+") {
-		return "", semVersion{}, fmt.Errorf("latest release tag %q is not canonical vMAJOR.MINOR.PATCH", release.TagName)
-	}
+	tagName := release.TagName
 	latestText := strings.TrimPrefix(tagName, "v")
 	latest, err := parseVersion(latestText)
 	if err != nil {
 		return "", semVersion{}, fmt.Errorf("parse latest release tag %q: %w", release.TagName, err)
 	}
-	if latest.prerelease != "" {
-		return "", semVersion{}, fmt.Errorf("latest release tag %q is not stable", release.TagName)
+	if tagName != fmt.Sprintf("v%d.%d.%d", latest.major, latest.minor, latest.patch) {
+		return "", semVersion{}, fmt.Errorf("latest release tag %q is not canonical vMAJOR.MINOR.PATCH", release.TagName)
 	}
 	return latestText, latest, nil
 }
@@ -175,13 +177,15 @@ func releaseAssets(assets []releaseAsset, assetName string) (releaseAsset, relea
 	return asset, checksums, nil
 }
 
-func (c *Client) validateOfficialAssetURLs(assetName, assetURL, checksumsURL string) error {
-	if c.latestURL() != LatestReleaseURL {
-		return nil
-	}
-	for name, rawURL := range map[string]string{assetName: assetURL, checksumsAsset: checksumsURL} {
-		if !strings.HasPrefix(rawURL, "https://") {
-			return fmt.Errorf("official release asset %s does not use HTTPS", name)
+func (c *Client) validateOfficialAssets(tag string, assets ...releaseAsset) error {
+	for _, asset := range assets {
+		if c.latestURL() == LatestReleaseURL && asset.BrowserDownloadURL != RepositoryURL+"/releases/download/"+tag+"/"+asset.Name {
+			return fmt.Errorf("unexpected official release URL for %s", asset.Name)
+		}
+		raw, ok := strings.CutPrefix(asset.Digest, "sha256:")
+		decoded, err := hex.DecodeString(raw)
+		if !ok || err != nil || len(decoded) != sha256.Size {
+			return fmt.Errorf("missing or invalid GitHub SHA-256 for %s", asset.Name)
 		}
 	}
 	return nil
@@ -196,10 +200,7 @@ func buildPlan(currentVersion string, current semVersion, latestText string, lat
 	case 1:
 		state = StateAhead
 	}
-	releaseURL := strings.TrimSpace(release.HTMLURL)
-	if releaseURL == "" {
-		releaseURL = RepositoryURL + "/releases/tag/v" + latestText
-	}
+	releaseURL := RepositoryURL + "/releases/tag/" + release.TagName
 	return Plan{
 		State:             state,
 		CurrentVersion:    strings.TrimSpace(currentVersion),
@@ -209,20 +210,43 @@ func buildPlan(currentVersion string, current semVersion, latestText string, lat
 		ChecksumsURL:      checksums.BrowserDownloadURL,
 		ReleaseURL:        releaseURL,
 		ReportedAssetSize: asset.Size,
+		assetDigest:       asset.Digest,
+		checksumsDigest:   checksums.Digest,
 	}
 }
 
 // Validate confirms that the release manifest contains one valid checksum for
 // the selected asset. It intentionally does not download the binary.
 func (c *Client) Validate(ctx context.Context, plan Plan) error {
+	_, err := c.expectedChecksum(ctx, plan)
+	return err
+}
+
+// GitHub publishes digests for both assets. Compare the raw manifest before
+// parsing it, then bind its selected entry to the same metadata snapshot.
+func (c *Client) expectedChecksum(ctx context.Context, plan Plan) (string, error) {
 	manifest, err := c.fetch(ctx, plan.ChecksumsURL, maxChecksumBytes, "application/octet-stream")
 	if err != nil {
-		return fmt.Errorf("download release checksums: %w", err)
+		return "", fmt.Errorf("download release checksums: %w", err)
 	}
-	if _, err := checksumFor(manifest, plan.AssetName); err != nil {
-		return err
+	if !strings.EqualFold(plan.checksumsDigest, fmt.Sprintf("sha256:%x", sha256.Sum256(manifest))) {
+		return "", errors.New("checksum manifest differs from the GitHub release digest")
 	}
-	return nil
+	expected, err := checksumFor(manifest, plan.AssetName)
+	if err != nil {
+		return "", err
+	}
+	if !strings.EqualFold(plan.assetDigest, "sha256:"+expected) {
+		return "", fmt.Errorf("manifest entry for %s differs from the GitHub release digest", plan.AssetName)
+	}
+	// Issue 151. A cached receipt can still name a withdrawn asset. Refuse
+	// these exact bytes before downloading or running a version probe.
+	switch expected {
+	case "ced17a8f95b2fcb5474d53bf3d3ef4ea47fa4d302a3185739f10ac2dd011ae0e",
+		"d312dbbffb41f1efdb9e64f39bbe0a63b1abe96fcd49b6d1f40fe08bc73f8e9b":
+		return "", errors.New("download blocked by Windows release hold, see " + RepositoryURL + "/issues/151")
+	}
+	return expected, nil
 }
 
 func (c *Client) latestURL() string {
@@ -251,11 +275,7 @@ func exactlyOneAsset(assets []releaseAsset, name string) (releaseAsset, error) {
 // Download stages the selected binary in targetDir and verifies it against the
 // checksum manifest from the same release. The caller owns the returned file.
 func (c *Client) Download(ctx context.Context, plan Plan, targetDir string) (path, digest string, err error) {
-	manifest, err := c.fetch(ctx, plan.ChecksumsURL, maxChecksumBytes, "application/octet-stream")
-	if err != nil {
-		return "", "", fmt.Errorf("download release checksums: %w", err)
-	}
-	expected, err := checksumFor(manifest, plan.AssetName)
+	expected, err := c.expectedChecksum(ctx, plan)
 	if err != nil {
 		return "", "", err
 	}
@@ -308,6 +328,9 @@ func stageDownload(source io.Reader, plan Plan, targetDir, expected string) (pat
 	actual := hex.EncodeToString(hash.Sum(nil))
 	if !strings.EqualFold(actual, expected) {
 		return "", "", fmt.Errorf("checksum mismatch for %s: got %s, want %s", plan.AssetName, actual, expected)
+	}
+	if written != plan.ReportedAssetSize {
+		return "", "", fmt.Errorf("downloaded size for %s differs from the release receipt", plan.AssetName)
 	}
 	if err := os.Chmod(path, 0o755); err != nil {
 		return "", "", fmt.Errorf("make staged update executable: %w", err)
@@ -421,9 +444,32 @@ func checksumFor(manifest []byte, assetName string) (string, error) {
 	return matches[0], nil
 }
 
-// VerifyVersion executes the staged binary and requires an exact version
-// receipt before replacement.
-func VerifyVersion(ctx context.Context, stagedPath, expectedVersion string) error {
+// checkStaged compares the file now on disk with the digest verified during
+// download. A link to identical bytes must not become the install target.
+func checkStaged(path, expectedDigest string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("inspect staged update: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxBinaryBytes {
+		return errors.New("staged update must be a regular file within the download limit")
+	}
+	actual, err := HashFile(path)
+	if err != nil {
+		return fmt.Errorf("rehash staged update: %w", err)
+	}
+	if actual != expectedDigest {
+		return errors.New("staged update changed after download")
+	}
+	return nil
+}
+
+// VerifyVersion rechecks the download digest before executing the staged
+// binary and requires an exact version receipt before replacement.
+func VerifyVersion(ctx context.Context, stagedPath, expectedVersion, expectedDigest string) error {
+	if err := checkStaged(stagedPath, expectedDigest); err != nil {
+		return err
+	}
 	verifyCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	output := &cappedBuffer{limit: maxVersionOutput}

@@ -74,14 +74,15 @@ func TestLookupValidateAndDownload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sums := fmt.Sprintf("%x  %s\r\n", digest, assetName)
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/latest":
-			fmt.Fprintf(w, `{"tag_name":"v0.9.12","html_url":"%s/release","draft":false,"prerelease":false,"assets":[{"name":%q,"browser_download_url":"%s/bin","size":%d},{"name":"SHA256SUMS","browser_download_url":"%s/sums","size":128}]}`,
-				server.URL, assetName, server.URL, len(binary), server.URL)
+			fmt.Fprintf(w, `{"tag_name":"v0.9.12","html_url":"%s/release","draft":false,"prerelease":false,"assets":[{"name":%q,"browser_download_url":"%s/bin","size":%d,"digest":"sha256:%x"},{"name":"SHA256SUMS","browser_download_url":"%s/sums","size":%d,"digest":"sha256:%x"}]}`,
+				server.URL, assetName, server.URL, len(binary), digest, server.URL, len(sums), sha256.Sum256([]byte(sums)))
 		case "/sums":
-			fmt.Fprintf(w, "%s  %s\r\n", hex.EncodeToString(digest[:]), assetName)
+			_, _ = io.WriteString(w, sums)
 		case "/bin":
 			_, _ = w.Write(binary)
 		default:
@@ -134,8 +135,14 @@ func TestLookupRejectsIncompleteOrUnsafeRelease(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			body := test.body
+			for _, name := range []string{"draft", "prerelease"} {
+				if !strings.Contains(body, `"`+name+`":`) {
+					body = `{"` + name + `":false,` + body[1:]
+				}
+			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = io.WriteString(w, test.body)
+				_, _ = io.WriteString(w, body)
 			}))
 			defer server.Close()
 			client := &Client{HTTPClient: server.Client(), LatestURL: server.URL}
@@ -174,9 +181,10 @@ func TestChecksumManifestRequiresExactlyOneValidEntry(t *testing.T) {
 }
 
 func TestDownloadRejectsChecksumMismatchAndRemovesStage(t *testing.T) {
+	sums := strings.Repeat("0", 64) + "  asset\n"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/sums" {
-			fmt.Fprintf(w, "%s  asset\n", strings.Repeat("0", 64))
+			_, _ = io.WriteString(w, sums)
 			return
 		}
 		_, _ = io.WriteString(w, "corrupt")
@@ -186,6 +194,8 @@ func TestDownloadRejectsChecksumMismatchAndRemovesStage(t *testing.T) {
 	client := &Client{HTTPClient: server.Client()}
 	_, _, err := client.Download(context.Background(), Plan{
 		AssetName: "asset", AssetURL: server.URL + "/bin", ChecksumsURL: server.URL + "/sums",
+		ReportedAssetSize: 7, assetDigest: "sha256:" + strings.Repeat("0", 64),
+		checksumsDigest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(sums))),
 	}, dir)
 	if err == nil || !strings.Contains(err.Error(), "checksum mismatch") {
 		t.Fatalf("Download error = %v", err)
@@ -265,16 +275,62 @@ func TestHashFile(t *testing.T) {
 	}
 }
 
+func fileDigest(t *testing.T, path string) string {
+	t.Helper()
+	digest, err := HashFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return digest
+}
+
+func TestInstallRejectsChangedStageBeforeHandoff(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "fitr")
+	staged := filepath.Join(dir, ".fitr-update-candidate")
+	for _, path := range []string{target, staged} {
+		if err := os.WriteFile(path, []byte("old"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	digest := fileDigest(t, staged)
+	if err := os.WriteFile(staged, []byte("bad"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(staged, target, fileDigest(t, target), digest); err == nil {
+		t.Error("accepted changed staged file")
+	}
+	if got := fileDigest(t, target); got != digest {
+		t.Fatal("replaced target with unchecked bytes")
+	}
+}
+
+func TestVerifyVersionRejectsChangedStageBeforeLaunch(t *testing.T) {
+	t.Setenv("FITR_UPDATE_TEST_VERSION", "1.2.3")
+	path, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(t.TempDir(), "started")
+	t.Setenv("FITR_UPDATE_TEST_MARKER", marker)
+	if err := VerifyVersion(t.Context(), path, "1.2.3", "sha256:"+strings.Repeat("0", 64)); err == nil {
+		t.Error("accepted candidate with unexpected digest")
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("started candidate before checking digest")
+	}
+}
+
 func TestVerifyVersionRequiresExactCandidateIdentity(t *testing.T) {
 	t.Setenv("FITR_UPDATE_TEST_VERSION", "1.2.3")
 	path, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyVersion(context.Background(), path, "1.2.3"); err != nil {
+	if err := VerifyVersion(context.Background(), path, "1.2.3", fileDigest(t, path)); err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyVersion(context.Background(), path, "1.2.4"); err == nil {
+	if err := VerifyVersion(context.Background(), path, "1.2.4", fileDigest(t, path)); err == nil {
 		t.Fatal("candidate version mismatch was accepted")
 	}
 }
@@ -285,7 +341,7 @@ func TestVerifyVersionBoundsCandidateOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyVersion(context.Background(), path, strings.Repeat("x", maxVersionOutput+1)); err == nil ||
+	if err := VerifyVersion(context.Background(), path, strings.Repeat("x", maxVersionOutput+1), fileDigest(t, path)); err == nil ||
 		!strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("VerifyVersion overflow error = %v", err)
 	}
@@ -293,6 +349,11 @@ func TestVerifyVersionBoundsCandidateOutput(t *testing.T) {
 
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "version" && os.Getenv("FITR_UPDATE_TEST_VERSION") != "" {
+		if marker := os.Getenv("FITR_UPDATE_TEST_MARKER"); marker != "" {
+			if err := os.WriteFile(marker, []byte("started"), 0o600); err != nil {
+				os.Exit(1)
+			}
+		}
 		fmt.Println("fitr", os.Getenv("FITR_UPDATE_TEST_VERSION"))
 		os.Exit(0)
 	}

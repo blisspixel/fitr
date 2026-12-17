@@ -103,7 +103,9 @@ class ArtifactServer:
                 if not Path(interpreter).is_file():
                     raise FixtureError("base Python interpreter is unavailable for the owned listener")
             self.process = subprocess.Popen(
-                [interpreter, "-I", "-S", "-B", str(Path(__file__).resolve()), "--serve",
+                # The listener is terminated after the check. Flush HTTP
+                # diagnostics as they happen, including redirected stderr.
+                [interpreter, "-I", "-S", "-B", "-u", str(Path(__file__).resolve()), "--serve",
                  "--directory", str(self.directory), "--ready-file", str(ready_file)],
                 stdout=self.output, stderr=subprocess.STDOUT,
             )

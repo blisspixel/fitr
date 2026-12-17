@@ -34,6 +34,24 @@ func TestEncodePowerShellCommandRoundTripsReplacementScript(t *testing.T) {
 }
 
 func TestInstallDefersAndReplacesExpectedTarget(t *testing.T) {
+	checkDeferredReplacement(t, "", "new")
+}
+
+func TestDeferredReplacementRechecksStagedFile(t *testing.T) {
+	checkDeferredReplacement(t, "stage", "old")
+}
+
+func TestDeferredReplacementRechecksTarget(t *testing.T) {
+	checkDeferredReplacement(t, "target", "changed")
+}
+
+func TestDeferredReplacementDoesNotRequireShellOnPath(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	checkDeferredReplacement(t, "", "new")
+}
+
+func checkDeferredReplacement(t *testing.T, change, want string) {
+	t.Helper()
 	dir := t.TempDir()
 	target := filepath.Join(dir, "fitr.exe")
 	staged := filepath.Join(dir, ".fitr-update-candidate.exe")
@@ -48,12 +66,17 @@ func TestInstallDefersAndReplacesExpectedTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	command := exec.Command(os.Args[0], "-test.run=^TestWindowsInstallHelperProcess$")
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command(self, "-test.run=^TestWindowsInstallHelperProcess$")
 	command.Env = append(os.Environ(),
 		windowsInstallHelperMode+"=1",
 		"FITR_UPDATE_TEST_STAGED="+staged,
 		"FITR_UPDATE_TEST_TARGET="+target,
 		"FITR_UPDATE_TEST_DIGEST="+digest,
+		"FITR_UPDATE_TEST_CHANGE="+change,
 	)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("install subprocess: %v\n%s", err, output)
@@ -63,7 +86,10 @@ func TestInstallDefersAndReplacesExpectedTarget(t *testing.T) {
 	for time.Now().Before(deadline) {
 		got, readErr := os.ReadFile(target)
 		_, stagedErr := os.Stat(staged)
-		if readErr == nil && string(got) == "new" && os.IsNotExist(stagedErr) {
+		if readErr == nil && os.IsNotExist(stagedErr) {
+			if string(got) != want {
+				t.Fatalf("after changing %q target = %q, want %q", change, got, want)
+			}
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -81,11 +107,23 @@ func TestWindowsInstallHelperProcess(t *testing.T) {
 		os.Getenv("FITR_UPDATE_TEST_STAGED"),
 		os.Getenv("FITR_UPDATE_TEST_TARGET"),
 		os.Getenv("FITR_UPDATE_TEST_DIGEST"),
+		fileDigest(t, os.Getenv("FITR_UPDATE_TEST_STAGED")),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !deferred {
 		t.Fatal("Windows install was not deferred")
+	}
+	// The helper waits for this process to exit. Change only harmless test
+	// data here so the post-handoff check is exercised without a race.
+	switch os.Getenv("FITR_UPDATE_TEST_CHANGE") {
+	case "stage":
+		err = os.WriteFile(os.Getenv("FITR_UPDATE_TEST_STAGED"), []byte("bad"), 0o600)
+	case "target":
+		err = os.WriteFile(os.Getenv("FITR_UPDATE_TEST_TARGET"), []byte("changed"), 0o600)
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 }

@@ -43,17 +43,40 @@ class InstallerFixtureTests(unittest.TestCase):
         # Simulate a pinned source build whose output disappeared before launch.
         self.check_installer_failure("v0.0.1", "could not verify installed fitr", True)
 
-    def check_installer_failure(self, version, error, expect_build):
+    def test_windows_release_hold_precedes_download_and_source_build(self):
+        for version in ("v0.11.34", "0.11.13"):
+            with self.subTest(version=version):
+                self.check_installer_failure(version, "Windows release hold", False, windows_amd64=True)
+
+    def test_windows_release_hold_follows_bytes_even_if_verification_disabled(self):
+        for digest in ("ced17a8f95b2fcb5474d53bf3d3ef4ea47fa4d302a3185739f10ac2dd011ae0e",
+                       "d312dbbffb41f1efdb9e64f39bbe0a63b1abe96fcd49b6d1f40fe08bc73f8e9b"):
+            with self.subTest(digest=digest):
+                self.check_installer_failure("", "Windows release hold", False, windows_amd64=True, digest=digest)
+
+    def check_installer_failure(self, version, error, expect_build, windows_amd64=False, digest=""):
         folder = self.root / "install"
-        folder.mkdir()
+        folder.mkdir(exist_ok=True)
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("FITR_")}
-        env.update(FITR_BIN=folder.as_posix(), FITR_NO_PATH="1", FITR_VERSION=version)
+        env.update(FITR_BIN=folder.as_posix(), FITR_NO_PATH="1", FITR_VERSION=version, FITR_TEST_DIGEST=digest)
+        if windows_amd64:
+            env.update(PROCESSOR_ARCHITECTURE="AMD64", PROCESSOR_ARCHITEW6432="", FITR_NO_VERIFY="1")
         root = SCRIPT.resolve().parents[1]
         if os.name == "nt":
             env["FITR_TEST_SCRIPT"] = str(root / "install.ps1")
             command = ["pwsh", "-NoProfile", "-NonInteractive", "-Command", """
                 $ErrorActionPreference = 'Stop'
-                function Invoke-WebRequest { throw 'fixture download failed' }
+                function Invoke-WebRequest {
+                    param($Uri, $OutFile, [switch]$UseBasicParsing)
+                    New-Item -ItemType File -Path downloaded -Force | Out-Null
+                    if ($env:FITR_TEST_DIGEST) {
+                        [IO.File]::WriteAllBytes($OutFile, [byte[]]::new(1000000))
+                        return
+                    }
+                    throw 'fixture download failed'
+                }
+                function Get-FileHash { [PSCustomObject]@{Hash=$env:FITR_TEST_DIGEST.ToUpper()} }
+                function Move-Item { throw 'unexpected install attempt' }
                 function go {
                     New-Item -ItemType File -Path built | Out-Null
                     $global:LASTEXITCODE = 0
@@ -62,13 +85,23 @@ class InstallerFixtureTests(unittest.TestCase):
             """]
         else:
             command = ["sh", "-c", """
-                curl() { return 1; }
+                if [ "$2" = windows ]; then
+                    uname() { if [ "$1" = -s ]; then echo MINGW64_NT; else echo x86_64; fi; }
+                fi
+                curl() {
+                    touch downloaded
+                    [ -n "$FITR_TEST_DIGEST" ] || return 1
+                    dd if=/dev/zero of="$4" bs=1000000 count=1 2>/dev/null
+                }
+                sha256sum() { echo "$FITR_TEST_DIGEST  $1"; }
+                mv() { echo 'unexpected install attempt' >&2; exit 1; }
                 go() { touch built; }
                 . "$1"
-            """, "fixture", str(root / "install.sh")]
+            """, "fixture", str(root / "install.sh"), "windows" if windows_amd64 else "native"]
         run = subprocess.run(command, cwd=self.root, env=env, capture_output=True,
                              text=True, timeout=20)
         self.assertNotEqual(run.returncode, 0, run.stdout)
+        self.assertEqual((self.root / "downloaded").exists(), not windows_amd64 or bool(digest), run.stderr)
         self.assertEqual((self.root / "built").exists(), expect_build, run.stderr)
         self.assertIn(error, run.stderr)
         self.assertNotIn("installed:", run.stdout)

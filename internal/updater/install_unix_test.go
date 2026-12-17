@@ -23,7 +23,7 @@ func TestInstallAtomicallyReplacesExpectedTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deferred, err := Install(staged, target, digest)
+	deferred, err := Install(staged, target, digest, fileDigest(t, staged))
 	if err != nil || deferred {
 		t.Fatalf("Install = deferred %v, err %v", deferred, err)
 	}
@@ -53,7 +53,7 @@ func TestInstallRefusesChangedTarget(t *testing.T) {
 	if err := os.WriteFile(staged, []byte("new"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Install(staged, target, "sha256:"+strings.Repeat("0", 64)); err == nil {
+	if _, err := Install(staged, target, "sha256:"+strings.Repeat("0", 64), fileDigest(t, staged)); err == nil {
 		t.Fatal("changed target was replaced")
 	}
 	got, err := os.ReadFile(target)
@@ -62,5 +62,27 @@ func TestInstallRefusesChangedTarget(t *testing.T) {
 	}
 	if string(got) != "changed" {
 		t.Fatalf("target changed to %q", got)
+	}
+}
+
+func TestInstallRejectsSymlinkWithExpectedBytes(t *testing.T) {
+	for _, link := range []string{"stage", "target"} {
+		t.Run(link, func(t *testing.T) {
+			dir := t.TempDir()
+			target, stage := filepath.Join(dir, "target"), filepath.Join(dir, "stage")
+			for _, name := range []string{"target", "stage", "other"} {
+				if name != link {
+					if err := os.WriteFile(filepath.Join(dir, name), []byte("fitr"), 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if err := os.Symlink("other", filepath.Join(dir, link)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Install(stage, target, fileDigest(t, target), fileDigest(t, stage)); err == nil {
+				t.Fatal("accepted symbolic link")
+			}
+		})
 	}
 }
