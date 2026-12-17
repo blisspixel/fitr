@@ -542,6 +542,11 @@ func validatePiObservations(trial Trial, plan Plan, stats eventStats) error {
 	if !plan.PreservesFacts() {
 		return nil
 	}
+	if plan.OrderedWorkspace() {
+		if err := validatePiOrder(trial); err != nil {
+			return err
+		}
+	}
 	want := stats.summaryCalls == piSummaryCalls && stats.compactions == 1 && trial.Verifier.ContextAction == piContextActionSummary
 	if piCheckPassed(trial, "context_action") != want {
 		return errors.New("pi-workspace context action conflicts with its summary events")
@@ -609,6 +614,9 @@ func piExpectedChecks(plan Plan) map[string]bool {
 		expected["corrected_fact"] = false
 		expected["unresolved_failure"] = false
 		expected["context_action"] = false
+	}
+	if plan.OrderedWorkspace() {
+		expected["correction_before_write"] = false
 	}
 	return expected
 }

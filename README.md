@@ -81,7 +81,10 @@ fitr experiment coverage --workflows policy-repair,pi-workspace path/to/bundle.j
 With only the repair bundle, the workspace task stays unproven and the
 command exits 4. [Run both tasks](docs/workload-evidence.md#ordered-windows-and-task-coverage)
 to see accepted counts, failed checks and where the worker stopped.
-The workspace test simulates a split session inside fitr.
+The workspace test simulates a split session inside fitr. On main, the
+worker must [read a correction before it can write](docs/workload-evidence.md#read-before-writing).
+A correct guess or a read and write in the same reply cannot pass. Earlier
+file checks still open. Run a fresh schedule to verify the order.
 
 For a long document or repository, [measure cold prefill](docs/usage.md#depth-ladder-and-counterbalanced-ab-plans)
 on a local llama-server and [test task quality](docs/context-quality.md)

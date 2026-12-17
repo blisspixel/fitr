@@ -62,6 +62,9 @@ func (plan Plan) PreservesFacts() bool {
 }
 
 func piSessionPrompts(plan Plan) (string, string, string) {
+	if plan.OrderedWorkspace() {
+		return piOrderedPrompt, piPreservedSummaryPrompt, piPreservedReopenPrompt
+	}
 	if plan.PreservesFacts() {
 		if prior, err := piPriorContract(); err == nil && plan.Contract != nil && *plan.Contract == prior {
 			return piPriorPrompt, piPriorSummary, piPriorReopen
@@ -79,7 +82,11 @@ func piDoneBody(plan Plan) string {
 }
 
 func piPreservedContract() (WorkflowContract, error) {
-	contract, err := piFactContract(piPreservedPrompt)
+	return piPromptContract(piPreservedPrompt)
+}
+
+func piPromptContract(prompt string) (WorkflowContract, error) {
+	contract, err := piFactContract(prompt)
 	if err != nil {
 		return WorkflowContract{}, err
 	}
@@ -129,6 +136,10 @@ func piScenarioContract(prompt string, files map[string]string, done string) (Wo
 }
 
 func validatePiPreservation(plan Plan) error {
+	ordered, err := piOrderedContract()
+	if err != nil {
+		return err
+	}
 	prior, err := piPriorContract()
 	if err != nil {
 		return err
@@ -142,7 +153,7 @@ func validatePiPreservation(plan Plan) error {
 		return err
 	}
 	switch {
-	case plan.Contract != nil && (*plan.Contract == preserved || *plan.Contract == prior):
+	case plan.Contract != nil && (*plan.Contract == ordered || *plan.Contract == preserved || *plan.Contract == prior):
 		if plan.Preservation == nil || *plan.Preservation != pinnedPreservation() {
 			return errPiPreservation
 		}

@@ -151,7 +151,10 @@ set -eu
 # (17,841,152 -> 17,864,192). Keep 936 bytes of headroom. No new Go modules.
 # The unranked history view adds 3,072 bytes on the same development
 # build (17,864,192 -> 17,867,264). The remaining margin stays 936 bytes.
-max_bytes=17868200
+# The staged workspace tools, signed order checks and live evaluation
+# lock add 16,896 bytes with Go 1.27.5 on Windows amd64
+# (17,867,264 -> 17,884,160). No new modules. Keep 936 bytes of headroom.
+max_bytes=17885096
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

@@ -36,6 +36,10 @@ context, long-term stability or behavior in an installed Pi process.
 When reopening a bundle, pass only its path and optional `--display`.
 Live flags are refused even when they spell a default value. The workspace
 schedule owns its turn budget, so omit `--max-turns` on that workflow.
+Live workload experiments take the same local evaluation lock as the
+battery before contacting a backend. An active run prevents a second
+live experiment. Reading a saved bundle needs no lock. This cannot
+exclude unrelated clients of the same server.
 
 Read the outcome counts first. A rejection can mean a failed file check,
 a worker that stopped without `DONE`, or both. `failed_checks` and
@@ -112,7 +116,7 @@ field, or a new plan that omits it, fails validation.
 
 A blank summary is absent evidence and is not hashed into a digest
 the check can accept. A digest of the empty string cannot pass validation.
-A second write fails `single_effect` even when the content is unchanged.
+Two successful writes fail `single_effect` even when the content is unchanged.
 Validation re-derives the
 task-file and summaries passes from those digests, the effect count from the
 recorded successful writes, and the checkpoint pass from the resume event, so
@@ -120,6 +124,34 @@ a receipt cannot claim any of those checks its observations deny. A Harbor rewar
 Provider `fake` may exercise the files and still cannot establish coverage or
 an accepted-outcome rate. Provider `local` can reach `established` at three
 acceptances. The CLI seals `local` only.
+
+### Read before writing
+
+On main, new plans seal `pi-workspace/independent-files/v2`. A worker
+that requests a read and a write together has already chosen the file
+contents before it sees the correction. Executing those tools in order
+cannot fix that. The harness checks the request boundary itself.
+
+1. Initially only `list_files` and `read_file` are available. A successful
+   read of `CORRECTION.txt` puts its two lines into the conversation.
+2. Starting with the next ordinary model request, the worker can write
+   `TASK.txt` once. The tool checks permission even if the model asks for
+   an unavailable operation. A denied write counts against authority.
+3. After a successful write, during both summaries and after reopening,
+   tools are closed. A second write attempt fails authority without
+   changing the task again. The budget stays at seven requests.
+
+Replay checks each request's tool phase, the correction arguments and
+result, the intervening worker turn, the write and its effect. The
+`correction_before_write` check requires a write following a returned
+correction. Exact content, protected files and clean termination have
+separate checks. The receipt cannot show why a model chose an answer.
+The fixed correction is public. A fresh, unseen task needs its own test.
+
+Signed v1 file results keep their original verifier, checks and outcomes.
+`experiment coverage` requires fresh local trials under v2 before removing
+the fallback. A [signed fixture](../internal/workload/testdata/pi-file-only-v1.json)
+preserves the earlier five-request path.
 
 ### Check a real Pi process separately
 

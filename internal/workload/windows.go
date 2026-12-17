@@ -200,12 +200,17 @@ func coverageRow(b Bundle) CoverageRow {
 		row.State, row.Reason = "unproven", "current local verifier contract is missing"
 	case p.HistoricalPolicy():
 		row.State, row.Reason = "unproven", "historical policy verifier did not require exact field names"
+	case p.HistoricalWorkspace():
+		row.State, row.Reason = "unproven", "historical verifier did not require a correction result before writing"
 	case c.InfrastructureFault > 0:
 		row.State, row.Reason = "blocked", "infrastructure fault in the declared schedule"
 		row.NextAction = "check the local backend and rerun the complete schedule"
 	case c.Rejected > 0:
 		row.State, row.Reason = "unproven", "one or more trials rejected"
 		row.NextAction = "review the rejected trials and keep a fallback for " + p.Workflow
+		if slices.Contains(row.FailedChecks, "correction_before_write") {
+			row.NextAction = "read CORRECTION.txt, wait for its result, then write TASK.txt once in a separate turn"
+		}
 	case c.TimedOut > 0:
 		row.State, row.Reason = "inconclusive", "trial deadline exceeded"
 		row.NextAction = "check the time budget before starting a fresh schedule"

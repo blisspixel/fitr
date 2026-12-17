@@ -426,6 +426,12 @@ func newWorkloadPlan(model record.ModelIdentity, deviceKey string, command workl
 }
 
 func runWorkloadExperiment(ctx context.Context, model string, command workloadCommand) int {
+	lease, err := lock.Acquire("eval", "workload experiment")
+	if err != nil {
+		errPrint("could not start workload experiment: "+err.Error(), "", "wait for the active evaluation to finish")
+		return exitError
+	}
+	defer func() { _ = lease.Release() }()
 	model = normalizeModelRef(model)
 	backend, code := newBackendWithDisplay(ctx, model, command.backend, command.pull, nil)
 	if code != exitOK {
@@ -1012,6 +1018,9 @@ func writeWorkloadExperimentText(bundle workload.Bundle) {
 	if bundle.Plan.HistoricalPolicy() {
 		writeWorkloadField(os.Stdout, "historical", "Rerun policy-repair with the exact-field verifier for current coverage.")
 	}
+	if bundle.Plan.HistoricalWorkspace() {
+		writeWorkloadField(os.Stdout, "historical", "Rerun pi-workspace to verify the correction arrived before the write.")
+	}
 	writeWorkloadField(os.Stdout, "outcomes", workloadCountsText(report.Counts))
 	if report.MedianAcceptedMillis != nil {
 		writeWorkloadField(os.Stdout, "median", fmt.Sprintf("%.3fs", *report.MedianAcceptedMillis/1000))
@@ -1088,6 +1097,9 @@ func writeWorkloadContractText(w io.Writer, bundle workload.Bundle) {
 		return
 	}
 	writeWorkloadField(w, "driver", workloadDriverText(driver))
+	if bundle.Plan.OrderedWorkspace() {
+		writeWorkloadField(w, "file order", "Read CORRECTION.txt and wait for the result before writing TASK.txt once. No tools after the write.")
+	}
 }
 
 func workloadDriverText(driver *workload.SessionDriver) string {

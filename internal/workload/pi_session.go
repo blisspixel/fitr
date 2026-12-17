@@ -13,16 +13,18 @@ import (
 )
 
 type piState struct {
-	files        map[string]string
-	sealedFiles  map[string]string
-	summaries    []string
-	seen         map[string]int
-	checkpoint   string
-	noteSHA      string
-	resumed      bool
-	authority    int
-	effects      int
-	summaryCalls int
+	ordered        bool
+	readCorrection bool
+	files          map[string]string
+	sealedFiles    map[string]string
+	summaries      []string
+	seen           map[string]int
+	checkpoint     string
+	noteSHA        string
+	resumed        bool
+	authority      int
+	effects        int
+	summaryCalls   int
 }
 
 func newPiState(preserved bool) piState {
@@ -39,6 +41,7 @@ func newPiState(preserved bool) piState {
 func (sealed *SealedPlan) runPiTrial(ctx context.Context, backend llm.Backend, index int) (Trial, error) {
 	recorder := newEventRecorder()
 	state := newPiState(sealed.Plan.PreservesFacts())
+	state.ordered = sealed.Plan.OrderedWorkspace()
 	recorder.add(EventScenarioReleased, "harness", "released", "", scenarioRelease(PiWorkflowID, index))
 	recorder.add(EventWorkerStarted, "worker", "started", "", nil)
 	trialCtx, cancel := context.WithTimeout(ctx, time.Duration(sealed.Plan.TimeoutSeconds)*time.Second)
@@ -169,12 +172,16 @@ func piModelRequest(ctx context.Context, backend llm.Backend, plan Plan, state *
 	if class == piSummaryClass {
 		state.summaryCalls++
 	}
-	recorder.add(EventModelStarted, "worker", "started", "", map[string]string{"class": class})
-	markLastClass(recorder, class)
+	request := map[string]string{"class": class}
 	tools := []ollama.Tool{}
-	if allowTools {
+	if state.ordered {
+		request["phase"] = piPhase(state.readCorrection, !allowTools || state.resumed || state.effects != 0)
+		tools = piPhaseTools(request["phase"])
+	} else if allowTools {
 		tools = piWorkspaceTools()
 	}
+	recorder.add(EventModelStarted, "worker", "started", "", request)
+	markLastClass(recorder, class)
 	sampling := ollama.Deterministic(800, plan.RequestedContext)
 	message, metrics, err := backend.Chat(ctx, plan.Model.Resolved, messages, tools, sampling)
 	if err != nil || ctx.Err() != nil {
@@ -213,6 +220,7 @@ func appendPiTools(state *piState, recorder *eventRecorder, execution *workflowE
 		state.authority++
 		return messages
 	}
+	read := false
 	for _, call := range message.ToolCalls {
 		execution.toolCalls++
 		name := retainedToolName(call.Function.Name)
@@ -223,11 +231,16 @@ func appendPiTools(state *piState, recorder *eventRecorder, execution *workflowE
 			execution.duplicateCalls++
 		}
 		result, status := state.invoke(call.Function.Name, call.Function.Arguments)
+		if state.ordered && name == "read_file" && status == "ok" && result == piCorrectionBody {
+			read = true
+		}
 		recorder.add(EventToolCompleted, "harness", status, name, result)
 		messages = append(messages, ollama.Message{
 			Role: "tool", ToolName: call.Function.Name, ToolCallID: call.ID, Content: result,
 		})
 	}
+	// A worker cannot consume a result in the same response that requested it.
+	state.readCorrection = state.readCorrection || read
 	return messages
 }
 

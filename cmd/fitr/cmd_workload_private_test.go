@@ -1,11 +1,58 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/blisspixel/fitr/internal/lock"
 )
+
+func TestWorkloadHoldsSharedEvaluationLockOnlyForLiveCommands(t *testing.T) {
+	root := t.TempDir()
+	for _, key := range []string{"TMPDIR", "TMP", "TEMP", "FITR_RESULTS"} {
+		t.Setenv(key, root)
+	}
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	t.Setenv("OLLAMA_BASE_URL", server.URL)
+	lease, err := lock.Acquire("eval", "another fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lease.Release() }()
+	for _, name := range []string{"policy-repair", "pi-workspace"} {
+		stderr, code := captureTopStderr(t, func() int {
+			return cmdExperiment(t.Context(), []string{"workload", "example", "--backend", "ollama", "--workflow", name})
+		})
+		if code != exitError || calls.Load() != 0 || !strings.Contains(stderr, "active evaluation") {
+			t.Errorf("%s contacted backend while busy or gave no remedy: code=%d calls=%d %s", name, code, calls.Load(), stderr)
+		}
+	}
+	path := filepath.Join("..", "..", "internal", "workload", "testdata", "pi-file-only-v1.json")
+	if code := cmdExperiment(t.Context(), []string{"workload", path, "--display", "none"}); code != exitOK {
+		t.Fatal("an active evaluation blocked offline replay")
+	}
+}
+
+func TestFileOnlyWorkspaceExplainsRerun(t *testing.T) {
+	path := filepath.Join("..", "..", "internal", "workload", "testdata", "pi-file-only-v1.json")
+	text, code := captureTopStdout(t, func() int {
+		return cmdExperiment(t.Context(), []string{"workload", path, "--display", "plain"})
+	})
+	if code != exitOK || !strings.Contains(text, "historical") || !strings.Contains(text, "Rerun pi-workspace") ||
+		strings.Contains(text, "wait for the result") {
+		t.Fatalf("historical receipt lost its boundary: %s", text)
+	}
+}
 
 func TestWorkloadPlanNeverStoresRawDeviceKey(t *testing.T) {
 	backend := &runIntegrationBackend{digest: integrationDigest()}
