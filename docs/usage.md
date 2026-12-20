@@ -1148,7 +1148,13 @@ same-base causal protocol establishes every relevant conversion factor.
 fitr experiment workload qwen3:30b -n 3 --ctx 8192
 ```
 
-This first vertical workflow measures whether a configuration can repair a
+Both workflows require a runtime-bound digest. On main, a missing digest
+blocks the experiment (exit 4) before fitr hashes local files or sends a
+task. Changing the window or trial count cannot supply this evidence.
+For llama-server, [measure prompt timing](#measure-a-running-server)
+separately. A timing report cannot satisfy a workload requirement.
+
+This workflow measures whether a configuration can repair a
 small policy document under a declared authority boundary. The harness owns a
 virtual filesystem and exposes only `list_files`, `read_file`, `write_file`,
 and `run_checks`. Only `policy.json` is writable. There is no arbitrary shell,

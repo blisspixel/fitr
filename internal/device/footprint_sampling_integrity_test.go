@@ -44,7 +44,7 @@ func sampleScenario(scenario string) ProcessFootprintReceipt {
 		},
 		ReadMemInfo:         func() (uint64, uint64, bool) { return 100000, 0, tick != 2 || scenario != "meminfo_gap" },
 		ReadVMStat:          func() (uint64, uint64, bool) { return 1, 0, tick != 2 || scenario != "vmstat_gap" },
-		OtherRenderHolders:  func() []int { return nil },
+		OtherRenderHolders:  func() ([]int, bool) { return nil, true },
 		AssessExternalDrift: func() (bool, bool) { return false, true },
 		ReadProcessIdentity: func() (string, bool) { return "same", true },
 	}

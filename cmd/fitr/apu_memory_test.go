@@ -154,6 +154,14 @@ func refuseMemoryProbePanic(t *testing.T) {
 }
 
 func TestAPUGTTPlanKeepsHostAvailabilityOutOfMappingDomain(t *testing.T) {
+	// A readable host counter alone cannot establish mapping headroom.
+	prevPool, prevMem := detectAPUPoolAccount, systemMemoryAvailable
+	t.Cleanup(func() { detectAPUPoolAccount, systemMemoryAvailable = prevPool, prevMem })
+	detectAPUPoolAccount = func(device.Fingerprint) *device.UnifiedPoolAccount { return nil }
+	systemMemoryAvailable = func(context.Context) (int64, string, bool) {
+		return 40 * advise.GiB, "/proc/meminfo MemAvailable", true
+	}
+
 	fp := device.Fingerprint{GPU: "AMD Phoenix1", RAMGb: 60, VRAMGb: 30,
 		VRAMSource: device.AMDGTTMappingSource}
 	if got := availableObservation(context.Background(), fp, capacity.DomainUnified, time.Unix(1, 0)); got != nil {

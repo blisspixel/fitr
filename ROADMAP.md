@@ -84,6 +84,9 @@ verifier-backed task groups. Keep these remaining boundaries explicit.
   reproduced the GTT discrepancy. Establish which resident allocations
   overlap across mappings and host RSS before claiming exact model bytes.
   A constant correction would be wrong even on this one APU.
+  [Linux sampling on main](docs/choosing-hardware.md#read-linux-listener-counters)
+  now retains gaps in render-node scans across samples. A complete scan
+  still cannot establish allocation ownership.
 - Collect matched task outcomes under verified token accounting. The
   262,144-token timing step exceeded the projected budget. Neither a
   projection nor measured throughput qualifies a task.

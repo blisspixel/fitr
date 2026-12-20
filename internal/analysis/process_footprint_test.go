@@ -128,7 +128,7 @@ func TestSamplerToAnalysisRSSOnlyWithMissingGTTAndPressure(t *testing.T) {
 		ReadGTTUsed:        func() (string, uint64, bool) { return "", 0, false },
 		ReadMemInfo:        func() (uint64, uint64, bool) { return 0, 0, false },
 		ReadVMStat:         func() (uint64, uint64, bool) { return 0, 0, false },
-		OtherRenderHolders: func() []int { return nil },
+		OtherRenderHolders: func() ([]int, bool) { return nil, true },
 	})
 	sampler.CaptureBaseline()
 	sampler.SampleOnce()
@@ -166,7 +166,7 @@ func TestSamplerToAnalysisGTTOkWithMissingPressure(t *testing.T) {
 		},
 		ReadMemInfo:         func() (uint64, uint64, bool) { return 0, 0, false },
 		ReadVMStat:          func() (uint64, uint64, bool) { return 0, 0, false },
-		OtherRenderHolders:  func() []int { return nil },
+		OtherRenderHolders:  func() ([]int, bool) { return nil, true },
 		AssessExternalDrift: func() (bool, bool) { return false, true },
 	})
 	sampler.CaptureBaseline()
@@ -199,7 +199,7 @@ func TestSamplerToAnalysisPostBaselineAdapterAndDriftStayUnresolved(t *testing.T
 			},
 			ReadMemInfo:         func() (uint64, uint64, bool) { return 20 << 30, 0, true },
 			ReadVMStat:          func() (uint64, uint64, bool) { return 0, 0, true },
-			OtherRenderHolders:  func() []int { return nil },
+			OtherRenderHolders:  func() ([]int, bool) { return nil, true },
 			AssessExternalDrift: func() (bool, bool) { return false, true },
 		}
 	})
@@ -214,7 +214,7 @@ func TestSamplerToAnalysisPostBaselineAdapterAndDriftStayUnresolved(t *testing.T
 			},
 			ReadMemInfo:         func() (uint64, uint64, bool) { return 20 << 30, 0, true },
 			ReadVMStat:          func() (uint64, uint64, bool) { return 0, 0, true },
-			OtherRenderHolders:  func() []int { return nil },
+			OtherRenderHolders:  func() ([]int, bool) { return nil, true },
 			AssessExternalDrift: func() (bool, bool) { return false, true },
 		}
 	})
@@ -229,7 +229,7 @@ func TestSamplerToAnalysisPostBaselineAdapterAndDriftStayUnresolved(t *testing.T
 			},
 			ReadMemInfo:        func() (uint64, uint64, bool) { return 20 << 30, 0, true },
 			ReadVMStat:         func() (uint64, uint64, bool) { return 0, 0, true },
-			OtherRenderHolders: func() []int { return nil },
+			OtherRenderHolders: func() ([]int, bool) { return nil, true },
 		}
 	})
 }
@@ -292,7 +292,7 @@ func TestSamplerToAnalysisLegacyAndPositiveControl(t *testing.T) {
 			},
 			ReadMemInfo:         func() (uint64, uint64, bool) { return 20 << 30, 0, true },
 			ReadVMStat:          func() (uint64, uint64, bool) { return 5, 0, true },
-			OtherRenderHolders:  func() []int { return nil },
+			OtherRenderHolders:  func() ([]int, bool) { return nil, true },
 			AssessExternalDrift: func() (bool, bool) { return false, true },
 			ReadProcessIdentity: func() (string, bool) { return "pid:4242:start:777", true },
 		})

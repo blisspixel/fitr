@@ -302,7 +302,13 @@ allowance.
 With one readable AMD GTT adapter, fitr also samples every 500 ms. The
 `process_footprint` diagnostic separates anonymous and shared RSS from
 file-backed RSS, which it excludes. GTT is adapter-wide. Other render-node
-holders contaminate the observation. The server is already loaded when the
+holders contaminate the observation. On main, an incomplete scan of visible
+processes leaves contention unresolved, even if the final scan succeeds.
+This includes inaccessible descriptor directories, unreadable links and
+scan limits. Any observed holder still counts. A complete scan covers only
+the processes visible through this procfs mount at sampling time.
+
+The server is already loaded when the
 first sample is taken, and the independent peaks need not coincide. This path
 cannot establish exact-context resident bytes or assign GTT to one process.
 The optional `client_gtt` series appears in this diagnostic and in measured

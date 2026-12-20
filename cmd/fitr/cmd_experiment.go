@@ -440,17 +440,9 @@ func runWorkloadExperiment(ctx context.Context, model string, command workloadCo
 	if code != exitOK {
 		return code
 	}
-	resolved, err := resolveRunModel(ctx, backend, model)
-	if err != nil {
-		errPrint("could not bind workload model identity: "+err.Error(), "",
-			"use a runtime that reports a verifiable artifact digest")
-		return exitError
-	}
-	fingerprint := device.Detect(ctx, backend)
-	sealed, err := newWorkloadPlan(resolved.Identity, fingerprint.Key(), command)
-	if err != nil {
-		errPrint("could not create workload plan: "+err.Error(), "", "fix the declared bounds and retry")
-		return exitUsage
+	sealed, code := prepareWorkloadPlan(ctx, backend, model, command)
+	if code != exitOK {
+		return code
 	}
 	fmt.Fprintf(os.Stderr, "  workload  %s v%d, %d predeclared trial(s)\n",
 		sealed.Plan.Workflow, sealed.Plan.WorkflowVersion, command.trials)
@@ -480,8 +472,30 @@ func runWorkloadExperiment(ctx context.Context, model string, command workloadCo
 	return renderWorkloadExperiment(bundle, command.mode)
 }
 
+func prepareWorkloadPlan(ctx context.Context, backend llm.Backend, model string, command workloadCommand) (*workload.SealedPlan, int) {
+	resolved, err := resolveModelIdentity(ctx, backend, model, true)
+	if errors.Is(err, errMissingRuntimeDigest) {
+		errPrint("workload blocked: "+err.Error(),
+			"a file hash taken after loading cannot identify the served bytes",
+			"use an installed Ollama model with a digest, or use fitr experiment depth --help for llama-server timing")
+		return nil, exitUnresolved
+	}
+	if err != nil {
+		errPrint("could not bind workload model identity: "+err.Error(), "",
+			"use a runtime that reports a verifiable artifact digest")
+		return nil, exitError
+	}
+	fingerprint := device.Detect(ctx, backend)
+	sealed, err := newWorkloadPlan(resolved.Identity, fingerprint.Key(), command)
+	if err != nil {
+		errPrint("could not create workload plan: "+err.Error(), "", "fix the declared bounds and retry")
+		return nil, exitUsage
+	}
+	return sealed, exitOK
+}
+
 func verifyWorkloadBindings(ctx context.Context, backend llm.Backend, plan workload.Plan) error {
-	observed, err := resolveRunModel(ctx, backend, plan.Model.Resolved)
+	observed, err := resolveModelIdentity(ctx, backend, plan.Model.Resolved, true)
 	if err != nil {
 		return fmt.Errorf("recheck model identity: %w", err)
 	}

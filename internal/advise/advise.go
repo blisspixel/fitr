@@ -967,6 +967,9 @@ func formatParams(r Report) string {
 		return ""
 	}
 	if r.Experts > 0 && r.ActiveKnown {
+		if r.TotalParamsB <= 0 {
+			return fmt.Sprintf("total unknown, ~%.1fB active (MoE %d of %d)", r.ActiveParamsB, r.ExpertUsed, r.Experts)
+		}
 		return fmt.Sprintf("%.1fB total, %.1fB active (MoE %d of %d)",
 			r.TotalParamsB, r.ActiveParamsB, r.ExpertUsed, r.Experts)
 	}

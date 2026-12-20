@@ -35,7 +35,7 @@ func TestProcessFootprintSamplerPeaksDeltasAndContention(t *testing.T) {
 			}
 			return "card0", 101 << 30, true
 		},
-		OtherRenderHolders: func() []int { return nil },
+		OtherRenderHolders: func() ([]int, bool) { return nil, true },
 		AssessExternalDrift: func() (bool, bool) {
 			return false, true
 		},
@@ -92,11 +92,11 @@ func TestProcessFootprintSamplerFlagsSwapAndRenderContention(t *testing.T) {
 		ReadGTTUsed: func() (string, uint64, bool) {
 			return "card0", 50 << 30, true
 		},
-		OtherRenderHolders: func() []int {
+		OtherRenderHolders: func() ([]int, bool) {
 			if tick > 0 {
-				return []int{4242}
+				return []int{4242}, true
 			}
-			return nil
+			return nil, true
 		},
 	}
 
@@ -175,7 +175,7 @@ func TestSamplerPostBaselineGTTDoesNotInferZeroBaseline(t *testing.T) {
 		},
 		ReadMemInfo:         func() (uint64, uint64, bool) { return 20 << 30, 0, true },
 		ReadVMStat:          func() (uint64, uint64, bool) { return 0, 0, true },
-		OtherRenderHolders:  func() []int { return nil },
+		OtherRenderHolders:  func() ([]int, bool) { return nil, true },
 		AssessExternalDrift: func() (bool, bool) { return false, true },
 	})
 	sampler.CaptureBaseline()
@@ -206,7 +206,7 @@ func TestSamplerAdapterChangeMidRunBlocksClaim(t *testing.T) {
 		},
 		ReadMemInfo:         func() (uint64, uint64, bool) { return 20 << 30, 0, true },
 		ReadVMStat:          func() (uint64, uint64, bool) { return 0, 0, true },
-		OtherRenderHolders:  func() []int { return nil },
+		OtherRenderHolders:  func() ([]int, bool) { return nil, true },
 		AssessExternalDrift: func() (bool, bool) { return false, true },
 	})
 	sampler.CaptureBaseline()
@@ -228,7 +228,7 @@ func TestSamplerProcessIdentityChangeMidRunBlocksClaim(t *testing.T) {
 		ReadGTTUsed:         func() (string, uint64, bool) { return "card0", 50 << 30, true },
 		ReadMemInfo:         func() (uint64, uint64, bool) { return 20 << 30, 0, true },
 		ReadVMStat:          func() (uint64, uint64, bool) { return 0, 0, true },
-		OtherRenderHolders:  func() []int { return nil },
+		OtherRenderHolders:  func() ([]int, bool) { return nil, true },
 		AssessExternalDrift: func() (bool, bool) { return false, true },
 		ReadProcessIdentity: func() (string, bool) {
 			if tick == 0 {

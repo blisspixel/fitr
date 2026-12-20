@@ -3,6 +3,7 @@ package device
 import (
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -143,50 +144,58 @@ func ParseProcVMStat(data []byte) map[string]uint64 {
 	return out
 }
 
-// DetectOtherRenderNodeHolders scans a bounded procfs root for any PID other
-// than targetPID holding an open /dev/dri/renderD* descriptor.
-func DetectOtherRenderNodeHolders(procRoot string, targetPID int) []int {
-	entries, err := os.ReadDir(procRoot)
+// DetectOtherRenderNodeHolders returns positive observations even when access
+// or scan limits prevent ruling out other holders among visible processes.
+func DetectOtherRenderNodeHolders(procRoot string, targetPID int) ([]int, bool) {
+	const maxEntries = 4096 + 256 // allow room for non-process procfs entries
+	root, err := os.Open(procRoot)
 	if err != nil {
-		return nil
+		return nil, false
 	}
+	defer root.Close()
+	names, err := root.Readdirnames(maxEntries + 1)
+	complete := err == nil && len(names) <= maxEntries
 	var others []int
 	scanned := 0
-	for _, ent := range entries {
-		if !ent.IsDir() {
-			continue
-		}
-		pid, err := strconv.Atoi(ent.Name())
+	for _, name := range names {
+		pid, err := strconv.Atoi(name)
 		if err != nil || pid <= 0 || pid == targetPID {
 			continue
 		}
 		scanned++
 		if scanned > 4096 {
-			break
+			return others, false
 		}
-		if procHoldsRenderNode(filepath.Join(procRoot, ent.Name(), "fd")) {
+		held, ok := procHoldsRenderNode(filepath.Join(procRoot, name, "fd"))
+		complete = complete && ok
+		if held {
 			others = append(others, pid)
 		}
 	}
-	return others
+	return others, complete
 }
 
-func procHoldsRenderNode(fdDir string) bool {
-	fds, err := os.ReadDir(fdDir)
+func procHoldsRenderNode(fdDir string) (held, complete bool) {
+	const limit = 256
+	// Keep the directory open while reading links, including our own fd.
+	dir, err := os.Open(fdDir)
 	if err != nil {
-		return false
+		return false, false
 	}
-	limit := min(len(fds), 256)
-	for i := range limit {
-		target, err := os.Readlink(filepath.Join(fdDir, fds[i].Name()))
+	defer dir.Close()
+	names, err := dir.Readdirnames(limit + 1)
+	complete = (err == nil || errors.Is(err, io.EOF)) && len(names) <= limit
+	for _, name := range names[:min(len(names), limit)] {
+		target, err := os.Readlink(filepath.Join(fdDir, name))
 		if err != nil {
+			complete = false
 			continue
 		}
 		if strings.HasPrefix(target, "/dev/dri/renderD") {
-			return true
+			held = true
 		}
 	}
-	return false
+	return held, complete
 }
 
 // ProcessFootprintObservation carries explicit presence, phase, adapter,
