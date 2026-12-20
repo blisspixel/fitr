@@ -665,7 +665,7 @@ terminal.
 | 1 | error |
 | 2 | usage |
 | 3 | ran fine, a need FAILED (`advise`: low memory or incompatible) |
-| 4 | a `decide` requirement is unresolved or blocked |
+| 4 | a `decide` requirement is unresolved or blocked, or a scored `run` lacks evidence for a verdict (including an observed-only model file) |
 | 130 | interrupted |
 
 For `advise`, SKIP exits 0 because no measured need failed. Automation that

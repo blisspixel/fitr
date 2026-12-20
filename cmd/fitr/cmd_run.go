@@ -432,7 +432,7 @@ func finishRunCommand(ctx context.Context, c llm.Backend, supplied render.Displa
 			errPrint("could not save result: "+err.Error(), "", "")
 		}
 	}
-	meta := resultMeta(res, res.Profile)
+	card, meta := viewedPresentation(res)
 	meta.SavedPath = path
 
 	htmlDest := ""
@@ -446,7 +446,7 @@ func finishRunCommand(ctx context.Context, c llm.Backend, supplied render.Displa
 		}
 	}
 	render.MarkRunCard(disp)
-	disp.Result(res.Scorecard, meta)
+	disp.Result(card, meta)
 	if htmlErr != nil && supplied == nil {
 		errPrint("could not write HTML: "+htmlErr.Error(), "", "")
 	}

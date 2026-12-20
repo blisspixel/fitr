@@ -239,7 +239,7 @@ start_server "${FITR_ACCEPTANCE_MODEL_A}" "model-a"
 run_fitr inventory "0" "${FITR_UNDER_TEST}" --backend llama-server
 run_fitr advise-a "0,3" "${FITR_UNDER_TEST}" advise "${model_a_name}" \
   --backend llama-server --ctx "${ctx}" --vram-gb 8 --display plain
-run_fitr run-a "0,3" "${FITR_UNDER_TEST}" run "${model_a_name}" \
+run_fitr run-a "4" "${FITR_UNDER_TEST}" run "${model_a_name}" \
   --backend llama-server --ctx "${ctx}" --quick -k 1 --display plain
 validate_saved_run "$(saved_result_for "${model_a_name}")" "${model_a_name}" "${FITR_ACCEPTANCE_MODEL_A}"
 run_fitr apply-a "0,3" "${FITR_UNDER_TEST}" apply "${model_a_name}" \
@@ -264,7 +264,7 @@ grep -F "valid evidence contract" "${acceptance_dir}/commands/board-refusal.log"
 
 stop_server
 start_server "${FITR_ACCEPTANCE_MODEL_B}" "model-b"
-run_fitr run-b "0,3" "${FITR_UNDER_TEST}" run "${model_b_name}" \
+run_fitr run-b "4" "${FITR_UNDER_TEST}" run "${model_b_name}" \
   --backend llama-server --ctx "${ctx}" --quick -k 1 --display plain
 validate_saved_run "$(saved_result_for "${model_b_name}")" "${model_b_name}" "${FITR_ACCEPTANCE_MODEL_B}"
 run_fitr view-b "0,3" "${FITR_UNDER_TEST}" view "${model_b_name}"

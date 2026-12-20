@@ -70,6 +70,9 @@ model with tool support and a runtime-bound digest. Use the same installed
 Ollama model and window as above. If you already run llama-server, start
 with the [live timing check](docs/usage.md#measure-a-running-server).
 A hash of the file on disk cannot prove which bytes the server loaded.
+On main, a scored `fitr run` with only that file evidence saves the
+measurements and exits 4. Both the live card and `fitr view` show
+`INCONCLUSIVE`. More repeats cannot resolve the missing identity.
 
 ```bash
 fitr experiment workload qwen3:8b --workflow policy-repair --ctx 8192 -n 3
