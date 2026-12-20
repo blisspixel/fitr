@@ -204,7 +204,7 @@ func runConfirmationExperiment(ctx context.Context, command confirmationCommand)
 	}
 	identities := make([]record.ModelIdentity, 0, len(models))
 	for _, model := range models {
-		resolved, resolveErr := resolveRunModel(ctx, backend, model)
+		resolved, resolveErr := resolveModelIdentity(ctx, backend, model, allowLocalHash)
 		if resolveErr != nil {
 			errPrint("could not bind confirmation candidate: "+resolveErr.Error(), model,
 				"install every candidate and use a runtime that reports artifact identity")
@@ -440,9 +440,21 @@ func runWorkloadExperiment(ctx context.Context, model string, command workloadCo
 	if code != exitOK {
 		return code
 	}
-	sealed, code := prepareWorkloadPlan(ctx, backend, model, command)
-	if code != exitOK {
-		return code
+	resolved, err := resolveModelIdentity(ctx, backend, model, requireRuntimeDigest)
+	if errors.Is(err, errMissingRuntimeDigest) {
+		errPrint(err.Error(), "a post-load hash cannot prove which bytes were loaded",
+			"use an installed Ollama model, or see fitr experiment depth --help for timing")
+		return exitUnresolved
+	}
+	if err != nil {
+		errPrint("could not bind workload model identity: "+err.Error(), "",
+			"use a runtime that reports a verifiable artifact digest")
+		return exitError
+	}
+	sealed, err := newWorkloadPlan(resolved.Identity, device.Detect(ctx, backend).Key(), command)
+	if err != nil {
+		errPrint("could not create workload plan: "+err.Error(), "", "fix the declared bounds and retry")
+		return exitUsage
 	}
 	fmt.Fprintf(os.Stderr, "  workload  %s v%d, %d predeclared trial(s)\n",
 		sealed.Plan.Workflow, sealed.Plan.WorkflowVersion, command.trials)
@@ -472,30 +484,8 @@ func runWorkloadExperiment(ctx context.Context, model string, command workloadCo
 	return renderWorkloadExperiment(bundle, command.mode)
 }
 
-func prepareWorkloadPlan(ctx context.Context, backend llm.Backend, model string, command workloadCommand) (*workload.SealedPlan, int) {
-	resolved, err := resolveModelIdentity(ctx, backend, model, true)
-	if errors.Is(err, errMissingRuntimeDigest) {
-		errPrint("workload blocked: "+err.Error(),
-			"a file hash taken after loading cannot identify the served bytes",
-			"use an installed Ollama model with a digest, or use fitr experiment depth --help for llama-server timing")
-		return nil, exitUnresolved
-	}
-	if err != nil {
-		errPrint("could not bind workload model identity: "+err.Error(), "",
-			"use a runtime that reports a verifiable artifact digest")
-		return nil, exitError
-	}
-	fingerprint := device.Detect(ctx, backend)
-	sealed, err := newWorkloadPlan(resolved.Identity, fingerprint.Key(), command)
-	if err != nil {
-		errPrint("could not create workload plan: "+err.Error(), "", "fix the declared bounds and retry")
-		return nil, exitUsage
-	}
-	return sealed, exitOK
-}
-
 func verifyWorkloadBindings(ctx context.Context, backend llm.Backend, plan workload.Plan) error {
-	observed, err := resolveModelIdentity(ctx, backend, plan.Model.Resolved, true)
+	observed, err := resolveModelIdentity(ctx, backend, plan.Model.Resolved, requireRuntimeDigest)
 	if err != nil {
 		return fmt.Errorf("recheck model identity: %w", err)
 	}

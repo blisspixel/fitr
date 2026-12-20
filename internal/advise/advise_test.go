@@ -1096,7 +1096,7 @@ func TestUnsizableArchitectureNamesItsActualCause(t *testing.T) {
 
 func TestFormatUnknownMoETotal(t *testing.T) {
 	r := Report{Experts: 256, ExpertUsed: 8, ActiveKnown: true, ActiveParamsB: 1.8}
-	if got := formatParams(r); got != "total unknown, ~1.8B active (MoE 8 of 256)" {
+	if got := formatParams(&r); got != "total unknown, ~1.8B active (MoE 8 of 256)" {
 		t.Fatalf("missing total rendered as %q", got)
 	}
 }

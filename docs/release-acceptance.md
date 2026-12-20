@@ -4,10 +4,32 @@ This document tracks the evidence required for the 1.0 release. Automated
 protocol tests are necessary, but they do not replace a native binary running
 against real serving runtimes on clean operating-system installs.
 
-Last updated on 2026-12-17. The recent receipts below cover their exact tagged
+Last updated on 2026-12-20. The recent receipts below cover their exact tagged
 revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
+
+### Linux development checks on December 20
+
+On Ubuntu 26.04 amd64, a Ryzen AI Max+ PRO 495 with a running
+llama-server b12977 served Qwen4-35B-A3B-BF16. These are development
+checks, separate from the tagged releases below.
+
+- At [23fc6dc](https://github.com/blisspixel/fitr/commit/23fc6dc95969f0925c793dfc4973db5d831b0fd7),
+  a live depth run using the README measured 512 and 1024 prompt tokens
+  with zero cached tokens and 16 generated tokens per step. Prefill took
+  1.2523 and 2.1571 seconds. Both steps saw system paging. Offline replay
+  on the candidate reproduced the text exactly. The file digest was
+  observational and the listener already existed. Neither step proves
+  clean capacity or task quality.
+- The endpoint probe at [ddf894b](https://github.com/blisspixel/fitr/commit/ddf894b)
+  matched three of three synthetic markers with a 30 second deadline each.
+  The two scripted Pi 0.85.1 restart controls preserved the correction and
+  distinguished retained from dropped obligations. They made no model calls.
+- The workload command previously hashed a 111,092,612,832 byte file
+  before reporting a plan error. The candidate returned exit 4 in under
+  10 ms on the same request. No workload ran. The missing runtime digest
+  cannot be supplied by changing trial bounds.
 
 ### Independent rebuild of stable 0.11.33
 

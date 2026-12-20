@@ -443,13 +443,16 @@ func verifiedModelArtifactDigest(ctx context.Context, c llm.Backend, model strin
 	return found
 }
 
-func resolveRunModel(ctx context.Context, b llm.Backend, requested string) (resolvedRunModel, error) {
-	return resolveModelIdentity(ctx, b, requested, false)
-}
+var errMissingRuntimeDigest = errors.New("workload needs a runtime-bound digest")
 
-var errMissingRuntimeDigest = errors.New("the runtime did not supply a runtime-bound digest")
+type identityPolicy bool
 
-func resolveModelIdentity(ctx context.Context, b llm.Backend, requested string, requireRuntimeDigest bool) (resolvedRunModel, error) {
+const (
+	allowLocalHash       identityPolicy = false
+	requireRuntimeDigest identityPolicy = true
+)
+
+func resolveModelIdentity(ctx context.Context, b llm.Backend, requested string, policy identityPolicy) (resolvedRunModel, error) {
 	models, err := b.Tags(ctx)
 	if err != nil {
 		return resolvedRunModel{}, fmt.Errorf("resolve model from %s: %w", b.Name(), err)
@@ -480,7 +483,7 @@ func resolveModelIdentity(ctx context.Context, b llm.Backend, requested string, 
 	}
 	// A post-load file hash cannot satisfy a runtime binding. Avoid reading
 	// potentially large shards when the plan would have to reject them.
-	if requireRuntimeDigest && strings.TrimSpace(info.Digest) == "" {
+	if policy == requireRuntimeDigest && strings.TrimSpace(info.Digest) == "" {
 		return resolvedRunModel{}, errMissingRuntimeDigest
 	}
 	runtimeVersion := strings.TrimSpace(b.Version(ctx))

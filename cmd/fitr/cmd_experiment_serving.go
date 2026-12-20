@@ -129,7 +129,7 @@ func runServingExperiment(ctx context.Context, model string, command servingComm
 	if code != exitOK {
 		return code
 	}
-	resolved, err := resolveRunModel(ctx, backend, model)
+	resolved, err := resolveModelIdentity(ctx, backend, model, allowLocalHash)
 	if err != nil {
 		errPrint("could not bind serving model identity: "+err.Error(), "",
 			"use a runtime that reports a verifiable artifact digest")

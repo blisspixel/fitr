@@ -497,7 +497,7 @@ const (
 
 func TestWorkloadBindingRecheckRejectsModelDrift(t *testing.T) {
 	backend := &runIntegrationBackend{digest: integrationDigest()}
-	resolved, err := resolveRunModel(context.Background(), backend, "model")
+	resolved, err := resolveModelIdentity(context.Background(), backend, "model", allowLocalHash)
 	if err != nil {
 		t.Fatal(err)
 	}

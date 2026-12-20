@@ -626,7 +626,7 @@ func (run *runExecution) resolveIdentity() error {
 	// fails with one focused, actionable diagnostic.
 	run.display.Phase("identity", "resolve the served artifact and seal its identity")
 	identityStart := time.Now()
-	resolved, err := resolveRunModel(run.ctx, run.backend, run.model)
+	resolved, err := resolveModelIdentity(run.ctx, run.backend, run.model, allowLocalHash)
 	if err != nil {
 		return err
 	}

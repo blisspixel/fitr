@@ -181,7 +181,7 @@ func (run *autoExecution) recheckPoint(candidate automation.Candidate, point *re
 	if _, err := run.currentRole(); err != nil {
 		return err
 	}
-	identity, err := resolveRunModel(run.ctx, run.backend, candidate.Model)
+	identity, err := resolveModelIdentity(run.ctx, run.backend, candidate.Model, allowLocalHash)
 	if err != nil {
 		return err
 	}

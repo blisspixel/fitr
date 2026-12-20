@@ -1823,7 +1823,7 @@ func TestResolveRunModelPromotesOnlyVerifierApprovedDigest(t *testing.T) {
 		runIntegrationBackend: &runIntegrationBackend{},
 		reported:              integrationDigest(),
 	}
-	resolved, err := resolveRunModel(context.Background(), b, "model")
+	resolved, err := resolveModelIdentity(context.Background(), b, "model", allowLocalHash)
 	if err != nil {
 		t.Fatal(err)
 	}

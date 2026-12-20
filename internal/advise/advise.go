@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/blisspixel/fitr/internal/analysis"
@@ -873,7 +874,7 @@ func Write(w io.Writer, r Report) {
 	if r.Quant != "" {
 		bits = append(bits, render.SingleLine(r.Quant))
 	}
-	if p := formatParams(r); p != "" {
+	if p := formatParams(&r); p != "" {
 		bits = append(bits, p)
 	}
 	if len(bits) > 0 {
@@ -962,24 +963,22 @@ func fitPresentation(t FitTable) render.ContextFit {
 	return out
 }
 
-func formatParams(r Report) string {
-	if r.TotalParamsB <= 0 && !r.ActiveKnown {
-		return ""
-	}
-	if r.Experts > 0 && r.ActiveKnown {
-		if r.TotalParamsB <= 0 {
-			return fmt.Sprintf("total unknown, ~%.1fB active (MoE %d of %d)", r.ActiveParamsB, r.ExpertUsed, r.Experts)
-		}
-		return fmt.Sprintf("%.1fB total, %.1fB active (MoE %d of %d)",
-			r.TotalParamsB, r.ActiveParamsB, r.ExpertUsed, r.Experts)
-	}
-	if r.Experts > 0 {
-		return fmt.Sprintf("%.1fB total (MoE; active params not sized)", r.TotalParamsB)
-	}
+func formatParams(r *Report) string {
+	total := ""
 	if r.TotalParamsB > 0 {
-		return fmt.Sprintf("%.1fB", r.TotalParamsB)
+		total = strconv.FormatFloat(r.TotalParamsB, 'f', 1, 64) + "B"
 	}
-	return ""
+	if r.Experts <= 0 || (total == "" && !r.ActiveKnown) {
+		return total
+	}
+	if !r.ActiveKnown {
+		return total + " total (MoE; active params not sized)"
+	}
+	prefix := total + " total, "
+	if total == "" {
+		prefix = "total unknown, ~"
+	}
+	return prefix + fmt.Sprintf("%.1fB active (MoE %d of %d)", r.ActiveParamsB, r.ExpertUsed, r.Experts)
 }
 
 // ApplyPlan is the copy-paste to persist a measured context. Mutates is
