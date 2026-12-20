@@ -361,6 +361,7 @@ func (r DepthReport) DecisionEvidence() decision.ColdPrefillEvidence {
 			continue
 		}
 		step := decision.ColdPrefillStep{
+			Paged:          s.Paged,
 			TargetTokens:   s.TargetTokens,
 			Outcome:        s.Outcome,
 			PromptTokens:   s.PromptTokens,

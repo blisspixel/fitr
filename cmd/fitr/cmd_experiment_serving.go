@@ -39,7 +39,7 @@ func cmdExperimentServing(ctx context.Context, args []string) int {
 		return exitUsage
 	}
 	input := command.positional[0]
-	if servingBundlePath(input) {
+	if experimentBundlePath(input) {
 		return reopenServingBundle(input, command)
 	}
 	if command.concurrency < experiment.MinServingConcurrency || command.concurrency > experiment.MaxServingConcurrency {
@@ -90,20 +90,6 @@ func parseServingCommand(args []string) (servingCommand, int, bool) {
 	}
 	cmd.positional = append([]string(nil), fs.Args()...)
 	return cmd, exitOK, true
-}
-
-func servingBundlePath(path string) bool {
-	if strings.HasSuffix(strings.ToLower(path), ".json") {
-		return true
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer file.Close()
-	prefix := make([]byte, 512)
-	count, _ := file.Read(prefix)
-	return strings.HasPrefix(strings.TrimSpace(string(prefix[:count])), "{")
 }
 
 func reopenServingBundle(path string, command servingCommand) int {

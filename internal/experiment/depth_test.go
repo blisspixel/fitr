@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/record"
 )
 
@@ -175,5 +176,30 @@ func TestSatisfiesColdPrefillThreeRowFixtureAndUnderTargetPrompt(t *testing.T) {
 	evWithin := within.DecisionEvidence()
 	if len(evWithin.Steps) != 1 || evWithin.Steps[0].CachedTokens == nil || *evWithin.Steps[0].CachedTokens != 0 {
 		t.Fatalf("DecisionEvidence within unexpected: %+v", evWithin)
+	}
+}
+
+func TestDepthDecisionNamesPagingOnlyAtMeasuredTarget(t *testing.T) {
+	plan, err := NewDepthPlan(record.ModelIdentity{Resolved: "sample"}, "dev", []int{512, 1024}, SealedContentDescriptor{Kind: "synthetic"}, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero := 0
+	paging := device.ProcPagingCounters{Pswpin: 1}.Subtract(device.ProcPagingCounters{}, "cold_prompt")
+	report := AnalyzeDepth(plan, []DepthStepObservation{
+		{TargetTokens: 512, PromptTokens: 512, Outcome: "measured", CacheKnown: true, CachedTokens: &zero, PrefillSeconds: 1},
+		{TargetTokens: 1024, PromptTokens: 1024, Outcome: "measured", CacheKnown: true, CachedTokens: &zero, PrefillSeconds: 2, Paging: &paging, Paged: true},
+	})
+	for _, tc := range []struct {
+		target, limit int
+		state         string
+		warning       bool
+	}{
+		{512, 3, "established", false}, {1024, 3, "established", true}, {1024, 1, "disproven", true}, {2048, 3, "unresolved", false},
+	} {
+		state, reason := report.SatisfiesColdPrefillRequirement(tc.target, float64(tc.limit), false)
+		if state != tc.state || strings.Contains(reason, "paging signal") != tc.warning {
+			t.Errorf("target %d limit %d: %s %s", tc.target, tc.limit, state, reason)
+		}
 	}
 }

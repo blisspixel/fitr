@@ -22,6 +22,9 @@ func TestExcludedRunDoesNotOfferTheBoard(t *testing.T) {
 		writeRunNextSteps(context.Background(), nil, command, res, "saved.json", "")
 		return 0
 	})
+	if strings.Contains(stderr, "for a rankable result") {
+		t.Fatal("repeat count alone cannot establish comparability")
+	}
 	if nextBoard(stderr) {
 		t.Fatalf("excluded run offered the board:\n%s", stderr)
 	}
@@ -82,4 +85,14 @@ func labeledField(text, label string) int {
 		}
 	}
 	return n
+}
+
+func TestRunSuggestionsQuoteLocalFilenames(t *testing.T) {
+	lines := runAlsoLines(t.Context(), nil, runCommand{}, &Result{Model: "local file.gguf"})
+	text := strings.Join(lines, "\n")
+	for _, s := range []string{"fitr export 'local file.gguf'", "fitr run 'local file.gguf' -k 3"} {
+		if !strings.Contains(text, s) {
+			t.Fatalf("want %s in %s", s, text)
+		}
+	}
 }

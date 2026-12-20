@@ -158,6 +158,14 @@ keep the context, repeats and `--seedset` fixed. Use `fitr compare` or
 can apply requirements to the same sealed evidence. Missing required
 evidence leaves the decision unresolved with exit code 4.
 
+For an exact capacity requirement, check the context of the allocation
+probe. The normal run probes 32,768 tokens separately from the context
+requested for the battery. On main a resident observation at a different
+window leaves the requested limit unresolved, even if the run saw paging.
+For another window, choose two distinct points with a runtime that reports
+allocation, for example `fitr experiment context qwen3:8b --ctx 4096,8192`.
+This starts inference at both points.
+
 If fitr cannot read a running server's configuration or compute backend,
 repeating the same command may leave the same gap. With no comparable
 groups, a text board can show **UNRANKED HISTORY** for otherwise valid
@@ -1148,9 +1156,11 @@ same-base causal protocol establishes every relevant conversion factor.
 fitr experiment workload qwen3:30b -n 3 --ctx 8192
 ```
 
-Both workflows require a runtime-bound digest. On main, a missing digest
-blocks the experiment (exit 4) before fitr hashes local files or sends a
-task. Changing the window or trial count cannot supply this evidence.
+Both workflows require a runtime-bound digest. On main, a llama-server that
+reports only a file path blocks the experiment (exit 4) before fitr hashes
+the file or sends a task. For OpenAI-compatible servers, a missing
+independent pin, missing reported digest or mismatch is a verification
+error (exit 1). Changing the window or trial count cannot supply this evidence.
 For llama-server, [measure prompt timing](#measure-a-running-server)
 separately. A timing report cannot satisfy a workload requirement.
 
@@ -1494,7 +1504,10 @@ system swap deltas and an in-run footprint when a single GTT adapter is
 observable. Missing readings stay absent. System counters include other
 processes. An in-run observation cannot establish pre-load residency.
 The decision reads a single report and checks its plan, schedule, arithmetic
-and completion digest. The hashes cannot authenticate the author or prove
+and completion digest. The time comparison uses the full measured value.
+When the selected step shows paging, the decision retains that warning
+even if it meets the latency target. This establishes timing only.
+The hashes cannot authenticate the author or prove
 which bytes were resident. Never combine this with a separate quality run.
 
 On Linux, `--draft-artifact /models/draft.gguf` requires matching target

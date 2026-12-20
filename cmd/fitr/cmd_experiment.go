@@ -320,7 +320,7 @@ func cmdExperimentWorkload(ctx context.Context, args []string) int {
 		return code
 	}
 	input := command.positional[0]
-	if workloadBundlePath(input) {
+	if experimentBundlePath(input) {
 		return reopenWorkloadBundle(input, command)
 	}
 	if err := workload.CheckWindowSize(command.trials, command.window); err != nil {
@@ -334,17 +334,33 @@ func cmdExperimentWorkload(ctx context.Context, args []string) int {
 	return runWorkloadExperiment(ctx, input, command)
 }
 
-func workloadBundlePath(path string) bool {
+// experimentBundlePath keeps local input errors on the offline path. The
+// bundle loader reports invalid files without sending their names to a server.
+func experimentBundlePath(path string) bool {
 	if strings.HasSuffix(strings.ToLower(path), ".json") {
+		return true
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return os.IsPermission(err)
+	}
+	if !info.Mode().IsRegular() {
 		return true
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		return false
+		return true
 	}
 	defer file.Close()
-	prefix := make([]byte, 512)
-	count, _ := file.Read(prefix)
+	opened, err := file.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return true
+	}
+	var prefix [512]byte
+	count, err := file.Read(prefix[:])
+	if err != nil && !errors.Is(err, io.EOF) {
+		return true
+	}
 	return strings.HasPrefix(strings.TrimSpace(string(prefix[:count])), "{")
 }
 
@@ -448,7 +464,7 @@ func runWorkloadExperiment(ctx context.Context, model string, command workloadCo
 	}
 	if err != nil {
 		errPrint("could not bind workload model identity: "+err.Error(), "",
-			"use a runtime that reports a verifiable artifact digest")
+			runFailureHint(err, model))
 		return exitError
 	}
 	sealed, err := newWorkloadPlan(resolved.Identity, device.Detect(ctx, backend).Key(), command)

@@ -168,9 +168,9 @@ func hybridFit(in Input, t *FitTable) *FitTable {
 	}
 	if len(t.Points) == 0 {
 		if in.FitB > 0 {
-			t.Note = "allocator projection omitted: final context and placement were not captured; use --load"
+			t.Note = "allocator projection omitted: final context and placement were not captured"
 		} else {
-			t.Note = "hybrid recurrent architecture cannot be projected from weights plus KV; use --load"
+			t.Note = "hybrid recurrent architecture cannot be projected from weights plus KV"
 		}
 		return t
 	}

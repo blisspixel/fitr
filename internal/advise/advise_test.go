@@ -1100,3 +1100,26 @@ func TestFormatUnknownMoETotal(t *testing.T) {
 		t.Fatalf("missing total rendered as %q", got)
 	}
 }
+
+func TestLlamaServerAllocationHints(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		hybrid       bool
+	}{
+		{"hybrid shared", "automatic", true}, {"hybrid declared", "--vram-gb", true}, {"dense shared", "automatic", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := llama8B()
+			a.Hybrid = tc.hybrid
+			in := Input{Arch: a, Backend: "llama-server", WeightsB: 5 * GiB, HaveGB: 24, HaveSrc: tc.source, SharedMemory: true, Ctx: 8192}
+			r := Evaluate(in)
+			if r.Tier != Skip || r.Fit == nil || strings.Contains(r.Hint+r.Fit.Note, "--load") || !strings.Contains(r.Hint, "--server-log") {
+				t.Fatalf("hint=%q fit=%+v", r.Hint, r.Fit)
+			}
+			in.Backend = "ollama"
+			if got := Evaluate(in).Hint; !strings.Contains(got, "--load") {
+				t.Fatalf("Ollama hint=%q", got)
+			}
+		})
+	}
+}

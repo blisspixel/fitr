@@ -419,7 +419,7 @@ func htmlDataFrom(a Artifact) htmlData {
 		d.Decode = htmlDescriptive(d.Decode, a.Meta.Analysis.Performance.DecodeTPS)
 		d.Prefill = htmlDescriptive(d.Prefill, a.Meta.Analysis.Performance.PrefillTPS)
 		d.TTFT = htmlDescriptive(d.TTFT, a.Meta.Analysis.Performance.TTFTSeconds)
-		if resident := a.Meta.Analysis.Capacity.Resident; resident != nil &&
+		if resident := a.Meta.Analysis.Capacity.Resident; d.Resident != "" && resident != nil &&
 			resident.Status == analysis.StatusDescriptiveOnly {
 			d.Resident += "; descriptive only; source " + analysis.AcquisitionLabel(resident.Acquisition)
 		}
@@ -453,6 +453,9 @@ func htmlContextTasksFrom(tasks *analysis.ContextTasks) *htmlContextTasks {
 
 func htmlCapacityFacts(capacity analysis.Capacity) []htmlKV {
 	var facts []htmlKV
+	if note := processFootprintNote(&capacity); note != "" {
+		facts = append(facts, htmlKV{K: "sampling", V: note})
+	}
 	if capacity.PagingReason != "" {
 		facts = append(facts, htmlKV{K: "memory pressure", V: capacity.PagingReason})
 	}

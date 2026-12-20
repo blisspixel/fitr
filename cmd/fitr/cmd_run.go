@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -503,21 +504,22 @@ func resultRankable(res *Result) bool {
 }
 
 func runAlsoLines(ctx context.Context, c llm.Backend, command runCommand, res *Result) []string {
+	model := shellCommandArg(terminalText(res.Model), runtime.GOOS)
 	var lines []string
 	if line := runContextAlso(ctx, c, command, res); line != "" {
 		lines = append(lines, line)
 	}
 	if !command.html {
-		lines = append(lines, fmt.Sprintf("fitr export %s   for a shareable HTML scorecard", terminalText(res.Model)))
+		lines = append(lines, fmt.Sprintf("fitr export %s   for a shareable HTML scorecard", model))
 	}
 	if req := eval.ResolvedCtx(command.numCtx); req != eval.NumCtx {
-		lines = append(lines, fmt.Sprintf("fitr apply %s   to persist num_ctx=%d on the server", terminalText(res.Model), req))
+		lines = append(lines, fmt.Sprintf("fitr apply %s   to print a recipe for num_ctx=%d", model, req))
 	}
 	if hint := retonr.Hint(res.Model); hint != "" {
 		lines = append(lines, terminalText(hint))
 	}
 	if command.reps < 3 {
-		lines = append(lines, fmt.Sprintf("fitr run %s -k 3   for a rankable result", terminalText(res.Model)))
+		lines = append(lines, fmt.Sprintf("fitr run %s -k 3   to check repeatability", model))
 	}
 	return lines
 }
@@ -532,7 +534,7 @@ func runContextAlso(ctx context.Context, c llm.Backend, command runCommand, res 
 	if sentence == "" {
 		return ""
 	}
-	return fmt.Sprintf("fitr run %s --ctx %d   %s", terminalText(res.Model), fit, sentence)
+	return fmt.Sprintf("fitr run %s --ctx %d   %s", shellCommandArg(terminalText(res.Model), runtime.GOOS), fit, sentence)
 }
 
 func execute(ctx context.Context, c llm.Backend, model string, opts runOpts,

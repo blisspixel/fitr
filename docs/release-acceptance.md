@@ -31,6 +31,24 @@ checks, separate from the tagged releases below.
   10 ms on the same request. No workload ran. The missing runtime digest
   cannot be supplied by changing trial bounds.
 
+Two separate local diagnostics used the same running server. These were
+outside the fitr workload and context protocols.
+
+1. Pi 0.85.1 ran two sessions with reversed service port updates and a
+   different pending word each. Each used eight loopback requests, two
+   manual compactions and two restarts. Both final JSON objects matched
+   both fields. An earlier attempt stalled at shutdown and was excluded.
+   The repeat used fresh values and drained process output. No tools were
+   enabled. This checks recall without testing file actions.
+2. A synthetic service register tested the selected port or a missing
+   answer. The first schedule matched 18 of 18 at 69 to 4,777 prompt
+   tokens. The second matched 9 of 10. Both corrections and absent
+   answers matched at the longer points (8,348 to 16,253 tokens). One
+   69-token control missed the exact answer. The two keys used reversed
+   condition order. Each request reserved 32 output tokens and reported
+   zero cached tokens, matching prompt counts and no truncation. These
+   small samples cannot establish a usable maximum or a reliability rate.
+
 ### Independent rebuild of stable 0.11.33
 
 On December 17 a clean Linux checkout of

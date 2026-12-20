@@ -249,9 +249,8 @@ func (c *Client) Show(ctx context.Context, model string) (ollama.ModelInfo, erro
 	if err != nil {
 		return ollama.ModelInfo{Name: model}, err
 	}
-	mi := c.infoFromProps(p)
-	mi.Name = model
-	return mi, nil
+	// The launch-time model is authoritative even for a user-supplied alias.
+	return c.infoFromProps(p), nil
 }
 
 func (c *Client) infoFromProps(p props) ollama.ModelInfo {
