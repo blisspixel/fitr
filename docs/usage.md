@@ -133,6 +133,13 @@ process listings could expose them. Auto-discovery never attaches credentials.
 
 `fitr run` executes generated Python inside bubblewrap on Linux when `bwrap`
 and `/usr/bin/prlimit` can run a probe with no network and no home directory.
+The probe imports a second file from the task directory. Python stays in
+isolated mode and searches the task mount after the standard library.
+Combined verifier output over 1 MiB stops grading with an executor error.
+If an earlier Linux isolated run reported a missing built-in module
+(`solution` or `cart`), rerun it with the corrected worker. That import
+failure did not test the answer. Historical receipts stay unchanged.
+
 The worker uses the interpreter that probe ran, `/usr/bin/python3` or else
 `/usr/bin/python`, not whatever `python` means on `PATH`. A missing
 interpreter stops the run before speed and memory are recorded. A missing

@@ -24,18 +24,19 @@ const (
 type FailureKind string
 
 const (
-	FailureTransport         FailureKind = "transport"
-	FailureExecutorPreflight FailureKind = "executor_preflight"
-	FailureExecutorLaunch    FailureKind = "executor_launch"
-	FailureExecutorTimeout   FailureKind = "executor_timeout"
-	FailureExecutorExit      FailureKind = "executor_exit"
-	FailureVerifierProtocol  FailureKind = "verifier_protocol"
-	FailureFixtureIO         FailureKind = "fixture_io"
-	FailureModelIdentity     FailureKind = "model_identity"
-	FailurePersistence       FailureKind = "persistence"
-	FailureCancelled         FailureKind = "cancelled"
-	FailureInvalidSpec       FailureKind = "invalid_spec"
-	FailureUnsafeTask        FailureKind = "unsafe_task"
+	FailureTransport           FailureKind = "transport"
+	FailureExecutorPreflight   FailureKind = "executor_preflight"
+	FailureExecutorLaunch      FailureKind = "executor_launch"
+	FailureExecutorTimeout     FailureKind = "executor_timeout"
+	FailureExecutorOutputLimit FailureKind = "executor_output_limit"
+	FailureExecutorExit        FailureKind = "executor_exit"
+	FailureVerifierProtocol    FailureKind = "verifier_protocol"
+	FailureFixtureIO           FailureKind = "fixture_io"
+	FailureModelIdentity       FailureKind = "model_identity"
+	FailurePersistence         FailureKind = "persistence"
+	FailureCancelled           FailureKind = "cancelled"
+	FailureInvalidSpec         FailureKind = "invalid_spec"
+	FailureUnsafeTask          FailureKind = "unsafe_task"
 )
 
 // Failure is a typed evidence failure. Operation is a stable, short label;

@@ -2,7 +2,6 @@ package eval
 
 import (
 	"context"
-	"time"
 
 	"github.com/blisspixel/fitr/internal/isolate"
 )
@@ -42,7 +41,7 @@ func executionKind(ctx context.Context) string {
 func isolatedOutcome(pass bool, receipt VerificationReceipt) Outcome {
 	if receipt.Failure != nil {
 		switch receipt.Failure.Kind {
-		case FailureExecutorPreflight, FailureExecutorLaunch, FailureExecutorTimeout:
+		case FailureExecutorPreflight, FailureExecutorLaunch, FailureExecutorTimeout, FailureExecutorOutputLimit, FailureCancelled:
 			return OutcomeError
 		}
 	}
@@ -58,37 +57,4 @@ func isolationSkipDetail() string {
 		return "isolated execution is unavailable"
 	}
 	return reason
-}
-
-func verifyIsolated(ctx context.Context, dir string, runner resolvedTaskRunner, marker string) VerificationReceipt {
-	r := VerificationReceipt{
-		Protocol: "fitr.verifier.v2", ExitCode: -1,
-		InterpreterPath: runner.path, InterpreterVer: runner.version, InterpreterHash: runner.sha256,
-	}
-	if err := runner.validateIdentity(); err != nil {
-		r.Failure = failure(FailureExecutorPreflight, "verify", err)
-		return r
-	}
-	cctx, cancel := context.WithTimeout(ctx, 120*time.Second)
-	defer cancel()
-	cmd, err := isolate.Command(cctx, dir, runner.path, runner.args)
-	if err != nil {
-		r.Failure = failure(FailureExecutorLaunch, "verify", err)
-		return r
-	}
-	out, err := cmd.CombinedOutput()
-	started, exitCode := false, -1
-	if cmd.ProcessState != nil {
-		started, exitCode = true, cmd.ProcessState.ExitCode()
-	}
-	r = verifierReceiptFromProcess(out, started, exitCode, err, cctx.Err(), marker)
-	r.InterpreterPath, r.InterpreterVer, r.InterpreterHash = runner.path, runner.version, runner.sha256
-	return r
-}
-
-func verifyForKind(ctx context.Context, dir string, runner resolvedTaskRunner, marker string) VerificationReceipt {
-	if executionKind(ctx) == "isolated" {
-		return verifyIsolated(ctx, dir, runner, marker)
-	}
-	return verifyIn(ctx, dir, runner, marker)
 }

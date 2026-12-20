@@ -15,6 +15,16 @@ On Ubuntu 26.04 amd64, a Ryzen AI Max+ PRO 495 with a running
 llama-server b12977 served Qwen4-35B-A3B-BF16. These are development
 checks, separate from the tagged releases below.
 
+- A quick isolated run on [68ce0a5](https://github.com/blisspixel/fitr/commit/68ce0a5)
+  failed all three Python checks before importing the task files. Discard
+  those outcomes. With the task mount on the isolated import path, two
+  known-good answers passed and an incorrect answer failed an assertion.
+  A same-seed live rerun passed the cart tool loop and failed both coding
+  tasks in generated code. It measured 21.38 decode tokens/s with system
+  paging and one repeat. The server reported 1,048,576 effective tokens
+  for an 8,192-token request. This does not establish usable context,
+  repeatability or reliable coding ability.
+
 - At [23fc6dc](https://github.com/blisspixel/fitr/commit/23fc6dc95969f0925c793dfc4973db5d831b0fd7),
   a live depth run using the README measured 512 and 1024 prompt tokens
   with zero cached tokens and 16 generated tokens per step. Prefill took

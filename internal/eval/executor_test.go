@@ -44,6 +44,9 @@ func runExecutorHelper() {
 		_, _ = fmt.Fprintln(os.Stdout, path)
 		os.Exit(0)
 	}
+	if os.Getenv("FITR_TEST_VERBOSE") == "1" {
+		_, _ = fmt.Fprintln(os.Stderr, strings.Repeat("x", 1<<20))
+	}
 	path, _ := os.Executable()
 	_, _ = fmt.Fprintln(os.Stdout, path)
 	_, _ = fmt.Fprintln(os.Stdout, "PASS_TOKEN")
@@ -435,5 +438,21 @@ func TestVerifierReceiptFailsClosedAcrossInjectedProcessFailures(t *testing.T) {
 	protocol := verifierReceiptFromProcess([]byte("PASS_TOKEN\nextra\n"), true, 0, nil, nil, marker)
 	if protocol.Failure == nil || protocol.Failure.Kind != FailureVerifierProtocol {
 		t.Fatalf("protocol failure = %+v", protocol)
+	}
+}
+
+func TestVerifierOutputLimit(t *testing.T) {
+	t.Setenv("FITR_EXECUTOR_HELPER", "1")
+	t.Setenv("FITR_TEST_VERBOSE", "1")
+	dir := t.TempDir()
+	name := filepath.Base(installHelperPython(t, dir))
+	t.Setenv("PATH", dir)
+	runner, err := resolveTaskRunner(t.Context(), []string{name, "test.py"}, map[string]string{"test.py": ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := verifyIn(t.Context(), t.TempDir(), runner, "PASS_TOKEN")
+	if !r.ProcessStarted || r.Failure == nil || r.Failure.Kind != "executor_output_limit" || r.Output != "" || r.OutputSHA256 != "" || r.ExactFinalMarker || isolatedOutcome(false, r) != OutcomeError {
+		t.Fatalf("failure=%v bytes=%d marker=%t", r.Failure, len(r.Output), r.ExactFinalMarker)
 	}
 }
