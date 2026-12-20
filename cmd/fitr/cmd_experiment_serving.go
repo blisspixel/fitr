@@ -39,7 +39,7 @@ func cmdExperimentServing(ctx context.Context, args []string) int {
 		return exitUsage
 	}
 	input := command.positional[0]
-	if servingBundlePath(input) {
+	if experimentBundlePath(input) {
 		return reopenServingBundle(input, command)
 	}
 	if command.concurrency < experiment.MinServingConcurrency || command.concurrency > experiment.MaxServingConcurrency {
@@ -92,20 +92,6 @@ func parseServingCommand(args []string) (servingCommand, int, bool) {
 	return cmd, exitOK, true
 }
 
-func servingBundlePath(path string) bool {
-	if strings.HasSuffix(strings.ToLower(path), ".json") {
-		return true
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer file.Close()
-	prefix := make([]byte, 512)
-	count, _ := file.Read(prefix)
-	return strings.HasPrefix(strings.TrimSpace(string(prefix[:count])), "{")
-}
-
 func reopenServingBundle(path string, command servingCommand) int {
 	if command.concurrency != 4 || command.requests != 20 || command.warmup != 2 ||
 		command.controlRequests != 0 || command.declaredEngineFlags != "" ||
@@ -129,7 +115,7 @@ func runServingExperiment(ctx context.Context, model string, command servingComm
 	if code != exitOK {
 		return code
 	}
-	resolved, err := resolveRunModel(ctx, backend, model)
+	resolved, err := resolveModelIdentity(ctx, backend, model, allowLocalHash)
 	if err != nil {
 		errPrint("could not bind serving model identity: "+err.Error(), "",
 			"use a runtime that reports a verifiable artifact digest")

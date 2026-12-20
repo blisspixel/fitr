@@ -151,3 +151,23 @@ func TestLoadSpecAcceptsColdPrefillRequirementAndPreservesExistingSpecs(t *testi
 		t.Fatal("expected rejection of unknown content kind")
 	}
 }
+
+func TestColdPrefillThresholdPrecision(t *testing.T) {
+	zero := 0
+	for _, tc := range []struct {
+		seconds, limit float64
+		state          RequirementState
+		comparison     string
+	}{
+		{2.1571219999999998, 2.156, RequirementDisproven, "2.157122s (> 2.156s)"},
+		{2.1571219999999998, 2.158, RequirementEstablished, "2.157122s (<= 2.158s)"},
+		{0.0007, 0.0007, RequirementEstablished, "0.0007s (<= 0.0007s)"},
+		{math.Nextafter(1, 2), 1, RequirementDisproven, "1.0000000000000002s (> 1s)"},
+	} {
+		step := ColdPrefillStep{TargetTokens: 1024, PromptTokens: 1024, Outcome: "measured", CacheKnown: true, CachedTokens: &zero, PrefillSeconds: tc.seconds}
+		got := EvaluateColdPrefillRequirement("cold", ColdPrefillAtRequirement{TargetTokens: 1024, MaxSeconds: tc.limit}, &ColdPrefillEvidence{ContentKind: "real", Steps: []ColdPrefillStep{step}})
+		if got.State != tc.state || got.Observed == nil || *got.Observed != tc.seconds || !strings.Contains(got.Reason, tc.comparison) {
+			t.Errorf("want %s %q, got %+v", tc.state, tc.comparison, got)
+		}
+	}
+}

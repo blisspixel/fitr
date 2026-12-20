@@ -519,6 +519,9 @@ func runResultExitCode(res *Result, level string, saveErr, artifactErr error) in
 	if level == "checks" {
 		return exitOK
 	}
+	if res != nil && res.SchemaVersion >= record.EvidenceSchemaVersion && res.EvidenceIntegrityIssue() != "" {
+		return exitUnresolved
+	}
 	if res != nil && res.Scorecard.Fails > 0 {
 		return exitGates
 	}

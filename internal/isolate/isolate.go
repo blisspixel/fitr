@@ -39,7 +39,7 @@ type Status struct {
 	Interpreter string
 }
 
-// Probe checks the sandbox with a one-line interpreter. A missing tool or a
+// Probe checks a task-local import with the same launcher as the verifier. A missing tool or a
 // kernel that refuses the namespace is unavailable, not a failed model.
 // The result is cached for the process: a run, a doctor check, and the
 // inventory screen ask the same question.
@@ -69,7 +69,17 @@ func probe() Status {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
-	cmd, err := Command(ctx, "", python, []string{"-c", "print(1)"})
+	dir, err := os.MkdirTemp("", "fitr-isolate-")
+	if err != nil {
+		return Status{Reason: "isolated execution could not create the probe directory"}
+	}
+	defer os.RemoveAll(dir)
+	for name, body := range map[string]string{"check.py": "from fitr_probe import value\nprint(value)\n", "fitr_probe.py": "value = 1\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			return Status{Reason: "isolated execution could not prepare the import probe"}
+		}
+	}
+	cmd, err := TaskCommand(ctx, dir, python, []string{"check.py"})
 	if err != nil {
 		return Status{Reason: "isolated execution is unavailable: " + err.Error()}
 	}
@@ -112,6 +122,21 @@ func firstExisting(paths ...string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("%s is not installed", paths[0])
+}
+
+// TaskCommand runs the verifier in isolated mode. Python -I omits the
+// script directory, so explicitly append the sandbox's task mount after
+// standard libraries. Pass the filename as data and keep bytecode out of
+// repeated verification of edited files.
+func TaskCommand(ctx context.Context, dir, interpreter string, args []string) (*exec.Cmd, error) {
+	if runtime.GOOS != "linux" {
+		return nil, errors.New("bubblewrap isolation is only implemented on Linux")
+	}
+	if dir == "" || len(args) != 1 || filepath.Base(args[0]) != args[0] || !strings.HasSuffix(strings.ToLower(args[0]), ".py") {
+		return nil, errors.New("expected a task-local Python verifier")
+	}
+	const launch = "import runpy, sys; del sys.argv[0]; sys.path.append('/work'); runpy.run_path(sys.argv[0], run_name='__main__')"
+	return Command(ctx, dir, interpreter, []string{"-B", "-c", launch, args[0]})
 }
 
 // Command returns a bubblewrap invocation that runs interpreter with args.

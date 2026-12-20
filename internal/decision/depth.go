@@ -3,6 +3,7 @@ package decision
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 // ColdPrefillStep is one observed or skipped depth-ladder step supplied to
 // decision evaluation (#147).
 type ColdPrefillStep struct {
+	Paged                   bool     `json:"paged,omitempty"`
 	TargetTokens            int      `json:"target_tokens"`
 	Outcome                 string   `json:"outcome"`
 	PromptTokens            int      `json:"prompt_tokens,omitempty"`
@@ -129,9 +131,19 @@ func evaluateColdPrefillStep(id string, req ColdPrefillAtRequirement, step ColdP
 			state, relation = RequirementDisproven, ">"
 		}
 		observed := step.PrefillSeconds
+		// Use shortest round-trip precision near a boundary where a
+		// seven-significant-digit display could make unequal times look equal.
+		format := "cold prefill at %d tokens took %.7gs (%s %.7gs)"
+		if math.Abs(observed-req.MaxSeconds) <= req.MaxSeconds*1e-6 {
+			format = "cold prefill at %d tokens took %gs (%s %gs)"
+		}
+		reason := fmt.Sprintf(format, req.TargetTokens, observed, relation, req.MaxSeconds)
+		if step.Paged {
+			reason += ". A paging signal was observed. Timing alone cannot establish clean fit."
+		}
 		return RequirementResult{
 			ID: id, State: state, Observed: &observed, Unit: analysis.UnitSeconds,
-			Reason:       fmt.Sprintf("cold prefill at %d tokens took %.2fs (%s %.2fs)", req.TargetTokens, observed, relation, req.MaxSeconds),
+			Reason:       reason,
 			EvidenceRefs: []string{"experiment.depth.cold_prefill_seconds_at"},
 		}
 	case "skipped_projected_over_limit":

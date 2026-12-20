@@ -194,6 +194,9 @@ func TestAdviseRejectsANonNumericContextInTheNoticeVoice(t *testing.T) {
 }
 
 func TestMistypedSubcommandHintsBeforeDiscovery(t *testing.T) {
+	// Force a deterministic discovery failure only if dispatch reaches it.
+	t.Setenv("FITR_BACKEND", "auto")
+	t.Setenv("FITR_DISCOVER_URLS", strings.Repeat("x", 2049))
 	previous := os.Args
 	t.Cleanup(func() { os.Args = previous })
 	os.Args = []string{"fitr", "sugest"}
@@ -209,7 +212,7 @@ func TestMistypedSubcommandHintsBeforeDiscovery(t *testing.T) {
 	}
 	os.Args = []string{"fitr", "frobnicate"}
 	stderr, code = captureTopStderr(t, run)
-	if code == exitOK || strings.Contains(stderr, "did you mean fitr") || strings.Contains(stderr, "is not a command") {
+	if code != exitUsage || !strings.Contains(stderr, "invalid runtime discovery configuration") || strings.Contains(stderr, "did you mean fitr") || strings.Contains(stderr, "is not a command") {
 		t.Fatalf("distant token was treated as a command: exit %d\n%s", code, stderr)
 	}
 	os.Args = []string{"fitr", "Suggest"}

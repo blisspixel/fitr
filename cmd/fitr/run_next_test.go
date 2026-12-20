@@ -8,6 +8,7 @@ import (
 	"github.com/blisspixel/fitr/internal/analysis"
 	"github.com/blisspixel/fitr/internal/record"
 	"github.com/blisspixel/fitr/internal/render"
+	"github.com/blisspixel/fitr/internal/score"
 )
 
 func TestExcludedRunDoesNotOfferTheBoard(t *testing.T) {
@@ -22,6 +23,9 @@ func TestExcludedRunDoesNotOfferTheBoard(t *testing.T) {
 		writeRunNextSteps(context.Background(), nil, command, res, "saved.json", "")
 		return 0
 	})
+	if strings.Contains(stderr, "for a rankable result") {
+		t.Fatal("repeat count alone cannot establish comparability")
+	}
 	if nextBoard(stderr) {
 		t.Fatalf("excluded run offered the board:\n%s", stderr)
 	}
@@ -82,4 +86,41 @@ func labeledField(text, label string) int {
 		}
 	}
 	return n
+}
+
+func TestRunSuggestionsQuoteLocalFilenames(t *testing.T) {
+	lines := runAlsoLines(t.Context(), nil, runCommand{}, &Result{Model: "local file.gguf"})
+	text := strings.Join(lines, "\n")
+	for _, s := range []string{"fitr export 'local file.gguf'", "fitr run 'local file.gguf' -k 3"} {
+		if !strings.Contains(text, s) {
+			t.Fatalf("want %s in %s", s, text)
+		}
+	}
+}
+
+type runCardCapture struct {
+	render.Display
+	card score.Scorecard
+}
+
+func (d *runCardCapture) Result(card score.Scorecard, _ render.Meta) {
+	d.card = card
+}
+
+func TestLiveRunMatchesObservedOnlyReplay(t *testing.T) {
+	t.Setenv("FITR_RESULTS", t.TempDir())
+	r := reportGateFixture(t, "observed")
+	display := &runCardCapture{Display: render.New("none")}
+	defer display.Close()
+	command := runCommand{mode: "plain"}
+	command.level = r.Level
+	code := finishRunCommand(t.Context(), nil, display, display, command, r)
+	saved, err := loadResults()
+	if err != nil || len(saved) != 1 {
+		t.Fatalf("saved %d records, err=%v", len(saved), err)
+	}
+	want, _ := viewedPresentation(saved[0])
+	if code != exitUnresolved || !strings.HasPrefix(want.UseFor, "INCONCLUSIVE") || display.card.UseFor != want.UseFor || display.card.Fails != 0 || display.card.Passes != 0 {
+		t.Fatalf("exit=%d run=%s view=%s", code, display.card.UseFor, want.UseFor)
+	}
 }

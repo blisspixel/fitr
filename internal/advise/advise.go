@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/blisspixel/fitr/internal/analysis"
@@ -448,7 +449,7 @@ func evaluateCore(in Input) Report {
 	if in.Arch.Hybrid && !in.Arch.intervalHybridProjectable() {
 		r.Tier = Skip
 		r.Why = "hybrid recurrent architecture cannot be safely projected from weights plus a conventional KV cache"
-		r.Hint = "use --load at the requested context with Ollama"
+		r.Hint = allocationHint(in.Backend)
 		r.Gaps = append(r.Gaps, "recurrent state and other runtime allocation were not measured")
 		return r
 	}
@@ -617,7 +618,15 @@ func evaluateAutomaticSharedMemoryCapacity(in Input, haveB float64, r Report) Re
 		return evaluateAutomaticSharedMemoryHybrid(in, haveB, r)
 	}
 	lower := evaluateWeightsAndKV(in, haveB, r)
-	return constrainAutomaticSharedMemoryClaim(lower)
+	constrainAutomaticSharedMemoryClaim(&lower, in.Backend)
+	return lower
+}
+
+func allocationHint(backend string) string {
+	if backend == "llama-server" || backend == "llamaserver" {
+		return "inspect recorded allocations with fitr advise --server-log FILE"
+	}
+	return "use --load with Ollama for allocation. --vram-gb N sets a planning budget only"
 }
 
 func evaluateAutomaticSharedMemoryHybrid(in Input, haveB float64, r Report) Report {
@@ -634,35 +643,34 @@ func evaluateAutomaticSharedMemoryHybrid(in Input, haveB float64, r Report) Repo
 	}
 	r.Tier = Skip
 	r.Why = "the model's known allocation does not exceed physical capacity, but safe available shared memory was not measured"
-	r.Hint = "use --load at the requested context to observe runtime allocation, or pass --vram-gb N as a declared planning budget"
+	r.Hint = allocationHint(in.Backend)
 	r.Gaps = append(r.Gaps,
 		"hybrid recurrent state and host/device allocation domains were not reconciled")
 	return r
 }
 
-func constrainAutomaticSharedMemoryClaim(r Report) Report {
+func constrainAutomaticSharedMemoryClaim(r *Report, backend string) {
 	switch r.Tier {
 	case Compatible:
 		r.Tier = Skip
 		r.Why = fmt.Sprintf("%d ctx has a %s GiB weights-plus-KV projection within the %s GiB addressable pool, but safe available shared memory was not measured",
 			r.Ctx, trim1(r.NeedGB), trim1(r.HaveGB))
-		r.Hint = "use --load at the requested context to observe runtime allocation, or pass --vram-gb N as a declared planning budget"
+		r.Hint = allocationHint(backend)
 	case LowMemory:
 		r.Tier = Skip
 		r.Why = fmt.Sprintf("%d ctx projects %s GiB of artifact bytes plus KV, above the %s GiB addressable pool, but mmap, paging, partial placement, and safe availability were not measured",
 			r.Ctx, trim1(r.NeedGB), trim1(r.HaveGB))
 		r.Hint = "try a smaller quant or shorter context, or verify a resolved runtime configuration with an exact-context load receipt"
 		r.Remedy = ""
-		clearShorterContextClaim(&r)
+		clearShorterContextClaim(r)
 	case Incompatible:
 		r.Tier = Skip
 		r.Why = fmt.Sprintf("the full-residency artifact projection is %s GiB, above the %s GiB addressable pool, but mmap, paging, partial placement, and safe availability were not measured",
 			trim1(r.NeedGB), trim1(r.HaveGB))
 		r.Hint = "try a smaller quant or verify a resolved runtime configuration with an exact-context load receipt"
 		r.Remedy = ""
-		clearShorterContextClaim(&r)
+		clearShorterContextClaim(r)
 	}
-	return r
 }
 
 func clearShorterContextClaim(r *Report) {
@@ -854,8 +862,7 @@ func round1(v float64) float64 {
 }
 
 func trim1(v float64) string {
-	s := fmt.Sprintf("%.1f", v)
-	return s
+	return strconv.FormatFloat(v, 'f', 1, 64)
 }
 
 // adviseLabelWidth holds "  [incompatible]", the widest label in the report,
@@ -873,7 +880,7 @@ func Write(w io.Writer, r Report) {
 	if r.Quant != "" {
 		bits = append(bits, render.SingleLine(r.Quant))
 	}
-	if p := formatParams(r); p != "" {
+	if p := formatParams(&r); p != "" {
 		bits = append(bits, p)
 	}
 	if len(bits) > 0 {
@@ -914,7 +921,7 @@ func Write(w io.Writer, r Report) {
 	if r.Source != "" {
 		render.Field(w, "  source", adviseLabelWidth, r.Source, width)
 	}
-	writeAdviseMemory(w, r, width)
+	writeAdviseMemory(w, &r, width)
 	if r.RuntimeBuffers != nil {
 		WriteRuntimeBuffers(w, r.RuntimeBuffers, r.BufferReconciliation, width)
 	}
@@ -923,7 +930,7 @@ func Write(w io.Writer, r Report) {
 	}
 }
 
-func writeAdviseMemory(w io.Writer, r Report, width int) {
+func writeAdviseMemory(w io.Writer, r *Report, width int) {
 	if r.HaveSource == "" || r.Tier == Skip {
 		return
 	}
@@ -962,21 +969,22 @@ func fitPresentation(t FitTable) render.ContextFit {
 	return out
 }
 
-func formatParams(r Report) string {
-	if r.TotalParamsB <= 0 && !r.ActiveKnown {
-		return ""
-	}
-	if r.Experts > 0 && r.ActiveKnown {
-		return fmt.Sprintf("%.1fB total, %.1fB active (MoE %d of %d)",
-			r.TotalParamsB, r.ActiveParamsB, r.ExpertUsed, r.Experts)
-	}
-	if r.Experts > 0 {
-		return fmt.Sprintf("%.1fB total (MoE; active params not sized)", r.TotalParamsB)
-	}
+func formatParams(r *Report) string {
+	total := ""
 	if r.TotalParamsB > 0 {
-		return fmt.Sprintf("%.1fB", r.TotalParamsB)
+		total = trim1(r.TotalParamsB) + "B"
 	}
-	return ""
+	if r.Experts <= 0 || (total == "" && !r.ActiveKnown) {
+		return total
+	}
+	if !r.ActiveKnown {
+		return total + " total (MoE; active params not sized)"
+	}
+	prefix := total + " total, "
+	if total == "" {
+		prefix = "total unknown, ~"
+	}
+	return prefix + fmt.Sprintf("%.1fB active (MoE %d of %d)", r.ActiveParamsB, r.ExpertUsed, r.Experts)
 }
 
 // ApplyPlan is the copy-paste to persist a measured context. Mutates is

@@ -139,7 +139,7 @@ func TestOllamaLocalityKeepsSelectedLocalModelUsable(t *testing.T) {
 	if code != exitOK || got != c {
 		t.Fatalf("local selection rejected: %T, %d", got, code)
 	}
-	resolved, err := resolveRunModel(context.Background(), c, "selected")
+	resolved, err := resolveModelIdentity(context.Background(), c, "selected", allowLocalHash)
 	if err != nil || resolved.Identity.Value != artifactDigestA || resolved.Info.IsRemote() || f.inference.Load() != 0 {
 		t.Fatalf("local identity changed: %+v, %v", resolved, err)
 	}

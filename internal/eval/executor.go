@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/blisspixel/fitr/internal/isolate"
 )
 
 const (
@@ -535,12 +537,34 @@ func verifyIn(ctx context.Context, dir string, runner resolvedTaskRunner, marker
 	}
 	cctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(cctx, runner.path, runner.args...)
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
+	var cmd *exec.Cmd
+	if executionKind(ctx) == "isolated" {
+		var err error
+		cmd, err = isolate.TaskCommand(cctx, dir, runner.path, runner.args)
+		if err != nil {
+			r.Failure = failure(FailureExecutorLaunch, "verify", err)
+			return r
+		}
+	} else {
+		cmd = exec.CommandContext(cctx, runner.path, runner.args...)
+		cmd.Dir = dir
+	}
+	// Drain both streams, but never grade or hash a truncated transcript.
+	output := &boundedOutput{limit: 1 << 20}
+	cmd.Stdout, cmd.Stderr = output, output
+	err := cmd.Run()
+	out, overflow := output.result()
 	started, exitCode := false, -1
 	if cmd.ProcessState != nil {
 		started, exitCode = true, cmd.ProcessState.ExitCode()
+	}
+	if overflow {
+		r.ProcessStarted, r.ExitCode = started, exitCode
+		r.Failure = failure(FailureExecutorOutputLimit, "verify", errors.New("verifier output exceeded 1 MiB"))
+		if cctx.Err() != nil {
+			r.Failure = failure(FailureExecutorTimeout, "verify", cctx.Err())
+		}
+		return r
 	}
 	r = verifierReceiptFromProcess(out, started, exitCode, err, cctx.Err(), marker)
 	r.InterpreterPath, r.InterpreterVer, r.InterpreterHash = runner.path, runner.version, runner.sha256

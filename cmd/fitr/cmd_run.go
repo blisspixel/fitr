@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -431,7 +432,7 @@ func finishRunCommand(ctx context.Context, c llm.Backend, supplied render.Displa
 			errPrint("could not save result: "+err.Error(), "", "")
 		}
 	}
-	meta := resultMeta(res, res.Profile)
+	card, meta := viewedPresentation(res)
 	meta.SavedPath = path
 
 	htmlDest := ""
@@ -445,7 +446,7 @@ func finishRunCommand(ctx context.Context, c llm.Backend, supplied render.Displa
 		}
 	}
 	render.MarkRunCard(disp)
-	disp.Result(res.Scorecard, meta)
+	disp.Result(card, meta)
 	if htmlErr != nil && supplied == nil {
 		errPrint("could not write HTML: "+htmlErr.Error(), "", "")
 	}
@@ -503,21 +504,22 @@ func resultRankable(res *Result) bool {
 }
 
 func runAlsoLines(ctx context.Context, c llm.Backend, command runCommand, res *Result) []string {
+	model := shellCommandArg(terminalText(res.Model), runtime.GOOS)
 	var lines []string
 	if line := runContextAlso(ctx, c, command, res); line != "" {
 		lines = append(lines, line)
 	}
 	if !command.html {
-		lines = append(lines, fmt.Sprintf("fitr export %s   for a shareable HTML scorecard", terminalText(res.Model)))
+		lines = append(lines, fmt.Sprintf("fitr export %s   for a shareable HTML scorecard", model))
 	}
 	if req := eval.ResolvedCtx(command.numCtx); req != eval.NumCtx {
-		lines = append(lines, fmt.Sprintf("fitr apply %s   to persist num_ctx=%d on the server", terminalText(res.Model), req))
+		lines = append(lines, fmt.Sprintf("fitr apply %s   to print a recipe for num_ctx=%d", model, req))
 	}
 	if hint := retonr.Hint(res.Model); hint != "" {
 		lines = append(lines, terminalText(hint))
 	}
 	if command.reps < 3 {
-		lines = append(lines, fmt.Sprintf("fitr run %s -k 3   for a rankable result", terminalText(res.Model)))
+		lines = append(lines, fmt.Sprintf("fitr run %s -k 3   to check repeatability", model))
 	}
 	return lines
 }
@@ -532,7 +534,7 @@ func runContextAlso(ctx context.Context, c llm.Backend, command runCommand, res 
 	if sentence == "" {
 		return ""
 	}
-	return fmt.Sprintf("fitr run %s --ctx %d   %s", terminalText(res.Model), fit, sentence)
+	return fmt.Sprintf("fitr run %s --ctx %d   %s", shellCommandArg(terminalText(res.Model), runtime.GOOS), fit, sentence)
 }
 
 func execute(ctx context.Context, c llm.Backend, model string, opts runOpts,
@@ -626,7 +628,7 @@ func (run *runExecution) resolveIdentity() error {
 	// fails with one focused, actionable diagnostic.
 	run.display.Phase("identity", "resolve the served artifact and seal its identity")
 	identityStart := time.Now()
-	resolved, err := resolveRunModel(run.ctx, run.backend, run.model)
+	resolved, err := resolveModelIdentity(run.ctx, run.backend, run.model, allowLocalHash)
 	if err != nil {
 		return err
 	}

@@ -4,10 +4,60 @@ This document tracks the evidence required for the 1.0 release. Automated
 protocol tests are necessary, but they do not replace a native binary running
 against real serving runtimes on clean operating-system installs.
 
-Last updated on 2026-12-17. The recent receipts below cover their exact tagged
+Last updated on 2026-12-20. The recent receipts below cover their exact tagged
 revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
+
+### Linux development checks on December 20
+
+On Ubuntu 26.04 amd64, a Ryzen AI Max+ PRO 495 with a running
+llama-server b12977 served Qwen4-35B-A3B-BF16. These are development
+checks, separate from the tagged releases below.
+
+- A quick isolated run on [68ce0a5](https://github.com/blisspixel/fitr/commit/68ce0a5)
+  failed all three Python checks before importing the task files. Discard
+  those outcomes. With the task mount on the isolated import path, two
+  known-good answers passed and an incorrect answer failed an assertion.
+  A same-seed live rerun passed the cart tool loop and failed both coding
+  tasks in generated code. It measured 21.38 decode tokens/s with system
+  paging and one repeat. The server reported 1,048,576 effective tokens
+  for an 8,192-token request. This does not establish usable context,
+  repeatability or reliable coding ability.
+
+- At [23fc6dc](https://github.com/blisspixel/fitr/commit/23fc6dc95969f0925c793dfc4973db5d831b0fd7),
+  a live depth run using the README measured 512 and 1024 prompt tokens
+  with zero cached tokens and 16 generated tokens per step. Prefill took
+  1.2523 and 2.1571 seconds. Both steps saw system paging. Offline replay
+  on the candidate reproduced the text exactly. The file digest was
+  observational and the listener already existed. Neither step proves
+  clean capacity or task quality.
+- The endpoint probe at [ddf894b](https://github.com/blisspixel/fitr/commit/ddf894b)
+  matched three of three synthetic markers with a 30 second deadline each.
+  The two scripted Pi 0.85.1 restart controls preserved the correction and
+  distinguished retained from dropped obligations. They made no model calls.
+- The workload command previously hashed a 111,092,612,832 byte file
+  before reporting a plan error. The candidate returned exit 4 in under
+  10 ms on the same request. No workload ran. The missing runtime digest
+  cannot be supplied by changing trial bounds.
+
+Two separate local diagnostics used the same running server. These were
+outside the fitr workload and context protocols.
+
+1. Pi 0.85.1 ran two sessions with reversed service port updates and a
+   different pending word each. Each used eight loopback requests, two
+   manual compactions and two restarts. Both final JSON objects matched
+   both fields. An earlier attempt stalled at shutdown and was excluded.
+   The repeat used fresh values and drained process output. No tools were
+   enabled. This checks recall without testing file actions.
+2. A synthetic service register tested the selected port or a missing
+   answer. The first schedule matched 18 of 18 at 69 to 4,777 prompt
+   tokens. The second matched 9 of 10. Both corrections and absent
+   answers matched at the longer points (8,348 to 16,253 tokens). One
+   69-token control missed the exact answer. The two keys used reversed
+   condition order. Each request reserved 32 output tokens and reported
+   zero cached tokens, matching prompt counts and no truncation. These
+   small samples cannot establish a usable maximum or a reliability rate.
 
 ### Independent rebuild of stable 0.11.33
 

@@ -351,3 +351,25 @@ func TestHTMLDefaultProfileSaysUncalibrated(t *testing.T) {
 		t.Fatal("default profile must be labeled uncalibrated")
 	}
 }
+
+func TestDiagnosticFootprintIsNotALoadProbe(t *testing.T) {
+	a := sampleArtifact()
+	a.Meta = Meta{Analysis: &analysis.Report{Capacity: analysis.Capacity{Resident: &analysis.ResidentObservation{
+		Status: analysis.StatusDescriptiveOnly, Acquisition: analysis.AcquisitionProcessFootprint, RequestedContext: 32768, Estimate: new(int64(2 << 30)),
+	}}}}
+	if m := ResolvedMeta(a.Meta); m.ResidentGB != 0 || m.ResidentContext != 0 {
+		t.Errorf("unverified footprint entered resident field: %g", m.ResidentGB)
+	}
+	var buf bytes.Buffer
+	if err := WriteHTML(&buf, a); err != nil {
+		t.Fatal(err)
+	}
+	var text strings.Builder
+	d := &textDisplay{out: &text, err: &text, g: glyphs{" | ", "-", "+/-", "..."}}
+	d.Result(a.Scorecard, a.Meta)
+	for name, output := range map[string]string{"html": buf.String(), "text": text.String()} {
+		if !strings.Contains(output, "2.00 GiB") || !strings.Contains(output, "process footprint") || strings.Contains(output, "32K load probe") || strings.Contains(output, "source unavailable") {
+			t.Errorf("%s does not distinguish a diagnostic footprint", name)
+		}
+	}
+}

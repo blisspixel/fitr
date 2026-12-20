@@ -204,7 +204,7 @@ func runConfirmationExperiment(ctx context.Context, command confirmationCommand)
 	}
 	identities := make([]record.ModelIdentity, 0, len(models))
 	for _, model := range models {
-		resolved, resolveErr := resolveRunModel(ctx, backend, model)
+		resolved, resolveErr := resolveModelIdentity(ctx, backend, model, allowLocalHash)
 		if resolveErr != nil {
 			errPrint("could not bind confirmation candidate: "+resolveErr.Error(), model,
 				"install every candidate and use a runtime that reports artifact identity")
@@ -320,7 +320,7 @@ func cmdExperimentWorkload(ctx context.Context, args []string) int {
 		return code
 	}
 	input := command.positional[0]
-	if workloadBundlePath(input) {
+	if experimentBundlePath(input) {
 		return reopenWorkloadBundle(input, command)
 	}
 	if err := workload.CheckWindowSize(command.trials, command.window); err != nil {
@@ -334,17 +334,33 @@ func cmdExperimentWorkload(ctx context.Context, args []string) int {
 	return runWorkloadExperiment(ctx, input, command)
 }
 
-func workloadBundlePath(path string) bool {
+// experimentBundlePath keeps local input errors on the offline path. The
+// bundle loader reports invalid files without sending their names to a server.
+func experimentBundlePath(path string) bool {
 	if strings.HasSuffix(strings.ToLower(path), ".json") {
+		return true
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return os.IsPermission(err)
+	}
+	if !info.Mode().IsRegular() {
 		return true
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		return false
+		return true
 	}
 	defer file.Close()
-	prefix := make([]byte, 512)
-	count, _ := file.Read(prefix)
+	opened, err := file.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return true
+	}
+	var prefix [512]byte
+	count, err := file.Read(prefix[:])
+	if err != nil && !errors.Is(err, io.EOF) {
+		return true
+	}
 	return strings.HasPrefix(strings.TrimSpace(string(prefix[:count])), "{")
 }
 
@@ -440,14 +456,18 @@ func runWorkloadExperiment(ctx context.Context, model string, command workloadCo
 	if code != exitOK {
 		return code
 	}
-	resolved, err := resolveRunModel(ctx, backend, model)
+	resolved, err := resolveModelIdentity(ctx, backend, model, requireRuntimeDigest)
+	if errors.Is(err, errMissingRuntimeDigest) {
+		errPrint(err.Error(), "a post-load hash cannot prove which bytes were loaded",
+			"use an installed Ollama model, or see fitr experiment depth --help for timing")
+		return exitUnresolved
+	}
 	if err != nil {
 		errPrint("could not bind workload model identity: "+err.Error(), "",
-			"use a runtime that reports a verifiable artifact digest")
+			runFailureHint(err, model))
 		return exitError
 	}
-	fingerprint := device.Detect(ctx, backend)
-	sealed, err := newWorkloadPlan(resolved.Identity, fingerprint.Key(), command)
+	sealed, err := newWorkloadPlan(resolved.Identity, device.Detect(ctx, backend).Key(), command)
 	if err != nil {
 		errPrint("could not create workload plan: "+err.Error(), "", "fix the declared bounds and retry")
 		return exitUsage
@@ -481,7 +501,7 @@ func runWorkloadExperiment(ctx context.Context, model string, command workloadCo
 }
 
 func verifyWorkloadBindings(ctx context.Context, backend llm.Backend, plan workload.Plan) error {
-	observed, err := resolveRunModel(ctx, backend, plan.Model.Resolved)
+	observed, err := resolveModelIdentity(ctx, backend, plan.Model.Resolved, requireRuntimeDigest)
 	if err != nil {
 		return fmt.Errorf("recheck model identity: %w", err)
 	}

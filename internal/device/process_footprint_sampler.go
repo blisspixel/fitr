@@ -27,7 +27,7 @@ type FootprintSampleSources struct {
 	ReadMemInfo         func() (memAvailable, swapUsed uint64, ok bool)
 	ReadVMStat          func() (pswpout, oomKill uint64, ok bool)
 	ReadGTTUsed         func() (adapter string, used uint64, ok bool)
-	OtherRenderHolders  func() []int
+	OtherRenderHolders  func() (holders []int, complete bool)
 	AssessExternalDrift func() (drifted bool, assessed bool)
 	ReadProcessIdentity func() (string, bool)
 	readClientGTT       func(adapter string, before uint64) (drmClient, string)
@@ -78,7 +78,7 @@ func DefaultLinuxFootprintSources(procRoot, sysDRMRoot string, pid int) Footprin
 		readClientGTT: func(adapter string, before uint64) (drmClient, string) {
 			return readListenerGTT(filepath.Join(procRoot, strconv.Itoa(pid)), sysDRMRoot, adapter, before)
 		},
-		OtherRenderHolders: func() []int {
+		OtherRenderHolders: func() ([]int, bool) {
 			return DetectOtherRenderNodeHolders(procRoot, pid)
 		},
 	}
@@ -162,7 +162,7 @@ type ProcessFootprintSampler struct {
 	oomDeltaMax           uint64
 	hostPeak              PeakHostCounters
 	otherHolders          map[int]struct{}
-	renderHoldersScanned  bool
+	holderScanGap         bool
 	driftAssessedCount    int
 	driftUnassessedSeen   bool
 	externalDriftDetected bool
@@ -277,8 +277,11 @@ func (s *ProcessFootprintSampler) sampleLocked() {
 
 func (s *ProcessFootprintSampler) sampleAttributionLocked() {
 	if s.sources.OtherRenderHolders != nil {
-		s.renderHoldersScanned = true
-		for _, pid := range s.sources.OtherRenderHolders() {
+		holders, complete := s.sources.OtherRenderHolders()
+		if !complete {
+			s.holderScanGap = true
+		}
+		for _, pid := range holders {
 			s.otherHolders[pid] = struct{}{}
 		}
 	}
@@ -492,7 +495,7 @@ func (s *ProcessFootprintSampler) receiptLocked() ProcessFootprintReceipt {
 		AdapterChanged:         s.adapterChanged,
 		System:                 sys,
 		OtherRenderHolders:     holders,
-		RenderHoldersScanned:   s.renderHoldersScanned,
+		RenderHoldersScanned:   s.sources.OtherRenderHolders != nil && !s.holderScanGap,
 		ExternalDriftAssessed:  s.driftAssessedCount > 0 && !s.driftUnassessedSeen,
 		ExternalDriftDetected:  s.externalDriftDetected,
 		ProcessIdentityChanged: s.procIdentityChanged,

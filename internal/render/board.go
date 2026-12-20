@@ -22,7 +22,7 @@ import (
 const (
 	boardModelWidth = 24
 	boardHeaderFmt  = "  %-*s %-10s %7s %6s %-8s %8s %6s %2s"
-	boardRowFmt     = "  %s %s %7.2f %6s %s %8.1f %6.2f %s\n"
+	boardRowFmt     = "  %s %s %7.2f %6s %s %8.1f %6s %s\n"
 	// 2 gutter + model + bar(10) + tok/s(7) + sd(6) + runs(8) + prefill(8) +
 	// GB(6) + k(2), one space between each.
 	boardWidth = 2 + boardModelWidth + 1 + 10 + 1 + 7 + 1 + 6 + 1 + 8 + 1 + 8 + 1 + 6 + 1 + 2
@@ -225,8 +225,12 @@ func writeBoardRow(w io.Writer, row BoardRow, maxDecode float64, p palette, g gl
 	if row.Repeats < 3 {
 		k = p.wrap(p.Warn, k)
 	}
+	resident := "-"
+	if row.ResidentGB > 0 {
+		resident = fmt.Sprintf("%.2f", row.ResidentGB)
+	}
 	fmt.Fprintf(w, boardRowFmt, model, bar, row.DecodeMean, sd, trend,
-		row.PrefillMean, row.ResidentGB, k)
+		row.PrefillMean, resident, k)
 	writeBoardRowTail(w, row, p, g)
 }
 

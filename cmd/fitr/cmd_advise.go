@@ -64,7 +64,7 @@ func cmdAdvise(ctx context.Context, args []string) int {
 		defer release()
 	}
 
-	in.Timings = adviseTimings(in.Model, verifiedModelArtifactDigest(ctx, c, command.model), currentFP)
+	in.Timings = adviseTimings(in.Model, verifiedModelArtifactDigest(ctx, c, in.Model), currentFP)
 	return writeAdviseReport(command.mode, in)
 }
 
@@ -243,12 +243,12 @@ func readBackendAdviseSource(ctx context.Context, command adviseCommand,
 		return nil, "", device.Fingerprint{}, exitError
 	}
 	if in.WeightsB == 0 {
-		in.WeightsB = weightsFromTags(ctx, c, command.model)
+		in.WeightsB = weightsFromTags(ctx, c, in.Model)
 	}
 	if in.Source == "" {
 		in.Source = c.Name() + " (no architecture metadata)"
 	}
-	readResidentAdviseSource(ctx, c, command.model, in, c.Name()+" runtime status")
+	readResidentAdviseSource(ctx, c, in.Model, in, c.Name()+" runtime status")
 	return c, ggufPath, fp, exitOK
 }
 
@@ -262,6 +262,9 @@ func readShownAdviseSource(ctx context.Context, c llm.Backend, model string, in 
 	}
 	if err != nil {
 		return "", nil //nolint:nilerr // unavailable architecture metadata retains the inventory-only fallback
+	}
+	if in.Backend == "llama-server" && info.Name != "" {
+		in.Model = info.Name
 	}
 	in.Quant = info.Details.QuantizationLevel
 	if info.Digest != "" {

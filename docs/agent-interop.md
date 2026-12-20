@@ -24,6 +24,14 @@ Use `fitr help <command>` for flags and review a shareable HTML report from
 `fitr export qwen3:8b` before sending it elsewhere. Detailed local JSON is for
 the local workflow, including `view --full` and stored records.
 
+For a single-model llama-server, use the model name returned by
+`fitr advise <name> --backend llama-server --display json`. On main the
+`model` field follows the served artifact even if the input was an alias.
+Compare it with the intended model before scheduling a run. A successful
+command can return `tier: skip` when capacity remains unknown. Keep stderr
+separate from the JSON stream and [check the binding requirements](usage.md#validated-work-experiment)
+before requesting a workload.
+
 The [fitr evidence skill](../plugins/fitr/skills/fitr-evidence/SKILL.md)
 can be loaded on its own in a host that accepts an Agent Skills directory.
 It teaches the shortlist, measurement, and confirmation workflow using CLI

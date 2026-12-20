@@ -56,7 +56,7 @@ func TestFileOnlyWorkspaceExplainsRerun(t *testing.T) {
 
 func TestWorkloadPlanNeverStoresRawDeviceKey(t *testing.T) {
 	backend := &runIntegrationBackend{digest: integrationDigest()}
-	resolved, err := resolveRunModel(t.Context(), backend, "model")
+	resolved, err := resolveModelIdentity(t.Context(), backend, "model", allowLocalHash)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestWorkloadExplicitDefaultsStillChangeReplayIntent(t *testing.T) {
 
 func TestWorkloadShowsWhyAndWhatToDo(t *testing.T) {
 	backend := &runIntegrationBackend{digest: integrationDigest()}
-	resolved, err := resolveRunModel(t.Context(), backend, "model")
+	resolved, err := resolveModelIdentity(t.Context(), backend, "model", allowLocalHash)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestWorkloadShowsWhyAndWhatToDo(t *testing.T) {
 
 func TestCoverageCommandValidatesSignedWindows(t *testing.T) {
 	backend := &runIntegrationBackend{digest: integrationDigest()}
-	resolved, err := resolveRunModel(t.Context(), backend, "model")
+	resolved, err := resolveModelIdentity(t.Context(), backend, "model", allowLocalHash)
 	if err != nil {
 		t.Fatal(err)
 	}

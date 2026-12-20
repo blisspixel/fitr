@@ -501,6 +501,14 @@ func performanceObservation(performance analysis.Performance, metric Performance
 }
 
 func evaluateCapacity(report analysis.Report, id string, requirement CapacityRequirement) RequirementResult {
+	// The memory probe can run at a different window from the battery.
+	// Do not transfer its capacity verdict to another requested allocation.
+	resident := report.Capacity.Resident
+	if resident != nil && requirement.RequestedContext > 0 && resident.RequestedContext != requirement.RequestedContext {
+		return unresolvedRequirement(id,
+			fmt.Sprintf("resident allocation was measured at %d tokens, not required %d", resident.RequestedContext, requirement.RequestedContext),
+			[]string{"exact-context allocation at the required context"}, capacityAction(requirement.RequestedContext))
+	}
 	if report.Capacity.PressureFailure {
 		return RequirementResult{ID: id, State: RequirementDisproven, Reason: report.Capacity.PagingReason, EvidenceRefs: []string{"analysis.capacity.pressure_failure"}}
 	}
@@ -516,7 +524,6 @@ func evaluateCapacity(report analysis.Report, id string, requirement CapacityReq
 			EvidenceRefs: []string{"analysis.capacity.paged"},
 		}
 	}
-	resident := report.Capacity.Resident
 	if resident == nil || resident.Estimate == nil {
 		return unresolvedRequirement(id, "exact-context resident allocation is unavailable",
 			[]string{"runtime allocation receipt"}, capacityAction(requirement.RequestedContext))
@@ -527,11 +534,6 @@ func evaluateCapacity(report analysis.Report, id string, requirement CapacityReq
 	if !residentSupports(resident, analysis.ClaimExactContextResidentBytes) {
 		return unresolvedRequirement(id, "resident allocation does not support an exact-context claim",
 			[]string{string(analysis.ClaimExactContextResidentBytes)}, capacityAction(requirement.RequestedContext))
-	}
-	if requirement.RequestedContext > 0 && resident.RequestedContext != requirement.RequestedContext {
-		return unresolvedRequirement(id,
-			fmt.Sprintf("resident allocation was measured at %d tokens, not required %d", resident.RequestedContext, requirement.RequestedContext),
-			[]string{"exact-context allocation at the required context"}, capacityAction(requirement.RequestedContext))
 	}
 	observed := float64(*resident.Estimate)
 	maximum := maximumResidentBytes(requirement)
@@ -714,16 +716,19 @@ func failedSealRequirement(id string, metric PerformanceMetric) RequirementResul
 
 func performanceAction(metric PerformanceMetric) *Action {
 	return &Action{Code: "measure_performance_state", Experiment: "performance",
-		Argv:   []string{"fitr", "run", currentModelPlaceholder, "--level", "standard"},
+		Argv:   []string{"fitr", "run", currentModelPlaceholder},
 		Reason: "measure the exact performance state required by " + string(metric)}
 }
 
 func capacityAction(context int) *Action {
 	action := &Action{Code: "measure_exact_context_capacity", Experiment: "context",
-		Argv:   []string{"fitr", "run", currentModelPlaceholder, "--level", "standard"},
+		Argv:   []string{"fitr", "run", currentModelPlaceholder},
 		Reason: "measure runtime allocation at the required context"}
-	if context > 0 {
-		action.Argv = append(action.Argv, "--ctx", strconv.Itoa(context))
+	// Ordinary run uses a separate 32K probe. A context experiment
+	// requires a second point chosen by the operator.
+	if context > 0 && context != 32768 {
+		action.Argv = []string{"fitr", "experiment", "context", "--help"}
+		action.Reason = fmt.Sprintf("include %d and another context on a runtime that reports allocation, such as Ollama", context)
 	}
 	return action
 }

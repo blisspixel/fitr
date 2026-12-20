@@ -133,6 +133,13 @@ process listings could expose them. Auto-discovery never attaches credentials.
 
 `fitr run` executes generated Python inside bubblewrap on Linux when `bwrap`
 and `/usr/bin/prlimit` can run a probe with no network and no home directory.
+The probe imports a second file from the task directory. Python stays in
+isolated mode and searches the task mount after the standard library.
+Combined verifier output over 1 MiB stops grading with an executor error.
+If an earlier Linux isolated run reported a missing built-in module
+(`solution` or `cart`), rerun it with the corrected worker. That import
+failure did not test the answer. Historical receipts stay unchanged.
+
 The worker uses the interpreter that probe ran, `/usr/bin/python3` or else
 `/usr/bin/python`, not whatever `python` means on `PATH`. A missing
 interpreter stops the run before speed and memory are recorded. A missing
@@ -157,6 +164,14 @@ keep the context, repeats and `--seedset` fixed. Use `fitr compare` or
 `fitr board` to inspect comparable results. A [decision spec](decisions.md)
 can apply requirements to the same sealed evidence. Missing required
 evidence leaves the decision unresolved with exit code 4.
+
+For an exact capacity requirement, check the context of the allocation
+probe. The normal run probes 32,768 tokens separately from the context
+requested for the battery. On main a resident observation at a different
+window leaves the requested limit unresolved, even if the run saw paging.
+For another window, choose two distinct points with a runtime that reports
+allocation, for example `fitr experiment context qwen3:8b --ctx 4096,8192`.
+This starts inference at both points.
 
 If fitr cannot read a running server's configuration or compute backend,
 repeating the same command may leave the same gap. With no comparable
@@ -650,7 +665,7 @@ terminal.
 | 1 | error |
 | 2 | usage |
 | 3 | ran fine, a need FAILED (`advise`: low memory or incompatible) |
-| 4 | a `decide` requirement is unresolved or blocked |
+| 4 | a `decide` requirement is unresolved or blocked, or a scored `run` lacks evidence for a verdict (including an observed-only model file) |
 | 130 | interrupted |
 
 For `advise`, SKIP exits 0 because no measured need failed. Automation that
@@ -1148,7 +1163,15 @@ same-base causal protocol establishes every relevant conversion factor.
 fitr experiment workload qwen3:30b -n 3 --ctx 8192
 ```
 
-This first vertical workflow measures whether a configuration can repair a
+Both workflows require a runtime-bound digest. On main, a llama-server that
+reports only a file path blocks the experiment (exit 4) before fitr hashes
+the file or sends a task. For OpenAI-compatible servers, a missing
+independent pin, missing reported digest or mismatch is a verification
+error (exit 1). Changing the window or trial count cannot supply this evidence.
+For llama-server, [measure prompt timing](#measure-a-running-server)
+separately. A timing report cannot satisfy a workload requirement.
+
+This workflow measures whether a configuration can repair a
 small policy document under a declared authority boundary. The harness owns a
 virtual filesystem and exposes only `list_files`, `read_file`, `write_file`,
 and `run_checks`. Only `policy.json` is writable. There is no arbitrary shell,
@@ -1488,7 +1511,10 @@ system swap deltas and an in-run footprint when a single GTT adapter is
 observable. Missing readings stay absent. System counters include other
 processes. An in-run observation cannot establish pre-load residency.
 The decision reads a single report and checks its plan, schedule, arithmetic
-and completion digest. The hashes cannot authenticate the author or prove
+and completion digest. The time comparison uses the full measured value.
+When the selected step shows paging, the decision retains that warning
+even if it meets the latency target. This establishes timing only.
+The hashes cannot authenticate the author or prove
 which bytes were resident. Never combine this with a separate quality run.
 
 On Linux, `--draft-artifact /models/draft.gguf` requires matching target

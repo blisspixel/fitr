@@ -2,6 +2,7 @@ package eval
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -92,13 +93,17 @@ func TestIsolationStaysUnavailableWithoutTheRunOptIn(t *testing.T) {
 }
 
 func TestSandboxLaunchFailureIsNotAModelScore(t *testing.T) {
-	launch := VerificationReceipt{Failure: failure(FailureExecutorLaunch, "verify", context.Canceled)}
+	launch := VerificationReceipt{Failure: failure(FailureExecutorLaunch, "verify", errors.New("cannot start"))}
 	if isolatedOutcome(false, launch) != OutcomeError {
 		t.Fatalf("launch failure = %s", isolatedOutcome(false, launch))
 	}
+	cancelled := verifierReceiptFromProcess(nil, true, -1, errors.New("killed"), context.Canceled, "OK")
+	if isolatedOutcome(false, cancelled) != OutcomeError || cancelled.Failure == nil || cancelled.Failure.Kind != FailureCancelled {
+		t.Fatalf("cancelled verifier = %+v", cancelled)
+	}
 	ran := VerificationReceipt{
 		ProcessStarted: true, ExitCode: 1,
-		Failure: failure(FailureExecutorExit, "verify", context.Canceled),
+		Failure: failure(FailureExecutorExit, "verify", errors.New("exit status 1")),
 	}
 	if isolatedOutcome(false, ran) != OutcomeFail {
 		t.Fatalf("failed verifier = %s", isolatedOutcome(false, ran))
@@ -143,5 +148,42 @@ func TestIsolatedVerifierPassIsAMeasuredOutcome(t *testing.T) {
 	gradeExecResult(ctx, dir, runner, spec, &failed)
 	if failed.Outcome != OutcomeFail || failed.Pass {
 		t.Fatalf("isolated fail = %+v", failed)
+	}
+}
+
+func TestIsolatedBuiltinImports(t *testing.T) {
+	if !isolate.Probe().Available {
+		t.Skip(isolate.Probe().Reason)
+	}
+	previous := isolationStatus
+	isolationStatus = isolate.Probe
+	t.Cleanup(func() { isolationStatus = previous })
+	spec, err := LoadSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := `import sys, re
+assert sys.flags.isolated and '/work' in sys.path and '' not in sys.path
+def parse_duration(s):
+    if not re.fullmatch(r'(?:[0-9]+[dhms])+',s): raise ValueError
+    return sum(int(n)*dict(d=86400,h=3600,m=60,s=1)[u] for n,u in re.findall(r'([0-9]+)([dhms])',s))`
+	fix := strings.Replace(spec.CodeFix.Files["discounts.py"], "amount * pct", "amount * pct / 100", 1)
+	for _, tc := range []struct {
+		name        string
+		task        ExecSpec
+		fence, code string
+		pass        bool
+	}{
+		{"write", spec.CodeWrite, "python", write, true},
+		{"fix", spec.CodeFix, "python discounts.py", fix, true},
+		{"incorrect", spec.CodeFix, "python discounts.py", spec.CodeFix.Files["discounts.py"], false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &fakeBackend{genTexts: []string{"```" + tc.fence + "\n" + tc.code + "\n```"}}
+			got, err := RunExec(WithIsolatedExecution(t.Context()), b, "fixture", tc.task, t.TempDir())
+			if err != nil || got.Pass != tc.pass || got.Outcome != outcomeFor(tc.pass) || (!tc.pass && !strings.Contains(got.Detail, "AssertionError")) {
+				t.Fatalf("pass=%t outcome=%s err=%v detail=%s", got.Pass, got.Outcome, err, got.Detail)
+			}
+		})
 	}
 }

@@ -122,3 +122,11 @@ func TestBoardRowsStayInsideTheirRule(t *testing.T) {
 		}
 	}
 }
+
+func TestBoardOmitsUnobservedResidentValue(t *testing.T) {
+	var out strings.Builder
+	WriteBoard(&out, Board{Results: 1, Groups: []BoardGroup{{Rows: []BoardRow{{Model: "unknown", DecodeMean: 11, PrefillMean: 20, Repeats: 3}}}}}, "plain")
+	if !strings.Contains(out.String(), "unknown") || strings.Contains(out.String(), " 0.00 ") {
+		t.Fatalf("absent memory printed as zero: %s", out.String())
+	}
+}

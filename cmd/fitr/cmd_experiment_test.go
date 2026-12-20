@@ -398,10 +398,10 @@ func TestWorkloadBundlePathDoesNotMistakeLocalArtifactForBundle(t *testing.T) {
 	if err := os.WriteFile(bundle, []byte("  {\"schema\":\"fitr.workload.bundle.v1\"}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if workloadBundlePath(artifact) {
+	if experimentBundlePath(artifact) {
 		t.Fatal("local GGUF artifact was classified as a workload bundle")
 	}
-	if !workloadBundlePath(bundle) || !workloadBundlePath(filepath.Join(directory, "missing.json")) {
+	if !experimentBundlePath(bundle) || !experimentBundlePath(filepath.Join(directory, "missing.json")) {
 		t.Fatal("JSON workload bundle path was not recognized")
 	}
 }
@@ -497,7 +497,7 @@ const (
 
 func TestWorkloadBindingRecheckRejectsModelDrift(t *testing.T) {
 	backend := &runIntegrationBackend{digest: integrationDigest()}
-	resolved, err := resolveRunModel(context.Background(), backend, "model")
+	resolved, err := resolveModelIdentity(context.Background(), backend, "model", allowLocalHash)
 	if err != nil {
 		t.Fatal(err)
 	}

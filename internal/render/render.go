@@ -293,7 +293,7 @@ func resolvedMeta(meta Meta) Meta {
 	meta.FirstRunSlow = report.Performance.DecodeTPS.FirstRunSlow
 	meta.FirstRunRatio = report.Performance.DecodeTPS.FirstRunRatio
 	meta.ResidentGB, meta.ResidentContext = 0, 0
-	if resident := report.Capacity.Resident; resident != nil && resident.Estimate != nil {
+	if resident := report.Capacity.Resident; resident != nil && resident.Estimate != nil && resident.Acquisition != analysis.AcquisitionProcessFootprint {
 		meta.ResidentGB = float64(*resident.Estimate) / (1024 * 1024 * 1024)
 		meta.ResidentContext = resident.RequestedContext
 	}
@@ -750,16 +750,28 @@ func (d *textDisplay) descriptiveReceipt(w io.Writer, observation analysis.Perfo
 		width, 2, 4, d.pal.Muted)
 }
 
+// A process sample is not the runtime allocation measured by a load probe.
+func processFootprintNote(c *analysis.Capacity) string {
+	if c == nil || c.Resident == nil || c.Resident.Estimate == nil || c.Resident.Acquisition != analysis.AcquisitionProcessFootprint {
+		return ""
+	}
+	return fmt.Sprintf("process footprint %.2f GiB (diagnostic only)", float64(*c.Resident.Estimate)/(1<<30))
+}
+
 func (d *textDisplay) resultCapacity(w io.Writer, m Meta, width int) {
 	var capacityReport *analysis.Capacity
 	if m.Analysis != nil {
 		capacityReport = &m.Analysis.Capacity
 	}
-	if m.ResidentGB <= 0 && (capacityReport == nil ||
+	footprint := processFootprintNote(capacityReport)
+	if footprint == "" && m.ResidentGB <= 0 && (capacityReport == nil ||
 		capacityReport.Policy == nil && capacityReport.Prediction == nil && capacityReport.PagingReason == "") {
 		return
 	}
 	fmt.Fprintf(w, "\n%s\n", d.pal.wrap(d.pal.Head, "capacity"))
+	if footprint != "" {
+		d.footer(w, footprint, width, 2, 4, d.pal.Muted)
+	}
 	if capacityReport != nil && capacityReport.PagingReason != "" {
 		d.footer(w, capacityReport.PagingReason, width, 2, 4, d.pal.Warn)
 	}
@@ -944,8 +956,7 @@ func (d *textDisplay) resultEvidenceNotes(w io.Writer, m Meta, width int) {
 			width, 0, evidenceHang, d.pal.Muted)
 	}
 	if m.Repeats < 3 {
-		warning := "! single-sample run - identical configs vary 10-20pp between runs; " +
-			"re-run with -k 3 before ranking against a close model"
+		warning := "! fewer than three repeats. More samples can show variability. Ranking also requires comparable evidence."
 		if m.Calibration {
 			warning = "! single calibration instance - use -k 5 for a workflow pass and -k 10 for decision evidence"
 		}

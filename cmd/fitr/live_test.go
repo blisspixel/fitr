@@ -217,7 +217,13 @@ func (s liveLoopSmoke) run(t *testing.T) {
 		})
 		return inner
 	})
-	s.assertRan(t, "run", code, stdout, stderr)
+	if s.backend == "llama-server" {
+		if code != exitUnresolved || !strings.Contains(stdout, "INCONCLUSIVE") {
+			t.Fatalf("observed-only run exit=%d stdout=%s stderr=%s", code, stdout, stderr)
+		}
+	} else {
+		s.assertRan(t, "run", code, stdout, stderr)
+	}
 	if !strings.Contains(stderr, "saved") {
 		t.Fatalf("run printed no save receipt:\nstdout=%s\nstderr=%s", stdout, stderr)
 	}

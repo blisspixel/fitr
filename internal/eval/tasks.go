@@ -474,7 +474,7 @@ func writeDefaultExecOutput(dir, text string, spec ExecSpec, r *ExecResult) (boo
 }
 
 func gradeExecResult(ctx context.Context, dir string, runner resolvedTaskRunner, spec ExecSpec, r *ExecResult) {
-	receipt := verifyForKind(ctx, dir, runner, spec.PassIfStdoutContains)
+	receipt := verifyIn(ctx, dir, runner, spec.PassIfStdoutContains)
 	r.Detail = tail(receipt.Output, 400)
 	r.Pass = receipt.SuccessfulExit && receipt.ExactFinalMarker
 	r.Verifier = &receipt
@@ -772,7 +772,7 @@ func finishToolLoop(ctx context.Context, spec ToolLoopSpec, dir string, runner r
 		r.Verified = true
 		return r, nil
 	}
-	receipt := verifyForKind(ctx, dir, runner, spec.Verify.PassIfStdoutContains)
+	receipt := verifyIn(ctx, dir, runner, spec.Verify.PassIfStdoutContains)
 	r.VerifierObservations = append(r.VerifierObservations, receipt)
 	r.Detail = tail(receipt.Output, 300)
 	r.Pass = receipt.SuccessfulExit && receipt.ExactFinalMarker &&
@@ -851,14 +851,14 @@ func writeToolFile(dir, name, content string, written map[string]bool) (string, 
 
 func runTestsTool(ctx context.Context, dir string, runner resolvedTaskRunner, marker string,
 	observations *[]VerificationReceipt) (string, error) {
-	receipt := verifyForKind(ctx, dir, runner, marker)
+	receipt := verifyIn(ctx, dir, runner, marker)
 	*observations = append(*observations, receipt)
 	if receipt.SuccessfulExit && receipt.ExactFinalMarker {
 		return "PASS\n" + receipt.Output, nil
 	}
 	if receipt.Failure != nil {
 		switch receipt.Failure.Kind {
-		case FailureExecutorPreflight, FailureExecutorLaunch, FailureExecutorTimeout:
+		case FailureExecutorPreflight, FailureExecutorLaunch, FailureExecutorTimeout, FailureExecutorOutputLimit, FailureCancelled:
 			return "", receipt.Failure
 		}
 		return "INCONCLUSIVE: " + receipt.Failure.Error() + "\n" + receipt.Output, nil
