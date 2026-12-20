@@ -2,6 +2,7 @@ package eval
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -92,13 +93,17 @@ func TestIsolationStaysUnavailableWithoutTheRunOptIn(t *testing.T) {
 }
 
 func TestSandboxLaunchFailureIsNotAModelScore(t *testing.T) {
-	launch := VerificationReceipt{Failure: failure(FailureExecutorLaunch, "verify", context.Canceled)}
+	launch := VerificationReceipt{Failure: failure(FailureExecutorLaunch, "verify", errors.New("cannot start"))}
 	if isolatedOutcome(false, launch) != OutcomeError {
 		t.Fatalf("launch failure = %s", isolatedOutcome(false, launch))
 	}
+	cancelled := verifierReceiptFromProcess(nil, true, -1, errors.New("killed"), context.Canceled, "OK")
+	if isolatedOutcome(false, cancelled) != OutcomeError || cancelled.Failure == nil || cancelled.Failure.Kind != FailureCancelled {
+		t.Fatalf("cancelled verifier = %+v", cancelled)
+	}
 	ran := VerificationReceipt{
 		ProcessStarted: true, ExitCode: 1,
-		Failure: failure(FailureExecutorExit, "verify", context.Canceled),
+		Failure: failure(FailureExecutorExit, "verify", errors.New("exit status 1")),
 	}
 	if isolatedOutcome(false, ran) != OutcomeFail {
 		t.Fatalf("failed verifier = %s", isolatedOutcome(false, ran))
