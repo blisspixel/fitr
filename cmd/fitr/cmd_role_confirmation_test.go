@@ -228,9 +228,15 @@ func TestRoleLifecycleUnselectedStateAndMissingBundles(t *testing.T) {
 
 type roleHostLiveBackend struct {
 	*confirmationLiveBackend
+	unified bool
 }
 
-func (b *roleHostLiveBackend) Accel(context.Context) string { return "cpu" }
+func (b *roleHostLiveBackend) Accel(context.Context) string {
+	if b.unified {
+		return "metal"
+	}
+	return "cpu"
+}
 
 func (b *roleHostLiveBackend) StopAll(context.Context) ([]string, error) { return nil, nil }
 
@@ -238,7 +244,11 @@ func (b *roleHostLiveBackend) PS(context.Context) ([]ollama.RunningModel, error)
 	if b.active == "" {
 		return nil, nil
 	}
-	return []ollama.RunningModel{{Name: b.active, Size: 1024, SizeVRAM: 0, ContextLength: eval.NumCtx}}, nil
+	var vram int64
+	if b.unified {
+		vram = 1024
+	}
+	return []ollama.RunningModel{{Name: b.active, Size: 1024, SizeVRAM: vram, ContextLength: eval.NumCtx}}, nil
 }
 
 func (b *roleHostLiveBackend) Generate(ctx context.Context, model, prompt string, sampling ollama.Sampling) (string, ollama.Metrics, error) {
@@ -269,7 +279,7 @@ func installMockUserTasks(t *testing.T) {
 func planReversedRoleConfirmation(t *testing.T, backend *roleHostLiveBackend, records record.Store) role.ConfirmationPlan {
 	t.Helper()
 	installMockUserTasks(t)
-	spec := initialRoleSpec("coding", "user_tasks", 0.25, 22, eval.NumCtx, 30, 0)
+	spec := initialRoleSpec("coding", "user_tasks", 0.25, 0.5, eval.NumCtx, 30, 0)
 	minimum := 1.0
 	spec.Decision.Requirements = append(spec.Decision.Requirements, decision.Requirement{
 		ID: "speed", Performance: &decision.PerformanceRequirement{Metric: decision.MetricDecodeTPS, AtLeast: &minimum},
@@ -322,10 +332,15 @@ func TestCollectRoleConfirmationExecutesInBlockOrder(t *testing.T) {
 	backend := &roleHostLiveBackend{confirmationLiveBackend: &confirmationLiveBackend{
 		runIntegrationBackend: &runIntegrationBackend{effectiveCtx: eval.NumCtx},
 	}}
-	// Warm the process-wide host probe cache when cold Windows CIM probes contend.
-	if device.Detect(context.Background(), backend).GPU == "" {
-		_ = device.Detect(context.Background(), backend)
+	// Warm the process-wide host probe cache when cold Windows CIM probes contend,
+	// and align the mock backend with unified-memory hosts such as Apple Silicon.
+	fp := device.Detect(context.Background(), backend)
+	if fp.GPU == "" {
+		fp = device.Detect(context.Background(), backend)
 	}
+	backend.unified = device.IsUnifiedMemoryGPU(fp.GPU) ||
+		fp.VRAMSource == device.NVIDIAUnifiedMemorySource ||
+		fp.VRAMSource == device.NVIDIAUnifiedProbeSource
 	records := record.Store{Dir: resultsDir()}
 	plan := planReversedRoleConfirmation(t, backend, records)
 	backend.generated = nil
