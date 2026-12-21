@@ -5,10 +5,10 @@
 
 **Your tailor for local AI.**
 
-Find out which local model works for your workload on this machine. fitr
-checks your hardware and serving runtime, estimates memory at the context
-you need, then tests the exact configuration you choose. Each result keeps
-the evidence behind it, including what remains unmeasured.
+Find out which local model works for your workload on this machine. `fitr`
+checks your hardware and serving runtime, estimates memory at the context you
+need, then tests the exact configuration you choose. Each result keeps the
+evidence behind it -- including what remains unmeasured.
 
 <img src="docs/assets/inventory.svg?v=0.11.35" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
@@ -21,123 +21,122 @@ the evidence behind it, including what remains unmeasured.
 > remains available. See [Windows recovery](docs/usage.md#windows-recovery)
 > and the [investigation](https://github.com/blisspixel/fitr/issues/151).
 
-macOS and Linux
+macOS and Linux:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/blisspixel/fitr/main/install.sh | sh
 ```
 
-Windows PowerShell
+Windows PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/blisspixel/fitr/main/install.ps1 | iex
 ```
 
-fitr is one static binary with no Python requirement. It works with
-[Ollama, llama-server and supported OpenAI-compatible endpoints](docs/backends.md).
-For guided Ollama setup, run [`fitr auto`](docs/auto-mode.md#start-on-a-new-machine).
-If the model list is empty, you can approve a starter download.
-
-See [updates](docs/usage.md#update), [how to reproduce all six binaries](docs/release-signing.md#rebuild-the-published-files)
-and the
-[Windows release hold](docs/release-acceptance.md#windows-release-hold-for-01134).
+`fitr` is a single static binary with no Python runtime dependency. For guided
+Ollama setup when no models are installed yet, run [`fitr auto`](docs/auto-mode.md#start-on-a-new-machine).
+See [updates](docs/usage.md#update), [reproducible builds](docs/release-signing.md#rebuild-the-published-files),
+and the [Windows release hold](docs/release-acceptance.md#windows-release-hold-for-01134).
 
 ## Quick start
 
-Run `fitr` to list installed models. Replace `qwen3:8b` below with one it
-lists. Start while the machine is idle.
+The core workflow measures one exact artifact, runtime, context, and device
+fingerprint without mutating your server or compressing unrelated results into
+one opaque score:
 
-```bash
-fitr                                 # see the inventory and next action
-fitr advise qwen3:8b --ctx 8192       # estimate memory for this window
-fitr run qwen3:8b --quick --ctx 8192  # collect a first measurement
-fitr view qwen3:8b                    # inspect placement, timing and behavior
+```text
+inventory  ->  advise  ->  run     ->  view / board / decide
+what exists    fits?       measure     inspect gaps & decide
 ```
 
-If advice suggests a shorter window, use that value for `--ctx` in the run.
+Run `fitr` to list installed models, replace `qwen3:8b` below with one it
+lists, and start while the machine is idle:
+
+```bash
+fitr                                  # inventory and next action
+fitr advise qwen3:8b --ctx 8192       # estimate memory for this window
+fitr run qwen3:8b --quick --ctx 8192  # collect a first measurement
+fitr view qwen3:8b                    # inspect placement, timing, and behavior
+```
+
 A quick run checks setup. To [compare two candidates](docs/usage.md#after-the-first-run),
-use the same context, repeats and `--seedset` and check required behaviors
-before comparing speed.
+keep context, repeats, and `--seedset` fixed and satisfy required behaviors
+before comparing speed. If `fitr board` shows **UNRANKED HISTORY**, open
+`fitr top history` to inspect what provenance is still missing. See
+[how trials are recorded](docs/usage.md#read-the-recorded-trials) for how
+code writing, repair, and tool checks are separated.
 
-If the board shows **UNRANKED HISTORY**, open `fitr top history` to
-inspect the saved measurements. [Check the missing runtime evidence](docs/usage.md#after-the-first-run)
-before spending time on another run.
+| Exit | Meaning |
+|---|---|
+| `0` | Eligible or complete measurement (`fitr run`, `decide`, `replay`) |
+| `3` | Measured need or requirement failed |
+| `4` | Unresolved or blocked (missing runtime receipt, residency, or coverage) |
+| `2` | Usage error (malformed flags or arguments) |
+| `1` | Runtime, verification, or I/O error |
+| `130` | Interrupted by signal (`SIGINT`) |
 
-On main, [recorded trials](docs/usage.md#read-the-recorded-trials) separate
-writing a function, repairing a file and using tools. A repair can pass
-even if the same model cannot write the function. Repeats of one exercise
-only show how often that particular check worked.
+## Supported runtimes
 
-## Can I trust it with a task?
+| Runtime | Auto-detect endpoint | Measures natively | Stays SKIP or gated |
+|---|---|---|---|
+| Ollama | `127.0.0.1:11434` (`OLLAMA_BASE_URL`) | Server timings, `/api/ps` residency, capabilities, digest | Log-dependent startup flags when log unavailable |
+| `llama-server` | `127.0.0.1:8080` (`LLAMA_SERVER_URL`) | `/props` capabilities, GPU backend, `timings.cache_n`, `/apply-template`, `/tokenize` | Resident memory SKIP; file hash alone is not load identity |
+| OpenAI-compatible (LM Studio, vLLM, SGLang) | `127.0.0.1:1234` (`FITR_OPENAI_URL`) | Client-derived timing, tool plumbing verification | Residency & KV projection SKIP; requires `FITR_OPENAI_MODEL_SHA256` |
 
-Start with a bounded repair in a virtual workspace. This needs a local
-model with tool support and a runtime-bound digest. Use the same installed
-Ollama model and window as above. If you already run llama-server, start
-with the [live timing check](docs/usage.md#measure-a-running-server).
-A hash of the file on disk cannot prove which bytes the server loaded.
-On main, a scored `fitr run` with only that file evidence saves the
-measurements and exits 4. Both the live card and `fitr view` show
-`INCONCLUSIVE`. More repeats cannot resolve the missing identity.
+See [Backends](docs/backends.md) for authentication rules (`FITR_OPENAI_API_KEY`),
+multi-endpoint sweeps, and HF GGUF aliases.
+
+## Beyond the baseline battery
+
+Start a bounded repair task in a virtual workspace (requires tool support and
+a runtime-bound artifact digest), then check task coverage across workflows:
 
 ```bash
 fitr experiment workload qwen3:8b --workflow policy-repair --ctx 8192 -n 3
-```
-
-Copy the printed bundle path into the next command. It only reads saved
-evidence. Declaring both tasks shows what still needs a fallback.
-
-```bash
 fitr experiment coverage --workflows policy-repair,pi-workspace path/to/bundle.json
 ```
 
-With only the repair bundle, the workspace task stays unproven and the
-command exits 4. [Run both tasks](docs/workload-evidence.md#ordered-windows-and-task-coverage)
-to see accepted counts, failed checks and where the worker stopped.
-The workspace test simulates a split session inside fitr. On main, the
-worker must [read a correction before it can write](docs/workload-evidence.md#read-before-writing).
-A correct guess or a read and write in the same reply cannot pass. Earlier
-file checks still open. Run a fresh schedule to verify the order.
+See [validated work and task coverage](docs/workload-evidence.md#ordered-windows-and-task-coverage)
+and [evaluating a running server](docs/usage.md#read-the-recorded-trials) for
+why unpinned server identities exit `4` with `INCONCLUSIVE`.
 
-For a long document or repository, [measure cold prefill](docs/usage.md#depth-ladder-and-counterbalanced-ab-plans)
-on a local llama-server and [test task quality](docs/context-quality.md)
-separately. Use `fitr experiment replay report.json` to check a saved
-depth or paired timing report offline, even after the servers have stopped.
+Targeted diagnostic experiments keep tricky variables isolated and replayable:
 
-On Linux with AMD graphics, [inspect an already running llama-server](docs/choosing-hardware.md#read-linux-listener-counters)
-with `fitr device --endpoint http://127.0.0.1:8080`. It reads local counters
-without sending a prompt.
-
-## What to try next
-
-- [Investigate a model you heard about](docs/discovery.md) before downloading it.
-- [Fit a model to a role](docs/personal-fitting.md) with explicit [quality and memory requirements](docs/roles.md).
-- [Run a bounded fitting](docs/auto-mode.md) with two to four installed candidates.
-- [Read a llama.cpp allocation log](docs/choosing-hardware.md#read-an-existing-llamacpp-allocation-log) without loading the model.
-- [Review model storage](docs/cleanup.md) without deleting files.
-- [Display role evidence on the Omarchy bar](docs/omarchy.md).
+- **Long-context prefill & offline verification:** measure cold prefill across
+  depths (`fitr experiment depth`, `ab`) and re-verify saved reports offline with
+  `fitr experiment replay report.json` ([usage](docs/usage.md#depth-ladder-and-counterbalanced-ab-plans)).
+- **Plain completion vs. chat-template coding:** separate prompt formatting
+  effects from coding ability on `llama-server` with
+  `fitr experiment prompt-render` ([usage](docs/usage.md#plain-completion-vs-chat-template-coding-checks)).
+- **Linux AMD GTT inspection:** inspect an idle `llama-server` without running
+  a prompt via `fitr device --endpoint http://127.0.0.1:8080`
+  ([choosing hardware](docs/choosing-hardware.md#read-linux-listener-counters)).
+- **Roles, fitting, logs & storage:** screen ideas with [discovery](docs/discovery.md),
+  define [personal roles](docs/personal-fitting.md) with explicit
+  [quality and memory specs](docs/roles.md), run [bounded fitting](docs/auto-mode.md),
+  read [llama.cpp allocation logs](docs/choosing-hardware.md#read-an-existing-llamacpp-allocation-log),
+  inspect [model storage](docs/cleanup.md), or wire up the [Omarchy bar](docs/omarchy.md).
 
 ## Privacy
 
-fitr has no telemetry. With an installed model and local backend, measurement
-can run offline. Results stay on your machine unless you share them. Read
-[privacy and storage](docs/privacy.md) and [how fitr checks local execution](docs/local-execution.md).
+`fitr` has no telemetry or analytics. With an installed model and local
+backend, measurements run offline. Results stay local on your machine unless
+you explicitly export or share a stripped receipt; exports omit raw model output,
+hostnames, local paths, and raw fingerprint keys. Read
+[privacy and local storage](docs/privacy.md) and
+[local execution provenance](docs/local-execution.md).
 
 ## Documentation
 
-- [Capabilities and limits](docs/capabilities.md), [commands and flags](docs/usage.md),
-  [doctor](docs/doctor.md) and the [terminal monitor](docs/tui.md)
-- [Choosing hardware](docs/choosing-hardware.md#start-with-your-machine),
-  [source screening](docs/source-resolution.md), [source attachments](docs/source-attachments.md)
-  and [local file verification](docs/artifact-binding.md)
-- [Evidence rules](docs/design.md), [decision specifications](docs/decisions.md)
-  and [validated work](docs/workload-evidence.md)
-- [Tasks](docs/tasks.md), [statistics](docs/statistics.md), [calibration](docs/calibration.md)
-  and [optional external validation](docs/external-validation.md)
-- [Agent interoperability](docs/agent-interop.md) and [terminal design](docs/design-language.md)
-- [Roadmap](ROADMAP.md), [shipped history](docs/shipped-history.md),
-  [release acceptance](docs/release-acceptance.md) and [release signing](docs/release-signing.md)
+| Focus | Guides |
+|---|---|
+| Getting started | [Commands & flags](docs/usage.md) · [Backends](docs/backends.md) · [Capabilities & limits](docs/capabilities.md) · [Doctor](docs/doctor.md) · [Terminal monitor (TUI)](docs/tui.md) |
+| Hardware & sources | [Choosing hardware](docs/choosing-hardware.md#start-with-your-machine) · [Source screening](docs/source-resolution.md) · [Source attachments](docs/source-attachments.md) · [Artifact binding](docs/artifact-binding.md) · [Cleanup](docs/cleanup.md) |
+| Evidence & statistics | [Design & invariants](docs/design.md) · [Decision specs](docs/decisions.md) · [Statistics](docs/statistics.md) · [Task battery](docs/tasks.md) · [Calibration](docs/calibration.md) · [Comparison](docs/model-comparison.md) |
+| Workloads & interop | [Workload evidence](docs/workload-evidence.md) · [Context quality](docs/context-quality.md) · [Personal fitting](docs/personal-fitting.md) · [Role confirmation](docs/role-confirmation.md) · [Agent interop & MCP](docs/agent-interop.md) · [External validation](docs/external-validation.md) |
+| Project & releases | [Roadmap](ROADMAP.md) · [Shipped history](docs/shipped-history.md) · [Release acceptance](docs/release-acceptance.md) · [Release signing](docs/release-signing.md) |
 
 ## License
 
-[Apache License 2.0](LICENSE). Dependency licenses are in
+[Apache License 2.0](LICENSE). Dependency notices live in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

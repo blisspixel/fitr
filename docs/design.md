@@ -353,6 +353,15 @@ changes.
 - **`advise` estimates by default.** The default is weights plus KV from GGUF
   metadata, with other runtime allocation excluded and disclosed. `--load`
   observes an Ollama resident allocation at the runtime-reported context.
+- **Prompt rendering stays explicit.** Coding and repair observations track
+  template-rendered vs. plain-completion provenance in `fitr.analysis.run.v1`,
+  and `fitr experiment prompt-render` tests formatting sensitivity in its own
+  sealed report on `llama-server` rather than blending raw and templated scores.
+- **Outbound HTTP and staging checks fail closed.** Production Hugging Face
+  fetches reject non-public resolved IP addresses and unsafe HTTPS redirects,
+  registry manifest fetches refuse redirects and responses above 1 MiB,
+  local serving clients block HTTP redirects, and self-update staging checks
+  one opened handle (`os.SameFile` and bounded reads).
   `--fit` reports a `llama-fit-params` device-memory projection, but the
   current adapter does not capture the fitter's adjusted context, placement,
   version, or host-memory domain. It therefore remains descriptive and cannot

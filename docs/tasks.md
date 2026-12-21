@@ -24,7 +24,10 @@ other release targets.
 
 The probe and the battery share one interpreter. On Linux that is the first
 of `/usr/bin/python3` and `/usr/bin/python` that exists. An isolated run does
-not search `PATH` for the name `python`. If that interpreter is missing or
+not search `PATH` for the name `python`, and `interpreterRoot` plus writable
+`/work` checks reject `/home/*`, `/root/*`, `os.UserHomeDir()`, and system
+roots (`/etc`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/var`, `/proc`, `/dev`)
+before building the `bwrap` command. If that interpreter is missing or
 will not start, the run stops before speed and memory, and nothing from the
 battery is saved. A launch that fails after that check is still an executor
 error: the completed phases are discarded, and the failure is not rewritten

@@ -89,14 +89,17 @@ SHA-256, and runs the staged binary's `version` command before replacement.
 It refuses downgrades, unsupported platforms, symlink-managed binaries, and a
 target whose digest differs at the pre-replacement check.
 
-On main, `update --check` and `update` require explicit stable status,
+`update --check` and `update` require explicit stable status,
 exact repository and tag download URLs, and GitHub SHA-256 digests for the
-manifest and selected binary. Both reject the two held digests before
+manifest and selected binary. If a `Client` has no custom `HTTPClient`, fitr
+uses the same bounded default client rejecting more than 5 redirects and
+HTTPS-to-HTTP downgrades. Both subcommands reject the two held digests before
 requesting the executable. A download must match the reported byte count.
-fitr rechecks the file on disk before running its version command and
-before replacement. Use a directory only you or a trusted administrator
-can modify. File checks cannot protect a directory controlled by another
-writer. The installed 0.11.33 updater predates these additional checks.
+fitr verifies the staged file through one open handle (`os.SameFile` and a
+bounded read) before running its version command and before replacement. Use a
+directory only you or a trusted administrator can modify. File checks cannot
+protect a directory controlled by another writer. The installed 0.11.33 updater
+predates these additional checks.
 
 On Linux and macOS, replacement is a same-directory rename. On Windows, the
 verified candidate is staged and a hidden helper attempts replacement after
@@ -159,13 +162,16 @@ Terminal views of the loop, regenerated from the real printers:
 
 ### Read the recorded trials
 
-On main, `run`, `view` and HTML export show separate observations for
-code writing, code repair and the short tool loop. A row such as
+`run`, `view`, and HTML export show separate observations for
+code writing, code repair, and the short tool loop. A row such as
 `Code repair 1/2 passed, 1 error` means two trials had a binary result
 and a third encountered an error. A row with no binary results says
 `unscored`. Unplanned rows stay absent. These counts describe individual
 exercises. The needs and overall suitability verdict still depend on
-the evidence contract.
+the evidence contract. Where coding or repair observations carry prompt
+formatting metadata, `analysis.prompt_rendering` (`fitr.analysis.run.v1`)
+distinguishes chat-template formatting from plain-completion prompting at load
+time without extrapolating missed trials.
 
 Agents can read `analysis.task_observations` on the JSON run result event
 or `task_observations` in `fitr view --display json`.
@@ -404,7 +410,7 @@ of installed RAM as an unconditional model budget.
 | `fitr advise <model> [--vram-gb N] [--ctx N] [--load] [--fit]` | Check model fit and show the next step |
 | `fitr advise [model.gguf] --server-log <path> [--display MODE]` | [Inspect recorded llama.cpp buffers](choosing-hardware.md#read-an-existing-llamacpp-allocation-log) and compare projected and reported bytes without a load |
 | `fitr advise <router-model-id> --runtime-memory [--ctx N]` | show the loaded llama-server router allocation per pool; optional context checks the allocation across slots |
-| `fitr suggest [model] [--size-gb N] [--ceiling-gb N]` | project one fixed reviewed library set; shared or unmeasured memory is not a fit; `--ceiling-gb` is an operator ceiling, not a measured resident budget; a pull line is a recipe |
+| `fitr suggest [model] [--size-gb N] [--ceiling-gb N]` | project one fixed reviewed library set; shared or unmeasured memory is not a fit; `--ceiling-gb` is an operator ceiling, not a measured resident budget; registry manifest checks fail closed above 1 MiB and refuse unsafe redirects; a pull line is a recipe |
 | `fitr apply [model] [--ctx N] [--no-mutate]` | print how to persist a measured context; print-only contract (`--no-mutate=false` is refused) |
 | `fitr tune [a b] [--ownership] [--endpoint URL] [--no-mutate]` | print request and start-time knobs, diff restart boundaries, or emit a read-only serving-process ownership and socket-scope report (`--ownership`); print-only contract |
 | `fitr export <model> [--out PATH] [--retonr]` | HTML scorecard, and/or opt-in evidence for [retonr](retonr.md) |
@@ -423,6 +429,7 @@ of installed RAM as an unconditional model budget.
 | `fitr experiment quant <result.json>... --spec decision.json [--lineage conversion.json]` | build a decision-relative conservative configuration frontier; optional lineage verifies a shared base revision |
 | `fitr experiment confirm <model> <model>... --spec decision.json [--ctx N] [-k N] [--min-gap F] [--noise-from result.json]` | seal the selected candidate set and confirm only a separated objective; a timed objective refuses, before inference, a repeat budget that cannot separate the declared gap |
 | `fitr experiment workload <model> [-n 3] [--ctx N] [--workflow pi-workspace]` | run policy-repair, or the pinned pi-workspace session. pi-workspace does not launch Pi |
+| `fitr experiment prompt-render --live --endpoint URL --artifact PATH [--thinking disabled] --out FILE` | test counterbalanced `plain-completion` vs. `chat-template` coding tasks against `llama-server` without changing server defaults |
 | `fitr experiment serving <model> [--concurrency N] [-n N]` | measure throughput, client queueing, request duration and tail latency at a declared concurrency |
 | `fitr experiment modelset plan\|classify` | seal an ordered set, then derive an unresolved report from one recorded body. It does not contact a runtime or claim co-residency |
 | `fitr experiment reference plan\|run` | seal the frozen external-reference subset, or accept a recorded verifier file after preflight. It does not launch a harness. See [workload evidence](workload-evidence.md#external-reference-pack) |
@@ -1577,23 +1584,48 @@ It cannot establish a better route or more accepted work.
 
 ### Reopen a timing report offline
 
-`fitr experiment replay <report.json>` reads one live depth or paired A/B
-`--out` file up to 1 MiB. You can move the file to another computer.
+`fitr experiment replay <report.json>` reads one live depth, paired A/B, or
+prompt-render `--out` file up to 1 MiB. You can move the file to another computer.
 Replay needs no server, original document, model file or separate plan.
 It writes nothing to disk. Use `--display none` for an exit-code check.
 
 Replay verifies the sealed schedule, cache counts, timing arithmetic and
 completion digest. It recomputes the ladder summary and maximum measured
-depth within the limit, or checks each ordered sample against its arm and
-recomputes the paired intervals and verdicts. A checksum alone cannot prove
-who ran the experiment or whether the observations are true.
+depth within the limit, checks each ordered sample against its arm and
+recomputes the paired intervals and verdicts, or verifies prompt-rendering arm
+provenance and paired pass counts. A checksum alone cannot prove who ran the
+experiment or whether the observations are true.
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | A complete report checked out. An inconclusive comparison can still be complete. |
-| 4 | The ladder stopped early. Later steps remain unmeasured. |
+| 4 | The ladder or prompt-render run stopped early. Later steps remain unmeasured. |
 | 1 | The input is unreadable, inconsistent or unsealed. A plan alone or a discarded A/B run cannot be replayed. |
 | 2 | Supply one report path and a supported display mode. |
+
+### Plain completion vs. chat-template coding checks
+
+`fitr experiment prompt-render` separates prompt formatting from underlying
+model coding ability on a local `llama-server`:
+
+```bash
+fitr experiment prompt-render --plan-only [--thinking disabled] --plan-out plan.json
+fitr experiment prompt-render --live --endpoint http://127.0.0.1:8080 \
+  --artifact /models/model.gguf --out prompt-render.json
+fitr experiment replay prompt-render.json
+```
+
+The command seals an alternating `plain-completion` / `chat-template` task
+schedule (`fitr.experiment.prompt-render.plan.v1`) before any request. In the
+live path, it inspects `/props` and `/slots`, binds exact GGUF SHA-256 and
+template digests, renders `chat-template` arms through `/apply-template`,
+tokenizes with `/tokenize`, and invokes `/completion` with explicit token IDs
+so server template defaults do not mask which prompt was actually evaluated.
+Results record transport failures and truncations separately from graded
+outcomes, and `fitr experiment replay` re-verifies every arm outcome and digest
+offline. Paired outcomes establish only how prompt rendering affected those
+sealed exercises on that server configuration; they do not substitute for a
+scored `fitr run` battery or generalized coding performance.
 
 ### Paired tool checks behind a prefix
 
