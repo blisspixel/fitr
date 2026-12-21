@@ -343,8 +343,11 @@ establish only within-family behavior under the existing product policy.
 The design follows anytime-valid confidence-sequence and bounded-mean betting
 results from [Howard et al. (2021)](https://doi.org/10.1214/20-AOS1991) and
 [Waudby-Smith and Ramdas (2023)](https://doi.org/10.1093/jrsssb/qkad009).
-Until schema, scorer, replay, simulation, and policy work land together, fixed
-sampling is the only evidence-bearing path.
+The exact-rational betting engine, sealed schedule generator, online
+filtration barrier, and offline replay verifier now live in `internal/stats`
+(`BettingProcess`, `SealSequentialSchedule`, `FiltrationController`,
+`VerifySequentialReplay`); until schema 7 and the opt-in CLI workflow land,
+fixed sampling remains the only evidence-bearing CLI path.
 
 ## 7. Zero failures observed: the exact bound behind "deterministic"
 
