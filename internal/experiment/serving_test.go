@@ -370,3 +370,50 @@ func TestAnalyzeServingNegativeDurationAndWallTimeErrors(t *testing.T) {
 		t.Fatalf("error = %v, want no evaluated requests error", err)
 	}
 }
+
+func TestAnalyzeServingMonotonicServerLatencyTrendAndRoundTrip(t *testing.T) {
+	model := testModelIdentity()
+	plan, err := NewServingPlan(model, "dev-123", 2, 6, 0, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	concurrency := ConcurrencyObservation{DeclaredLevel: 2, State: ConcurrencyDeclared, Backend: "ollama"}
+	var rising []ServingRequestObservation
+	for i := range 6 {
+		rising = append(rising, ServingRequestObservation{
+			Index:                i + 1,
+			QueueDurationMillis:  10,
+			ServerDurationMillis: int64(100 + i*25),
+			PromptTokens:         20,
+			CompletionTokens:     30,
+			AcceptedOutcome:      true,
+		})
+	}
+	bundle, err := NewServingBundle(plan, concurrency, rising, 2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bundle.Report.ServerLatencyTrend == nil || bundle.Report.ServerLatencyTrend.Direction != "increasing" ||
+		!bundle.Report.ServerLatencyTrend.Separable || bundle.Report.ServerLatencyTrend.TheilSenSlope != 25 {
+		t.Fatalf("rising latency trend = %+v", bundle.Report.ServerLatencyTrend)
+	}
+	raw, err := bundle.JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decodeServingBundle(raw); err != nil {
+		t.Fatalf("round-trip decodeServingBundle failed: %v", err)
+	}
+
+	// Flat latencies must report direction="none".
+	for i := range rising {
+		rising[i].ServerDurationMillis = 120
+	}
+	flatRep, err := AnalyzeServing(plan, concurrency, rising, 2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flatRep.ServerLatencyTrend == nil || flatRep.ServerLatencyTrend.Direction != "none" || flatRep.ServerLatencyTrend.Separable {
+		t.Fatalf("flat latency trend = %+v", flatRep.ServerLatencyTrend)
+	}
+}

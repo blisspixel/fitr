@@ -16,6 +16,7 @@ import (
 	"github.com/blisspixel/fitr/internal/boundedio"
 	"github.com/blisspixel/fitr/internal/llm"
 	"github.com/blisspixel/fitr/internal/record"
+	"github.com/blisspixel/fitr/internal/stats"
 	"github.com/blisspixel/fitr/internal/strictjson"
 )
 
@@ -156,6 +157,7 @@ type ServingReport struct {
 	PerRequestThroughput PerRequestThroughput    `json:"per_request_throughput"`
 	ClientQueue          DistributionSummary     `json:"client_queue"`
 	ServerTiming         DistributionSummary     `json:"server_timing"`
+	ServerLatencyTrend   *stats.TrendResult      `json:"server_latency_trend,omitempty"`
 	TTFT                 *DistributionSummary    `json:"ttft,omitempty"`
 	TTFTDeadline         *ServingDeadlineSummary `json:"ttft_deadline,omitempty"`
 	DigestAgreement      *ServingDigestAgreement `json:"digest_agreement,omitempty"`
@@ -326,6 +328,7 @@ func AnalyzeServing(plan ServingPlan, concurrency ConcurrencyObservation,
 		return r.ServerDurationMillis
 	}), len(evaluated))
 	ttftTiming := summarizeTTFT(evaluated)
+	latencyTrend := summarizeServerLatencyTrend(evaluated)
 	work := summarizeWork(evaluated, exposureWallMillis)
 	ttftDeadline := summarizeTTFTDeadline(plan.TTFTDeadlineMillis, evaluated, work)
 	digestAgreement := summarizeDigestAgreement(plan, control, evaluated)
@@ -344,6 +347,7 @@ func AnalyzeServing(plan ServingPlan, concurrency ConcurrencyObservation,
 		PerRequestThroughput: perReqTP,
 		ClientQueue:          queueTiming,
 		ServerTiming:         serverTiming,
+		ServerLatencyTrend:   latencyTrend,
 		TTFT:                 ttftTiming,
 		TTFTDeadline:         ttftDeadline,
 		DigestAgreement:      digestAgreement,
@@ -375,6 +379,21 @@ func splitServingRequests(requests []ServingRequestObservation, exposureWallMill
 		return nil, nil, nil, errors.New("no evaluated requests; warm-up cannot constitute serving evidence")
 	}
 	return warmup, control, evaluated, nil
+}
+
+func summarizeServerLatencyTrend(evaluated []ServingRequestObservation) *stats.TrendResult {
+	if len(evaluated) < 5 {
+		return nil
+	}
+	xs := make([]float64, len(evaluated))
+	for i, req := range evaluated {
+		xs[i] = float64(req.ServerDurationMillis)
+	}
+	trend, ok := stats.MonotonicTrend(xs)
+	if !ok {
+		return nil
+	}
+	return &trend
 }
 
 func summarizeThroughput(evaluated []ServingRequestObservation, exposureWallMillis int64) (ServingThroughput, error) {

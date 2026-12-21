@@ -240,6 +240,18 @@ func renderABTiming(report abResult) string {
 	}
 	for _, comp := range report.Comparisons {
 		fmt.Fprintf(&b, "\n%8d   %s   B minus A %.2f   95%% CI [%.2f, %.2f]   %s", comp.Depth, comp.Verdict, comp.MeanDiffBMinusA, comp.CILow, comp.CIHigh, comp.Reason)
+		if comp.Crossover != nil {
+			fmt.Fprintf(&b, "\n           crossover treat=%.2f period=%.2f", comp.Crossover.TreatmentEstimate, comp.Crossover.PeriodEffect)
+			if comp.HodgesLehmannDiff != nil {
+				fmt.Fprintf(&b, " hl=%.2f", *comp.HodgesLehmannDiff)
+			}
+			if comp.ExactPermP != nil {
+				fmt.Fprintf(&b, " perm_p=%.4f", *comp.ExactPermP)
+			}
+			if comp.HolmAdjustedPermP != nil {
+				fmt.Fprintf(&b, " holm_p=%.4f", *comp.HolmAdjustedPermP)
+			}
+		}
 	}
 	return b.String()
 }

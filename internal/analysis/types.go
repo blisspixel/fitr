@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/blisspixel/fitr/internal/device"
+	"github.com/blisspixel/fitr/internal/stats"
 )
 
 const (
@@ -95,18 +96,19 @@ const (
 // zero. SD is absent for a single observation; it is never presented as zero
 // precision merely because only one sample exists.
 type PerformanceObservation struct {
-	Estimate      *float64          `json:"estimate"`
-	Unit          Unit              `json:"unit"`
-	Status        ObservationStatus `json:"status"`
-	Acquisition   Acquisition       `json:"acquisition"`
-	SampleCount   int               `json:"sample_count"`
-	SD            *float64          `json:"sd,omitempty"`
-	Min           *float64          `json:"min,omitempty"`
-	Max           *float64          `json:"max,omitempty"`
-	Samples       []float64         `json:"samples,omitempty"`
-	Supports      []SupportClaim    `json:"supports,omitempty"`
-	FirstRunSlow  bool              `json:"first_run_slow,omitempty"`
-	FirstRunRatio float64           `json:"first_run_ratio,omitempty"`
+	Estimate       *float64           `json:"estimate"`
+	Unit           Unit               `json:"unit"`
+	Status         ObservationStatus  `json:"status"`
+	Acquisition    Acquisition        `json:"acquisition"`
+	SampleCount    int                `json:"sample_count"`
+	SD             *float64           `json:"sd,omitempty"`
+	Min            *float64           `json:"min,omitempty"`
+	Max            *float64           `json:"max,omitempty"`
+	Samples        []float64          `json:"samples,omitempty"`
+	Supports       []SupportClaim     `json:"supports,omitempty"`
+	FirstRunSlow   bool               `json:"first_run_slow,omitempty"`
+	FirstRunRatio  float64            `json:"first_run_ratio,omitempty"`
+	MonotonicTrend *stats.TrendResult `json:"monotonic_trend,omitempty"`
 }
 
 type Performance struct {
@@ -394,15 +396,16 @@ func ObservationQualifier(status ObservationStatus, acquisition Acquisition) str
 type DiagnosisCode string
 
 const (
-	DiagnosisContextAdjusted    DiagnosisCode = "context.adjusted"
-	DiagnosisContaminated       DiagnosisCode = "run.resident_contamination"
-	DiagnosisPartialPlacement   DiagnosisCode = "placement.partial_accelerator_allocation"
-	DiagnosisTTFTNotResident    DiagnosisCode = "performance.ttft_not_resident"
-	DiagnosisPrefillCacheHit    DiagnosisCode = "performance.prefill_cache_hit"
-	DiagnosisTTFTCacheHit       DiagnosisCode = "performance.ttft_cache_hit"
-	DiagnosisFirstDecodeSlow    DiagnosisCode = "performance.first_decode_sample_slow"
-	DiagnosisPrefillSlowerPhase DiagnosisCode = "performance.prefill_slower_than_decode"
-	DiagnosisToolCallInContent  DiagnosisCode = "behavior.tool_call_in_content"
+	DiagnosisContextAdjusted      DiagnosisCode = "context.adjusted"
+	DiagnosisContaminated         DiagnosisCode = "run.resident_contamination"
+	DiagnosisPartialPlacement     DiagnosisCode = "placement.partial_accelerator_allocation"
+	DiagnosisTTFTNotResident      DiagnosisCode = "performance.ttft_not_resident"
+	DiagnosisPrefillCacheHit      DiagnosisCode = "performance.prefill_cache_hit"
+	DiagnosisTTFTCacheHit         DiagnosisCode = "performance.ttft_cache_hit"
+	DiagnosisFirstDecodeSlow      DiagnosisCode = "performance.first_decode_sample_slow"
+	DiagnosisDecodeMonotonicDecay DiagnosisCode = "performance.decode_monotonic_decay"
+	DiagnosisPrefillSlowerPhase   DiagnosisCode = "performance.prefill_slower_than_decode"
+	DiagnosisToolCallInContent    DiagnosisCode = "behavior.tool_call_in_content"
 )
 
 type DiagnosisSupport string
@@ -444,6 +447,8 @@ func DiagnosisLabel(code DiagnosisCode) string {
 		return "TTFT cache state"
 	case DiagnosisFirstDecodeSlow:
 		return "decode stability"
+	case DiagnosisDecodeMonotonicDecay:
+		return "decode thermal drift"
 	case DiagnosisPrefillSlowerPhase:
 		return "phase order"
 	case DiagnosisToolCallInContent:

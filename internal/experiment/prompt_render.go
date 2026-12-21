@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/blisspixel/fitr/internal/stats"
 	"github.com/blisspixel/fitr/internal/strictjson"
 )
 
@@ -92,12 +93,25 @@ type PromptRenderConditionSummary struct {
 	Unavailable          int    `json:"unavailable"`
 }
 
+type PromptRenderPairedSummary struct {
+	PairedTasks        int     `json:"paired_tasks"`
+	BothPass           int     `json:"both_pass"`
+	BothFail           int     `json:"both_fail"`
+	PlainOnlyPass      int     `json:"plain_only_pass"`
+	ChatOnlyPass       int     `json:"chat_only_pass"`
+	McNemarPExact      float64 `json:"mcnemar_p_exact"`
+	McNemarPMid        float64 `json:"mcnemar_p_mid"`
+	McNemarSeparable   bool    `json:"mcnemar_separable"`
+	OrderAsymmetryNote string  `json:"order_asymmetry_note,omitempty"`
+}
+
 type PromptRenderReport struct {
 	Schema        string                       `json:"schema"`
 	Plan          PromptRenderPlan             `json:"plan"`
 	Observations  []PromptRenderObservation    `json:"observations"`
 	Plain         PromptRenderConditionSummary `json:"plain"`
 	ChatTemplate  PromptRenderConditionSummary `json:"chat_template"`
+	Paired        *PromptRenderPairedSummary   `json:"paired,omitempty"`
 	PreferredMode string                       `json:"preferred_mode"`
 	Summary       string                       `json:"summary"`
 }
@@ -281,12 +295,14 @@ func AnalyzePromptRender(plan PromptRenderPlan, observations []PromptRenderObser
 		}
 		accumulatePromptRenderCell(target, obs)
 	}
+	paired := summarizePairedPromptRender(plan.Tasks, cleanObs)
 	return PromptRenderReport{
 		Schema:        PromptRenderReportSchema,
 		Plan:          plan,
 		Observations:  cleanObs,
 		Plain:         plainSum,
 		ChatTemplate:  chatSum,
+		Paired:        paired,
 		PreferredMode: "unresolved_exploratory",
 		Summary: fmt.Sprintf(
 			"exploratory plain=%d/%d chat_template=%d/%d (limit_exhausted=%d/%d contaminated=%d/%d); single-cell exploratory evidence cannot rank modes or models without fresh confirmation",
@@ -296,6 +312,64 @@ func AnalyzePromptRender(plan PromptRenderPlan, observations []PromptRenderObser
 			plainSum.CacheContaminated, chatSum.CacheContaminated,
 		),
 	}, nil
+}
+
+func summarizePairedPromptRender(tasks []PromptRenderTaskPlan, cleanObs []PromptRenderObservation) *PromptRenderPairedSummary {
+	var p PromptRenderPairedSummary
+	var pfPlain, pfChat, cfPlain, cfChat int
+	for i, task := range tasks {
+		plainObs, chatObs := pairedCellPair(cleanObs[2*i], cleanObs[2*i+1])
+		plainPass, okPlain := cleanBinaryOutcome(plainObs)
+		chatPass, okChat := cleanBinaryOutcome(chatObs)
+		if !okPlain || !okChat {
+			continue
+		}
+		p.PairedTasks++
+		switch {
+		case plainPass && chatPass:
+			p.BothPass++
+		case !plainPass && !chatPass:
+			p.BothFail++
+		case plainPass && !chatPass:
+			p.PlainOnlyPass++
+			if task.Order == PromptOrderPlainFirst {
+				pfPlain++
+			} else {
+				cfPlain++
+			}
+		default:
+			p.ChatOnlyPass++
+			if task.Order == PromptOrderPlainFirst {
+				pfChat++
+			} else {
+				cfChat++
+			}
+		}
+	}
+	if p.PairedTasks == 0 {
+		return nil
+	}
+	p.McNemarPExact, p.McNemarPMid, p.McNemarSeparable = stats.McNemarExact(p.PlainOnlyPass, p.ChatOnlyPass)
+	pfNet := pfChat - pfPlain
+	cfNet := cfChat - cfPlain
+	if (pfNet > 0 && cfNet < 0) || (pfNet < 0 && cfNet > 0) {
+		p.OrderAsymmetryNote = "discordant wins reversed direction between plain_first and chat_first task orders"
+	}
+	return &p
+}
+
+func pairedCellPair(a, b PromptRenderObservation) (plainObs, chatObs PromptRenderObservation) {
+	if a.Condition == PromptConditionPlain {
+		return a, b
+	}
+	return b, a
+}
+
+func cleanBinaryOutcome(o PromptRenderObservation) (pass, ok bool) {
+	if (o.Outcome != "pass" && o.Outcome != "fail") || !o.CacheKnown || o.CachedTokens > 0 {
+		return false, false
+	}
+	return o.Outcome == "pass", true
 }
 
 func expectedCellCondition(order string, slot int) string {

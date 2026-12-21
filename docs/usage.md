@@ -1580,6 +1580,10 @@ requires that text in the observed system information.
 A busy peer, missing timings or drift invalidates the
 comparison. Slot polls cannot rule out activity between samples or shared
 host load. The paired interval describes prefill throughput at that depth.
+Each depth also reports Hills-Armitage 2x2 crossover treatment/period
+decomposition, Hodges-Lehmann location, Fisher-Pitman exact paired
+permutation p-values, and Holm-Bonferroni FWER-adjusted p-values across clean
+depths (see [statistics](statistics.md#10-counterbalanced-ab-crossover-randomization-and-multiplicity)).
 It cannot establish a better route or more accepted work.
 
 ### Reopen a timing report offline
@@ -1622,10 +1626,13 @@ template digests, renders `chat-template` arms through `/apply-template`,
 tokenizes with `/tokenize`, and invokes `/completion` with explicit token IDs
 so server template defaults do not mask which prompt was actually evaluated.
 Results record transport failures and truncations separately from graded
-outcomes, and `fitr experiment replay` re-verifies every arm outcome and digest
-offline. Paired outcomes establish only how prompt rendering affected those
-sealed exercises on that server configuration; they do not substitute for a
-scored `fitr run` battery or generalized coding performance.
+outcomes, attach exact McNemar paired concordance counts and counterbalanced
+order-asymmetry notes (`paired`) when both arms yield clean binary
+outcomes, and `fitr experiment replay` re-verifies every arm outcome, paired
+statistic, and digest offline. Paired outcomes establish only how prompt
+rendering affected those sealed exercises on that server configuration; they
+do not substitute for a scored `fitr run` battery or generalized coding
+performance.
 
 ### Paired tool checks behind a prefix
 
