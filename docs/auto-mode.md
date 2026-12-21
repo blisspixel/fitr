@@ -245,6 +245,16 @@ entry races and filesystem power-loss durability are not claimed solved.
 Session seals detect inconsistent edits; they do not authenticate an authorized
 writer who replaces the entire local state. No model deletion is part of auto.
 
+`internal/automation` also supports hash-chained exploration curtailment
+receipts (`fitr.auto.curtailment.v1` and journal event `point_curtailed`) when
+the optimistic plain-Wilson upper completion bound on remaining planned checks
+drops strictly below a declared `minimum_rate` requirement floor. Replay
+re-verifies the requirement floor and exact optimistic bound from the sealed
+role spec, excludes curtailed candidates from confirmation while allowing
+surviving candidates to confirm, and never permits curtailment during
+confirmation. Live cycle collection still runs the full battery until an
+operator opt-in lands.
+
 Static specification validation and saved status are portable. Owned runtime
 launch supports Windows and Linux. Linux now seals the process-group policy
 separately from the Windows job policy. Create a fresh plan after upgrading

@@ -143,6 +143,10 @@ jobs:
         run: go test ./internal/experiment -run='^$' -fuzz=FuzzDecodePromptRenderReport -fuzztime=20000x -parallel=4
       - name: token condition bundle fuzz smoke
         run: go test ./internal/contextquality -run='^$' -fuzz=FuzzDecodeTokenConditionBundle -fuzztime=20000x -parallel=4
+      - name: automation journal replay fuzz smoke
+        run: go test ./internal/automation -run='^$' -fuzz=FuzzReplayAutomationJournal -fuzztime=20000x -parallel=4
+      - name: trust bundle decode fuzz smoke
+        run: go test ./internal/manifestsig -run='^$' -fuzz=FuzzDecodeTrustBundle -fuzztime=20000x -parallel=4
       - name: static analysis
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
