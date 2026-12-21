@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"path/filepath"
 	"time"
 
@@ -24,7 +23,7 @@ func confirmedDelegationSources(plan automation.Plan, state automation.State, re
 	if state.Confirmation == nil {
 		return nil, []string{"fresh confirmation has no sealed plan; nothing was certified"}
 	}
-	points, err := autoGroupPoints(plan, records, state.ConfirmationStore, "confirmation", state.CompletedConfirmation)
+	points, err := autoGroupPoints(plan, state.Confirmation, records, state.ConfirmationStore, "confirmation", state.CompletedConfirmation)
 	if err != nil {
 		return nil, []string{"fresh confirmation evidence could not be resolved; nothing was certified"}
 	}
@@ -82,37 +81,9 @@ func confirmationContextPoints(plan automation.Plan, state automation.State, rec
 	if state.Confirmation == nil || state.Confirmation.ContextPolicy == nil {
 		return nil, nil
 	}
-	id, err := automation.ContextStoreID(plan, "confirmation")
-	if err != nil {
-		return nil, err
-	}
-	store, err := record.OpenManagedStore(records, id)
-	if err != nil {
-		return nil, err
-	}
-	if len(state.CompletedConfirmation) != len(plan.Candidates) {
-		return nil, errors.New("context evidence does not cover the sealed schedule")
-	}
-	points := make([]*record.Record, 0, len(plan.Candidates))
-	for index, candidate := range plan.Candidates {
-		point, err := store.Read(candidate.Model)
-		if err != nil {
-			return nil, err
-		}
-		if err := validateAutoContextPoint(plan, point, state.Confirmation.SeedSet, state.Confirmation.ContextPlanSHA256); err != nil {
-			return nil, err
-		}
-		event := state.CompletedConfirmation[index]
-		if point.Model != candidate.Model || point.Completion == nil ||
-			point.Completion.EvidenceSHA256 != event.ContextEvidenceSHA256 ||
-			point.StableRunID() == event.RunID || point.Completion.EvidenceSHA256 == event.EvidenceSHA256 ||
-			point.RuntimeBinding == nil || point.RuntimeBinding.ArtifactDigest != candidate.ArtifactDigest ||
-			point.RuntimeBinding.ModelConfigurationSHA256 != candidate.ModelConfigurationSHA256 {
-			return nil, errors.New("stored context evidence differs from the sealed point")
-		}
-		points = append(points, point)
-	}
-	return points, nil
+	_, points, err := autoPhaseContextPoints(plan, state.Confirmation, records, "confirmation",
+		state.Confirmation.SeedSet, state.Confirmation.ContextPlanSHA256, state.CompletedConfirmation)
+	return points, err
 }
 
 // winnerRecords keeps the fresh battery record at the confirmed preselected

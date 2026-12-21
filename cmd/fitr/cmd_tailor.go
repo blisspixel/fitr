@@ -809,7 +809,7 @@ func delegatedObservationSources(session fitting.Session) ([]fitting.Observation
 		return sources, append(notes, extra...)
 	}
 	if state.ExplorationStore != nil && len(state.CompletedExploration) > 0 {
-		points, err := autoGroupPoints(journal.Plan, records, state.ExplorationStore, "exploration", state.CompletedExploration)
+		points, err := autoGroupPoints(journal.Plan, nil, records, state.ExplorationStore, "exploration", state.CompletedExploration)
 		if err != nil {
 			return nil, append(notes, "exploration evidence could not be resolved")
 		}

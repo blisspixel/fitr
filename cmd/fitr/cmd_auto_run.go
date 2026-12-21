@@ -396,14 +396,14 @@ func (run *autoExecution) validateLifecycleChanges(life role.Lifecycle) error {
 	return nil
 }
 
-func (run *autoExecution) pointOptions(index int, state automation.State) runOpts {
+func (run *autoExecution) pointOptions(confIndex, autoIndex int, state automation.State) runOpts {
 	opts := autoRunOptions(run.plan)
 	if state.Phase == "confirmation" {
-		binding := role.ConfirmationPlanBinding(*state.Confirmation, index+1)
-		opts = roleConfirmationRunOptions(*state.Confirmation, index+1, &binding)
+		binding := role.ConfirmationPlanBinding(*state.Confirmation, confIndex+1)
+		opts = roleConfirmationRunOptions(*state.Confirmation, confIndex+1, &binding)
 		opts.ownedConfiguration = autoConfiguration(run.plan.Runtime)
 		opts.validatePrepared = func(point *runExecution) error {
-			return role.ValidatePreparedOwnedConfirmationPoint(*state.Confirmation, index+1, point.result, point.resolved.Identity, point.provenance)
+			return role.ValidatePreparedOwnedConfirmationPoint(*state.Confirmation, confIndex+1, point.result, point.resolved.Identity, point.provenance)
 		}
 	}
 	priorPrepared, priorCapacity := opts.validatePrepared, opts.validateCapacity
@@ -415,7 +415,7 @@ func (run *autoExecution) pointOptions(index int, state automation.State) runOpt
 		if err := validateAutoDefinition(run.plan, point); err != nil {
 			return err
 		}
-		candidate := run.plan.Candidates[index]
+		candidate := run.plan.Candidates[autoIndex]
 		if point.resolved.Identity.RuntimeBoundDigest() != candidate.ArtifactDigest {
 			return errors.New("auto installed artifact changed")
 		}
@@ -437,7 +437,7 @@ func (run *autoExecution) pointOptions(index int, state automation.State) runOpt
 		return nil
 	}
 	opts.validateCapacity = func(point *runExecution) error {
-		return run.preparePlacement(point, index, priorCapacity)
+		return run.preparePlacement(point, autoIndex, priorCapacity)
 	}
 	opts.validateLoaded = validateAutoLoaded
 	return opts

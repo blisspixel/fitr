@@ -177,8 +177,10 @@ func TestSessionCurtailPointExcludesCandidateAndAllowsSurvivorConfirmation(t *te
 	if err := sess.Append(Event{Action: "point_started", Phase: "confirmation", Point: 1, RunID: "confirmation-run-1"}, sess.now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sess.Reserve(context.Background(), ollama.InferenceRequest{Model: "second:latest", Kind: "generate", MaxOutputTokens: 10}); err != nil {
-		t.Fatalf("Reserve on surviving confirmation point 1 failed: %v", err)
+	order := cp.ExecutionOrder()
+	expectedSlot1 := cp.Candidates[order[0]-1].Model.Resolved
+	if _, err := sess.Reserve(context.Background(), ollama.InferenceRequest{Model: expectedSlot1, Kind: "generate", MaxOutputTokens: 10}); err != nil {
+		t.Fatalf("Reserve on surviving confirmation slot 1 (%s) failed: %v", expectedSlot1, err)
 	}
 	if _, err := sess.Reserve(context.Background(), ollama.InferenceRequest{Model: "first:latest", Kind: "generate", MaxOutputTokens: 10}); err == nil {
 		t.Fatal("curtailed candidate must never match confirmation reservation")

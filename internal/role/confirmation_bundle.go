@@ -26,6 +26,7 @@ type ConfirmationReport struct {
 	State                string                 `json:"state"`
 	PlanSHA256           string                 `json:"plan_sha256"`
 	ChosenEvidenceSHA256 string                 `json:"chosen_evidence_sha256"`
+	ExecutionOrder       []int                  `json:"execution_order,omitempty"`
 	WinnerEvidenceSHA256 string                 `json:"winner_evidence_sha256,omitempty"`
 	Candidates           []Candidate            `json:"candidates"`
 	Comparison           *experiment.Comparison `json:"comparison,omitempty"`
@@ -130,7 +131,8 @@ func validateConfirmationPoint(plan ConfirmationPlan, index int, result *record.
 func evaluateConfirmationRecords(plan ConfirmationPlan, points, contextPoints []*record.Record, contextPlanSHA256 string, now time.Time) (ConfirmationReport, error) {
 	report := ConfirmationReport{
 		Schema: ConfirmationReportSchema, Scope: ConfirmationScope, State: "incomplete", PlanSHA256: plan.PlanSHA256,
-		ChosenEvidenceSHA256: plan.ChosenEvidenceSHA256, Candidates: []Candidate{}, EvaluatedAt: now.UTC().Format(time.RFC3339Nano),
+		ChosenEvidenceSHA256: plan.ChosenEvidenceSHA256, ExecutionOrder: append([]int(nil), plan.BlockOrder...),
+		Candidates: []Candidate{}, EvaluatedAt: now.UTC().Format(time.RFC3339Nano),
 	}
 	complete := len(points) == len(plan.Candidates)
 	for index := range plan.Candidates {

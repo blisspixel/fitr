@@ -67,18 +67,25 @@ quality floors or weights. Changing those inputs requires new exploration.
 A new fitr build or changed user task pack also requires compatible exploration
 before inference can proceed.
 
-The issued plan seals the complete role revision, every preference weight and
-anchor, the fixed preference policy with 20% relative weight sensitivity, the
-ordered candidate identities, and the preselected exploration evidence digest.
-It generates a fresh shared seed and seals the resulting fixed task schedule
-and denominators. Issuance is persisted before collecting new evidence.
+The issued plan (`fitr.role.confirmation.plan.v2`) seals the complete role
+revision, every preference weight and anchor, the fixed preference policy with
+20% relative weight sensitivity, the ordered candidate identities, and the
+preselected exploration evidence digest. It generates a fresh shared seed,
+seals the resulting fixed task schedule and denominators, and commits a
+ChaCha8-permuted `block_order` for candidate execution alongside it. Reports
+(`execution_order`) and bundles retain declared candidate order while binding
+each recorded point to its execution slot (`ExperimentBinding.PointIndex`).
+Historical `fitr.role.confirmation.plan.v1` receipts without `block_order`
+continue to replay in declared order. Issuance is persisted before collecting
+new evidence.
 
 ## Runtime and capacity checks
 
 Each candidate's preparation is compared with the issued plan before
 inference. A changed artifact, runtime, build, task schedule, profile or context
-stops the attempt. Completed evidence must also match its exact plan position,
-verified device/context and fresh seed.
+stops the attempt. Completed evidence must also match its sealed execution
+slot (or declared position for `v1` receipts), verified device/context and
+fresh seed.
 
 Live confirmation uses the ordinary run lifecycle, including backend unload
 attempts to establish uncontaminated measurements. Keeping an incumbent
