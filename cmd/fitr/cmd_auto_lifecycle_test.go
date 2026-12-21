@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -194,8 +195,9 @@ func (f *autoLifecycleFixture) compare(t *testing.T) {
 func (f *autoLifecycleFixture) confirm(t *testing.T, speeds [2]float64) {
 	t.Helper()
 	state := f.state(t)
-	for index, speed := range speeds {
-		f.savePoint(t, index, f.point(t, index, speed, state.Confirmation), true)
+	for slot, position := range state.Confirmation.ExecutionOrder() {
+		index := position - 1
+		f.savePoint(t, slot, f.point(t, index, speeds[index], state.Confirmation), true)
 	}
 	group, err := f.run.group("confirmation")
 	autoLifecycleMust(t, err)
@@ -458,7 +460,8 @@ func TestAutoLifecycleInterruptedConfirmationCannotRetryOrAdopt(t *testing.T) {
 	first, incumbent := autoLifecycleIncumbent(t)
 	next := newAutoLifecycleFixture(t, first, "confirmed-only", [2]float64{20, 80})
 	next.compare(t)
-	next.savePoint(t, 0, next.point(t, 0, 20, next.state(t).Confirmation), false)
+	firstIdx := next.state(t).Confirmation.ExecutionOrder()[0] - 1
+	next.savePoint(t, 0, next.point(t, firstIdx, 20, next.state(t).Confirmation), false)
 	before := next.state(t)
 	if err := resumeAuto(context.Background(), next.run.session, "none"); err == nil {
 		t.Fatal("interrupted confirmation resumed")
@@ -544,5 +547,38 @@ func TestAutoLifecycleRecoveryRejectsValidSignedDifferentProtocol(t *testing.T) 
 				t.Fatal("rejected recovery changed progress or request accounting")
 			}
 		})
+	}
+}
+
+func TestAutoConfirmationReconcilesReversedBlockOrder(t *testing.T) {
+	var f *autoLifecycleFixture
+	for range 64 {
+		cand := newAutoLifecycleFixture(t, nil, "confirmed-only", [2]float64{80, 20})
+		cand.compare(t)
+		if slices.Equal(cand.state(t).Confirmation.BlockOrder, []int{2, 1}) {
+			f = cand
+			break
+		}
+	}
+	if f == nil {
+		t.Fatal("could not sample reversed [2 1] auto confirmation block order")
+	}
+	f.confirm(t, [2]float64{80, 20})
+	state := f.state(t)
+	if len(state.CompletedConfirmation) != 2 || state.CompletedConfirmation[0].Point != 1 || state.CompletedConfirmation[1].Point != 2 {
+		t.Fatalf("completed events = %+v", state.CompletedConfirmation)
+	}
+	groupPoints, err := autoGroupPoints(f.run.plan, state.Confirmation, f.run.records, state.ConfirmationStore, "confirmation", state.CompletedConfirmation)
+	autoLifecycleMust(t, err)
+	if groupPoints[0].Model != "first" || groupPoints[1].Model != "second" {
+		t.Fatalf("reconciled models = [%s %s], want [first second]", groupPoints[0].Model, groupPoints[1].Model)
+	}
+	bundle := f.bundle(t)
+	if bundle.Report.State != "confirmed" || !slices.Equal(bundle.Report.ExecutionOrder, []int{2, 1}) {
+		t.Fatalf("bundle state=%s order=%v", bundle.Report.State, bundle.Report.ExecutionOrder)
+	}
+	autoLifecycleMust(t, autoAdoptIfDeclared(f.run.session))
+	if f.state(t).Outcome != "adopted" || f.selection(t).Selection.Selected.Model.Resolved != "first" {
+		t.Fatalf("adoption = %s, selected = %+v", f.state(t).Outcome, f.selection(t).Selection)
 	}
 }

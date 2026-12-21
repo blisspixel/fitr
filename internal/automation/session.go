@@ -577,10 +577,18 @@ func expectedActiveModel(plan Plan, state State) (string, error) {
 		}
 		return plan.Candidates[state.ActivePoint-1].Model, nil
 	case "confirmation":
-		if state.Confirmation == nil || state.ActivePoint < 1 || state.ActivePoint > len(state.Confirmation.Candidates) {
+		if state.Confirmation == nil {
 			return "", errors.New("invalid active confirmation point")
 		}
-		return state.Confirmation.Candidates[state.ActivePoint-1].Model.Resolved, nil
+		order := state.Confirmation.ExecutionOrder()
+		if state.ActivePoint < 1 || state.ActivePoint > len(order) {
+			return "", errors.New("invalid active confirmation point")
+		}
+		pos := order[state.ActivePoint-1]
+		if pos < 1 || pos > len(state.Confirmation.Candidates) {
+			return "", errors.New("invalid active confirmation point")
+		}
+		return state.Confirmation.Candidates[pos-1].Model.Resolved, nil
 	default:
 		return "", errors.New("no active phase for reservation")
 	}

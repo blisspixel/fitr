@@ -184,7 +184,11 @@ set -eu
 # (18,052,608 -> 18,064,384). Hybrid trust-bundle rotation in
 # internal/manifestsig (#155) adds 0 bytes to cmd/fitr. No new Go modules.
 # Preserve the 424 bytes of remaining headroom.
-max_bytes=18064808
+# Seeded role-confirmation block order (fitr.role.confirmation.plan.v2),
+# auto/CLI slot reconciliation, and legacy v1 replay (#149) add 17,920
+# bytes on Windows amd64 with Go 1.27.5 (18,064,384 -> 18,082,304). No new
+# Go modules. Preserve the 424 bytes of remaining headroom.
+max_bytes=18082728
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

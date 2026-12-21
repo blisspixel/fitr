@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -193,7 +194,7 @@ func TestRoleConfirmationPreparedPointRejectsChangedProtocol(t *testing.T) {
 		t.Fatal(err)
 	}
 	mutations := map[string]func(*record.Record){
-		"binding":   func(r *record.Record) { r.Experiment.PointIndex = 2 },
+		"binding":   func(r *record.Record) { r.Experiment.PointIndex = 3 - r.Experiment.PointIndex },
 		"context":   func(r *record.Record) { r.NumCtx++ },
 		"profile":   func(r *record.Record) { r.Profile = "other" },
 		"seed":      func(r *record.Record) { r.SeedSet = "old" },
@@ -562,5 +563,119 @@ func TestRoleConfirmationRejectsFutureCapacityAndWrongPrediction(t *testing.T) {
 				t.Fatal("unbound or mistimed capacity receipt accepted")
 			}
 		})
+	}
+}
+
+func assertBlockOrderMutationRejected(t *testing.T, plan ConfirmationPlan) {
+	t.Helper()
+	mutations := map[string]func(*ConfirmationPlan){
+		"empty":    func(p *ConfirmationPlan) { p.BlockOrder = nil },
+		"reversed": func(p *ConfirmationPlan) { p.BlockOrder = []int{p.BlockOrder[1], p.BlockOrder[0]} },
+		"dup":      func(p *ConfirmationPlan) { p.BlockOrder = []int{1, 1} },
+		"oob":      func(p *ConfirmationPlan) { p.BlockOrder = []int{1, 3} },
+	}
+	for name, mutate := range mutations {
+		t.Run("block_order/"+name, func(t *testing.T) {
+			changed := roleConfirmationClone(t, plan)
+			mutate(&changed)
+			if changed.Validate() == nil {
+				t.Fatal("tampered block order accepted")
+			}
+		})
+	}
+}
+
+func TestConfirmationPlanSealsSeededBlockOrder(t *testing.T) {
+	now := roleReviewNow
+	sources := []*record.Record{
+		roleConfirmationRecord(t, "fast", 80, 8, now.Add(-time.Hour)),
+		roleConfirmationRecord(t, "slow", 20, 8, now.Add(-time.Hour)),
+	}
+	plan, err := NewConfirmationPlan(roleReviewSpec(), sources, sources[0].Completion.EvidenceSHA256, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Schema != ConfirmationPlanSchema {
+		t.Fatalf("schema = %q, want %q", plan.Schema, ConfirmationPlanSchema)
+	}
+	wantOrder, err := ConfirmationBlockOrder(len(plan.Candidates), plan.SeedSet)
+	if err != nil || !slices.Equal(plan.BlockOrder, wantOrder) || !slices.Equal(plan.ExecutionOrder(), wantOrder) {
+		t.Fatalf("block order = %v, want %v (err=%v)", plan.BlockOrder, wantOrder, err)
+	}
+	for index, candidatePos := range plan.BlockOrder {
+		if got := ConfirmationPlanBinding(plan, candidatePos).PointIndex; got != index+1 {
+			t.Fatalf("candidate %d at slot %d got PointIndex %d", candidatePos, index+1, got)
+		}
+	}
+	seenAlt := false
+	for attempt := 0; attempt < 64 && !seenAlt; attempt++ {
+		next, err := NewConfirmationPlan(roleReviewSpec(), sources, sources[0].Completion.EvidenceSHA256, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(next.BlockOrder, plan.BlockOrder) {
+			seenAlt = true
+		}
+	}
+	if !seenAlt {
+		t.Fatal("seeded confirmation block order never varied across draws")
+	}
+	assertBlockOrderMutationRejected(t, plan)
+	points := make([]*record.Record, len(sources))
+	for index, source := range sources {
+		result := roleConfirmationClone(t, source)
+		result.StartedAt, result.SeedSet = now.Add(time.Minute).Format(time.RFC3339), plan.SeedSet
+		binding := ConfirmationPlanBinding(plan, index+1)
+		result.Experiment, result.TaskPlan = &binding, plan.Protocol.TaskPlan
+		for trial, check := range plan.Protocol.Checks {
+			result.Checks[trial].Seed = check.Seed
+		}
+		result.CapacityPlan = roleConfirmationCapacityPlan(t, result, plan.Candidates[index].Capacity)
+		points[index] = roleConfirmationReseal(t, result)
+	}
+	bundle, err := NewConfirmationBundle(plan, points, now.Add(2*time.Minute))
+	if err != nil || !slices.Equal(bundle.Report.ExecutionOrder, plan.BlockOrder) {
+		t.Fatalf("report execution_order = %v, want %v (err=%v)", bundle.Report.ExecutionOrder, plan.BlockOrder, err)
+	}
+}
+
+func TestConfirmationPlanReplaysLegacyV1(t *testing.T) {
+	v2Plan, v2Points, now := roleConfirmationFixture(t)
+	v1 := roleConfirmationClone(t, v2Plan)
+	v1.Schema = legacyConfirmationPlanSchema
+	v1.BlockOrder = nil
+	v1.PlanSHA256 = ""
+	var err error
+	v1.PlanSHA256, err = confirmationDigest(legacyConfirmationPlanSchema, v1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v1.Validate(); err != nil {
+		t.Fatalf("legacy v1 plan failed Validate: %v", err)
+	}
+	if !slices.Equal(v1.ExecutionOrder(), []int{1, 2}) {
+		t.Fatalf("legacy v1 execution order = %v, want [1 2]", v1.ExecutionOrder())
+	}
+	v1Points := make([]*record.Record, len(v2Points))
+	for index, pt := range v2Points {
+		cloned := roleConfirmationClone(t, pt)
+		binding := ConfirmationPlanBinding(v1, index+1)
+		cloned.Experiment = &binding
+		v1Points[index] = roleConfirmationReseal(t, cloned)
+	}
+	bundle, err := NewConfirmationBundle(v1, v1Points, now)
+	if err != nil || len(bundle.Report.ExecutionOrder) != 0 {
+		t.Fatalf("legacy v1 bundle err=%v order=%v", err, bundle.Report.ExecutionOrder)
+	}
+	data, err := bundle.JSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decodeConfirmationBundle(data); err != nil {
+		t.Fatalf("legacy v1 bundle failed reload: %v", err)
+	}
+	v1.BlockOrder = []int{2, 1}
+	if v1.Validate() == nil {
+		t.Fatal("legacy v1 plan accepted block order")
 	}
 }

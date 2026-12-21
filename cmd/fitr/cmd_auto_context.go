@@ -3,9 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/blisspixel/fitr/internal/automation"
 	"github.com/blisspixel/fitr/internal/record"
+	"github.com/blisspixel/fitr/internal/role"
 )
 
 // bindAutoContextSchedule seals the shared document-context plan after every
@@ -139,30 +141,6 @@ func validateAutoContextPoint(plan automation.Plan, point *record.Record, seed, 
 	return nil
 }
 
-func (run *autoExecution) sealedContextPoints(phase string) (record.ManagedStoreRef, []*record.Record, error) {
-	id, err := automation.ContextStoreID(run.plan, phase)
-	if err != nil {
-		return record.ManagedStoreRef{}, nil, err
-	}
-	store, err := record.OpenManagedStore(run.records, id)
-	if err != nil {
-		return record.ManagedStoreRef{}, nil, err
-	}
-	ref, err := store.Ref()
-	if err != nil {
-		return record.ManagedStoreRef{}, nil, err
-	}
-	points := make([]*record.Record, 0, len(run.plan.Candidates))
-	for _, candidate := range run.plan.Candidates {
-		point, err := store.Read(candidate.Model)
-		if err != nil {
-			return record.ManagedStoreRef{}, nil, err
-		}
-		points = append(points, point)
-	}
-	return ref, points, nil
-}
-
 // savedExplorationContext reads one open sibling after a crash. Confirmation
 // has no recovery path: an interrupted confirmation ends the session, and a
 // battery point without its context twin cannot be completed.
@@ -192,25 +170,83 @@ func (run *autoExecution) savedExplorationContext(candidate automation.Candidate
 // phaseContext reopens one closed sibling and checks it against the journal
 // point that named its evidence. Exploration and confirmation use different
 // seeds, so the caller passes the schedule that phase sealed.
-func (run *autoExecution) phaseContext(phase, seed, expected string, completed []automation.Event) (record.ManagedStoreRef, []*record.Record, error) {
-	ref, points, err := run.sealedContextPoints(phase)
+func (run *autoExecution) phaseContext(phase, seed, expected string, confirmation *role.ConfirmationPlan,
+	completed []automation.Event) (record.ManagedStoreRef, []*record.Record, error) {
+	return autoPhaseContextPoints(run.plan, confirmation, run.records, phase, seed, expected, completed)
+}
+
+func autoPhaseContextPoints(plan automation.Plan, confirmation *role.ConfirmationPlan, records record.Store,
+	phase, seed, expected string, completed []automation.Event) (record.ManagedStoreRef, []*record.Record, error) {
+	id, err := automation.ContextStoreID(plan, phase)
 	if err != nil {
 		return record.ManagedStoreRef{}, nil, err
 	}
-	if len(points) != len(completed) || len(points) != len(run.plan.Candidates) {
+	store, err := record.OpenManagedStore(records, id)
+	if err != nil {
+		return record.ManagedStoreRef{}, nil, err
+	}
+	ref, err := store.Ref()
+	if err != nil {
+		return record.ManagedStoreRef{}, nil, err
+	}
+	if phase == "confirmation" {
+		points, err := confirmationPhaseContextPoints(store, plan, confirmation, completed, seed, expected)
+		return ref, points, err
+	}
+	if len(completed) != len(plan.Candidates) {
 		return record.ManagedStoreRef{}, nil, errors.New("context evidence does not cover the sealed schedule")
 	}
-	for index, point := range points {
-		if err := validateAutoContextPoint(run.plan, point, seed, expected); err != nil {
+	points := make([]*record.Record, 0, len(plan.Candidates))
+	for index, candidate := range plan.Candidates {
+		point, err := readPhaseContextPoint(store, plan, candidate, completed[index], index+1, seed, expected)
+		if err != nil {
 			return record.ManagedStoreRef{}, nil, err
 		}
-		candidate := run.plan.Candidates[index]
-		event := completed[index]
-		if point.Model != candidate.Model || point.Completion.EvidenceSHA256 != event.ContextEvidenceSHA256 ||
-			point.StableRunID() == event.RunID || point.Completion.EvidenceSHA256 == event.EvidenceSHA256 ||
-			point.RuntimeBinding.ArtifactDigest != candidate.ArtifactDigest || point.RuntimeBinding.ModelConfigurationSHA256 != candidate.ModelConfigurationSHA256 {
-			return record.ManagedStoreRef{}, nil, errors.New("stored context evidence differs from the sealed point")
-		}
+		points = append(points, point)
 	}
 	return ref, points, nil
+}
+
+func confirmationPhaseContextPoints(store record.ManagedStore, plan automation.Plan, confirmation *role.ConfirmationPlan,
+	completed []automation.Event, seed, expected string) ([]*record.Record, error) {
+	if confirmation == nil || len(completed) != len(confirmation.Candidates) {
+		return nil, errors.New("context evidence does not cover the sealed schedule")
+	}
+	order := confirmation.ExecutionOrder()
+	points := make([]*record.Record, 0, len(confirmation.Candidates))
+	for index, confCandidate := range confirmation.Candidates {
+		autoIndex, err := autoCandidateIndex(plan, confCandidate)
+		if err != nil {
+			return nil, err
+		}
+		slot := slices.Index(order, index+1)
+		if slot < 0 || slot >= len(completed) {
+			return nil, errors.New("confirmation execution slot is missing")
+		}
+		point, err := readPhaseContextPoint(store, plan, plan.Candidates[autoIndex], completed[slot], slot+1, seed, expected)
+		if err != nil {
+			return nil, err
+		}
+		points = append(points, point)
+	}
+	return points, nil
+}
+
+func readPhaseContextPoint(store record.ManagedStore, plan automation.Plan, candidate automation.Candidate,
+	event automation.Event, expectedSlot int, seed, expectedPlan string) (*record.Record, error) {
+	point, err := store.Read(candidate.Model)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateAutoContextPoint(plan, point, seed, expectedPlan); err != nil {
+		return nil, err
+	}
+	if (event.Point != 0 && event.Point != expectedSlot) || point.Model != candidate.Model ||
+		point.Completion.EvidenceSHA256 != event.ContextEvidenceSHA256 ||
+		point.StableRunID() == event.RunID || point.Completion.EvidenceSHA256 == event.EvidenceSHA256 ||
+		point.RuntimeBinding.ArtifactDigest != candidate.ArtifactDigest ||
+		point.RuntimeBinding.ModelConfigurationSHA256 != candidate.ModelConfigurationSHA256 {
+		return nil, errors.New("stored context evidence differs from the sealed point")
+	}
+	return point, nil
 }

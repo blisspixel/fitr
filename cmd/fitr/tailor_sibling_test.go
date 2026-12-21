@@ -141,10 +141,12 @@ func runSiblingConfirmationPhase(t *testing.T, f *tailorSiblingFixture, confirmF
 	autoLifecycleMust(t, err)
 	confCtxGroup, err := f.run.contextGroup("confirmation")
 	autoLifecycleMust(t, err)
-	for i, spd := range [2]float64{80, 20} {
-		pt := buildSiblingBatteryPoint(t, f.run.plan, i, spd, state.Confirmation)
+	speeds := [2]float64{80, 20}
+	for slot, position := range state.Confirmation.ExecutionOrder() {
+		i := position - 1
+		pt := buildSiblingBatteryPoint(t, f.run.plan, i, speeds[i], state.Confirmation)
 		ctxPt := buildSiblingContextPoint(t, f.run.plan, i, pt, confCtxPlan, state.Confirmation.SeedSet, confirmFail4096 && i == 0)
-		recordSiblingPhasePoint(t, f.run, "confirmation", i, pt, ctxPt, confGroup, confCtxGroup)
+		recordSiblingPhasePoint(t, f.run, "confirmation", slot, pt, ctxPt, confGroup, confCtxGroup)
 	}
 	_, err = confCtxGroup.Close()
 	autoLifecycleMust(t, err)

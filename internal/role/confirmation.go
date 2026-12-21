@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	randv2 "math/rand/v2"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,7 +19,8 @@ import (
 )
 
 const (
-	ConfirmationPlanSchema       = "fitr.role.confirmation.plan.v1"
+	legacyConfirmationPlanSchema = "fitr.role.confirmation.plan.v1"
+	ConfirmationPlanSchema       = "fitr.role.confirmation.plan.v2"
 	ConfirmationPreferencePolicy = "fitr.role.preference.fixed-anchors.v1"
 	ConfirmationScope            = "battery_screening"
 	maximumConfirmationChecks    = 4096
@@ -64,18 +67,21 @@ type ConfirmationProtocol struct {
 }
 
 type ConfirmationPlan struct {
-	Schema                    string                  `json:"schema"`
-	PlanSHA256                string                  `json:"plan_sha256"`
-	Spec                      Spec                    `json:"spec"`
-	SpecSHA256                string                  `json:"spec_sha256"`
-	Candidates                []ConfirmationCandidate `json:"candidates"`
-	ChosenEvidenceSHA256      string                  `json:"chosen_evidence_sha256"`
-	SeedSet                   string                  `json:"seedset"`
-	CreatedAt                 string                  `json:"created_at"`
-	ExpiresAt                 string                  `json:"expires_at"`
-	Protocol                  ConfirmationProtocol    `json:"protocol"`
-	PreferencePolicy          string                  `json:"preference_policy"`
-	RelativeWeightSensitivity float64                 `json:"relative_weight_sensitivity"`
+	Schema               string                  `json:"schema"`
+	PlanSHA256           string                  `json:"plan_sha256"`
+	Spec                 Spec                    `json:"spec"`
+	SpecSHA256           string                  `json:"spec_sha256"`
+	Candidates           []ConfirmationCandidate `json:"candidates"`
+	ChosenEvidenceSHA256 string                  `json:"chosen_evidence_sha256"`
+	SeedSet              string                  `json:"seedset"`
+	// BlockOrder lists one-based candidate positions in execution order.
+	// Legacy v1 plans executed in declaration order and omit this field.
+	BlockOrder                []int                `json:"block_order,omitempty"`
+	CreatedAt                 string               `json:"created_at"`
+	ExpiresAt                 string               `json:"expires_at"`
+	Protocol                  ConfirmationProtocol `json:"protocol"`
+	PreferencePolicy          string               `json:"preference_policy"`
+	RelativeWeightSensitivity float64              `json:"relative_weight_sensitivity"`
 	// ContextPolicy is the fresh document-context schedule. It is empty for a
 	// battery-only role, and its digest is never the exploration schedule.
 	ContextPolicy     *contextquality.Policy `json:"context_policy,omitempty"`
@@ -200,6 +206,11 @@ func (plan *ConfirmationPlan) setExploration(results []*record.Record) error {
 			RunID:          result.StableRunID(), SeedSet: result.SeedSet, StartedAt: result.StartedAt,
 		})
 	}
+	order, err := ConfirmationBlockOrder(len(plan.Candidates), plan.SeedSet)
+	if err != nil {
+		return err
+	}
+	plan.BlockOrder = order
 	return nil
 }
 
@@ -239,7 +250,8 @@ func confirmationProtocolFrom(result *record.Record, seedSet string) (Confirmati
 }
 
 func (plan ConfirmationPlan) Validate() error {
-	if plan.Schema != ConfirmationPlanSchema || plan.PreferencePolicy != ConfirmationPreferencePolicy || plan.RelativeWeightSensitivity != 0.2 {
+	if (plan.Schema != ConfirmationPlanSchema && plan.Schema != legacyConfirmationPlanSchema) ||
+		plan.PreferencePolicy != ConfirmationPreferencePolicy || plan.RelativeWeightSensitivity != 0.2 {
 		return errors.New("unsupported role confirmation schema or preference policy")
 	}
 	digest, err := plan.Spec.Digest()
@@ -254,13 +266,13 @@ func (plan ConfirmationPlan) Validate() error {
 	if err != nil || !expires.Equal(created.Add(24*time.Hour)) {
 		return errors.New("confirmation expiry must be 24 hours after issuance")
 	}
-	if !strings.HasPrefix(plan.SeedSet, "role-confirm-") || len(plan.SeedSet) != len("role-confirm-")+32 {
-		return errors.New("invalid confirmation seed set")
-	}
-	if _, err := hex.DecodeString(strings.TrimPrefix(plan.SeedSet, "role-confirm-")); err != nil {
+	if _, err := confirmationSeedBytes(plan.SeedSet); err != nil {
 		return err
 	}
 	if err := plan.validateCandidates(created); err != nil {
+		return err
+	}
+	if err := plan.validateBlockOrder(); err != nil {
 		return err
 	}
 	if err := plan.validateDocumentContext(); err != nil {
@@ -271,9 +283,71 @@ func (plan ConfirmationPlan) Validate() error {
 	}
 	value := plan
 	value.PlanSHA256 = ""
-	digest, err = confirmationDigest(ConfirmationPlanSchema, value)
+	digest, err = confirmationDigest(plan.Schema, value)
 	if err != nil || digest != plan.PlanSHA256 {
 		return errors.New("confirmation plan digest differs")
+	}
+	return nil
+}
+
+// ConfirmationBlockOrder returns the ChaCha8 permutation of 1..count derived
+// from the issued confirmation seed set. An identity draw is valid and kept.
+func ConfirmationBlockOrder(count int, seedSet string) ([]int, error) {
+	if count < 2 || count > 4 {
+		return nil, errors.New("confirmation requires two to four candidates")
+	}
+	seed, err := confirmationSeedBytes(seedSet)
+	if err != nil {
+		return nil, err
+	}
+	ordered := []int{1, 2, 3, 4}[:count]
+	mac := sha256.New()
+	_, _ = mac.Write([]byte("fitr.role-confirmation-block-order.v1\x00"))
+	_, _ = mac.Write(seed)
+	var key [32]byte
+	copy(key[:], mac.Sum(nil))
+	rng := randv2.New(randv2.NewChaCha8(key))
+	for index := len(ordered) - 1; index > 0; index-- {
+		swap := int(rng.Uint64N(uint64(index + 1)))
+		ordered[index], ordered[swap] = ordered[swap], ordered[index]
+	}
+	return ordered, nil
+}
+
+// ExecutionOrder returns one-based candidate indices in collection order.
+// Legacy v1 plans executed in declared order; v2 plans use BlockOrder.
+func (plan ConfirmationPlan) ExecutionOrder() []int {
+	if plan.Schema == ConfirmationPlanSchema && len(plan.BlockOrder) == len(plan.Candidates) {
+		return append([]int(nil), plan.BlockOrder...)
+	}
+	order := make([]int, len(plan.Candidates))
+	for i := range plan.Candidates {
+		order[i] = i + 1
+	}
+	return order
+}
+
+func confirmationSeedBytes(seedSet string) ([]byte, error) {
+	if !strings.HasPrefix(seedSet, "role-confirm-") || len(seedSet) != len("role-confirm-")+32 {
+		return nil, errors.New("invalid confirmation seed set")
+	}
+	seed, err := hex.DecodeString(strings.TrimPrefix(seedSet, "role-confirm-"))
+	if err != nil || len(seed) != 16 {
+		return nil, errors.New("invalid confirmation seed set")
+	}
+	return seed, nil
+}
+
+func (plan ConfirmationPlan) validateBlockOrder() error {
+	if plan.Schema == legacyConfirmationPlanSchema {
+		if plan.BlockOrder != nil {
+			return errors.New("legacy confirmation plan cannot carry a block order")
+		}
+		return nil
+	}
+	expected, err := ConfirmationBlockOrder(len(plan.Candidates), plan.SeedSet)
+	if err != nil || !slices.Equal(plan.BlockOrder, expected) {
+		return errors.New("confirmation block order does not match its seed")
 	}
 	return nil
 }
@@ -377,9 +451,19 @@ func (protocol ConfirmationProtocol) validateChecks(seedSet string) error {
 	return nil
 }
 
+// ConfirmationPlanBinding binds a one-based declared candidate index to its
+// execution slot in PointIndex. Legacy v1 plans bound in declared order.
 func ConfirmationPlanBinding(plan ConfirmationPlan, pointIndex int) record.ExperimentBinding {
+	boundIndex := pointIndex
+	if plan.Schema == ConfirmationPlanSchema {
+		if slot := slices.Index(plan.BlockOrder, pointIndex); slot >= 0 {
+			boundIndex = slot + 1
+		} else {
+			boundIndex = 0
+		}
+	}
 	return record.ExperimentBinding{Schema: record.ExperimentBindingSchema, Kind: "role", Stage: "confirm",
-		PlanSHA256: plan.PlanSHA256, PointIndex: pointIndex, PointCount: len(plan.Candidates)}
+		PlanSHA256: plan.PlanSHA256, PointIndex: boundIndex, PointCount: len(plan.Candidates)}
 }
 
 // ValidatePreparedConfirmationPoint checks non-observational fields before

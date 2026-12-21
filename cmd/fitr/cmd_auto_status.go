@@ -19,9 +19,7 @@ func describeAuto(plan automation.Plan, state automation.State, now time.Time) (
 	if view.State == "" {
 		view.State = state.Phase
 	}
-	if state.ActivePoint > 0 && state.ActivePoint <= len(plan.Candidates) {
-		view.Candidate = plan.Candidates[state.ActivePoint-1].Model
-	}
+	view.Candidate = activeAutoCandidate(plan, state)
 	if state.Confirmation != nil {
 		for _, candidate := range state.Confirmation.Candidates {
 			if candidate.EvidenceSHA256 == state.Confirmation.ChosenEvidenceSHA256 {
@@ -45,6 +43,26 @@ func describeAuto(plan automation.Plan, state automation.State, now time.Time) (
 		view.ProtectedOutputTokens = int64(len(plan.Candidates)) * plan.PointRequestedOutputTokens
 	}
 	return view, code
+}
+
+func activeAutoCandidate(plan automation.Plan, state automation.State) string {
+	if state.ActivePoint <= 0 {
+		return ""
+	}
+	if state.Phase == "confirmation" && state.Confirmation != nil {
+		order := state.Confirmation.ExecutionOrder()
+		if state.ActivePoint <= len(order) {
+			pos := order[state.ActivePoint-1]
+			if pos > 0 && pos <= len(state.Confirmation.Candidates) {
+				return state.Confirmation.Candidates[pos-1].Model.Resolved
+			}
+		}
+		return ""
+	}
+	if state.ActivePoint <= len(plan.Candidates) {
+		return plan.Candidates[state.ActivePoint-1].Model
+	}
+	return ""
 }
 
 func autoStateText(state, id string) (string, string) {
@@ -98,7 +116,7 @@ func autoExplorationStatus(view *render.AutoStatus, plan automation.Plan, state 
 		return
 	}
 	const unavailable = "Exploration review unavailable: original evidence is missing, changed or could not be validated. The recorded session outcome is unchanged."
-	if _, err := autoGroupPoints(plan, records, state.ExplorationStore, "exploration", state.CompletedExploration); err != nil {
+	if _, err := autoGroupPoints(plan, nil, records, state.ExplorationStore, "exploration", state.CompletedExploration); err != nil {
 		view.Gap = unavailable
 		return
 	}

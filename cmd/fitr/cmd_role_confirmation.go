@@ -192,11 +192,13 @@ func failRoleConfirmation(store role.Store, records record.Store, plan role.Conf
 func collectRoleConfirmation(ctx context.Context, backend llm.Backend, plan role.ConfirmationPlan) ([]*record.Record, error) {
 	display := render.New("none")
 	defer display.Close()
-	points := make([]*record.Record, 0, len(plan.Candidates))
-	for index, candidate := range plan.Candidates {
-		fmt.Fprintf(os.Stderr, "  confirm  %d/%d  %s\n", index+1, len(plan.Candidates), terminalText(candidate.Model.Resolved))
-		binding := role.ConfirmationPlanBinding(plan, index+1)
-		opts := roleConfirmationRunOptions(plan, index+1, &binding)
+	order := plan.ExecutionOrder()
+	points := make([]*record.Record, len(plan.Candidates))
+	for slot, position := range order {
+		candidate := plan.Candidates[position-1]
+		fmt.Fprintf(os.Stderr, "  confirm  %d/%d  %s\n", slot+1, len(order), terminalText(candidate.Model.Resolved))
+		binding := role.ConfirmationPlanBinding(plan, position)
+		opts := roleConfirmationRunOptions(plan, position, &binding)
 		point, err := execute(ctx, backend, candidate.Model.Resolved, opts, display)
 		if err != nil {
 			return points, err
@@ -204,7 +206,7 @@ func collectRoleConfirmation(ctx context.Context, backend llm.Backend, plan role
 		if _, err := save(point); err != nil {
 			return points, err
 		}
-		points = append(points, point)
+		points[position-1] = point
 	}
 	return points, nil
 }

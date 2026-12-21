@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -153,12 +154,19 @@ func syntheticCandidates(t *testing.T, plan Plan) []role.ConfirmationCandidate {
 
 func resealConfirmation(t *testing.T, plan *role.ConfirmationPlan) {
 	t.Helper()
+	if plan.Schema == role.ConfirmationPlanSchema {
+		order, err := role.ConfirmationBlockOrder(len(plan.Candidates), plan.SeedSet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan.BlockOrder = order
+	}
 	plan.PlanSHA256 = ""
 	data, err := json.Marshal(plan)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan.PlanSHA256 = sessionHash(role.ConfirmationPlanSchema + "\x00" + string(data))
+	plan.PlanSHA256 = sessionHash(plan.Schema + "\x00" + string(data))
 	if err := plan.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -334,5 +342,57 @@ func TestSessionReserveRejectsCancellationAndAnotherModel(t *testing.T) {
 	_, state, err := session.Snapshot()
 	if err != nil || state.Requests != 0 {
 		t.Fatalf("rejected request consumed state: %+v, %v", state, err)
+	}
+}
+
+func TestSessionReserveEnforcesConfirmationBlockOrder(t *testing.T) {
+	session := createdSession(t)
+	clock := sessionTime()
+	session.now = func() time.Time {
+		clock = clock.Add(time.Second)
+		return clock
+	}
+	for point := 1; point <= len(session.journal.Plan.Candidates); point++ {
+		for _, event := range sessionPointEvents("exploration", point) {
+			if err := session.Append(event, session.now()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := session.Append(Event{Action: "exploration_closed", StoreRef: sessionStoreRef("exploration")}, session.now()); err != nil {
+		t.Fatal(err)
+	}
+	confirmation := syntheticConfirmation(t, session.journal.Plan)
+	for i := 0; i < 64 && !slices.Equal(confirmation.BlockOrder, []int{2, 1}); i++ {
+		confirmation.SeedSet = fmt.Sprintf("role-confirm-%032x", i+1)
+		checks := []eval.CheckSpec{
+			{ID: "json", Family: "json_object", Need: "structured_output", Origin: "builtin"},
+			{ID: "csv", Family: "csv_strict", Need: "structured_output", Origin: "builtin"},
+		}
+		checkDigest, err := record.FixedCheckPlanSHA256(checks, session.journal.Plan.Repeats, confirmation.SeedSet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		confirmation.Protocol.TaskPlan.CheckPlanSHA256 = checkDigest
+		for idx := range confirmation.Protocol.Checks {
+			ch := &confirmation.Protocol.Checks[idx]
+			ch.Seed = eval.InstanceSeed(confirmation.SeedSet, ch.TaskID, idx/len(checks))
+		}
+		resealConfirmation(t, &confirmation)
+	}
+	if !slices.Equal(confirmation.BlockOrder, []int{2, 1}) {
+		t.Fatal("could not find seed with reversed [2 1] block order")
+	}
+	if err := session.Append(Event{Action: "confirmation_started", Confirmation: &confirmation}, session.now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Append(Event{Action: "point_started", Phase: "confirmation", Point: 1, RunID: "confirm-slot-1"}, session.now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := session.Reserve(t.Context(), ollama.InferenceRequest{Model: "first:latest", Kind: "generate", MaxOutputTokens: 10}); err == nil {
+		t.Fatal("slot 1 admitted declared candidate 1 when block order starts with candidate 2")
+	}
+	if _, err := session.Reserve(t.Context(), ollama.InferenceRequest{Model: "second:latest", Kind: "generate", MaxOutputTokens: 10}); err != nil {
+		t.Fatalf("slot 1 rejected expected candidate 2: %v", err)
 	}
 }

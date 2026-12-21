@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/blisspixel/fitr/internal/automation"
 	"github.com/blisspixel/fitr/internal/autoruntime"
 	"github.com/blisspixel/fitr/internal/lock"
+	"github.com/blisspixel/fitr/internal/modelref"
 	"github.com/blisspixel/fitr/internal/ollama"
 	"github.com/blisspixel/fitr/internal/record"
 	"github.com/blisspixel/fitr/internal/render"
@@ -108,32 +110,45 @@ func (run *autoExecution) collectPhaseUnderDeadline(state automation.State) erro
 }
 
 func (run *autoExecution) collectRemainingPoints(state automation.State, completed []automation.Event, group, contextStore record.ManagedStore) error {
-	for index := len(completed); index < len(run.plan.Candidates); index++ {
-		if err := run.collectCandidatePoint(state, index, group, contextStore); err != nil {
+	total := len(run.plan.Candidates)
+	var order []int
+	if state.Phase == "confirmation" {
+		if state.Confirmation == nil {
+			return errors.New("confirmation point requires an active confirmation plan")
+		}
+		order = state.Confirmation.ExecutionOrder()
+		total = len(order)
+	}
+	for slot := len(completed); slot < total; slot++ {
+		if err := run.collectCandidatePoint(state, slot, order, group, contextStore); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (run *autoExecution) collectCandidatePoint(state automation.State, index int, group, contextStore record.ManagedStore) error {
+func (run *autoExecution) collectCandidatePoint(state automation.State, slot int, order []int, group, contextStore record.ManagedStore) error {
 	if _, err := run.currentRole(); err != nil {
+		return err
+	}
+	confIndex, autoIndex, err := autoSlotTarget(run.plan, state, slot, order)
+	if err != nil {
 		return err
 	}
 	runID, err := record.NewRunID()
 	if err != nil {
 		return err
 	}
-	if err := run.session.Append(automation.Event{Action: "point_started", Phase: state.Phase, Point: index + 1, RunID: runID}, time.Now()); err != nil {
+	if err := run.session.Append(automation.Event{Action: "point_started", Phase: state.Phase, Point: slot + 1, RunID: runID}, time.Now()); err != nil {
 		return err
 	}
 	if _, state, err = run.session.Snapshot(); err != nil {
 		return err
 	}
-	candidate := run.plan.Candidates[index]
+	candidate := run.plan.Candidates[autoIndex]
 	run.runtime.BeginLoadObservation()
-	run.display.Phase(state.Phase, fmt.Sprintf("%d/%d  %s", index+1, len(run.plan.Candidates), candidate.Model))
-	point, err := executeUnderLease(run.ctx, run.backend, candidate.Model, run.pointOptions(index, state), run.display, run.lease)
+	run.display.Phase(state.Phase, fmt.Sprintf("%d/%d  %s", slot+1, autoPhaseTotal(run.plan, order), candidate.Model))
+	point, err := executeUnderLease(run.ctx, run.backend, candidate.Model, run.pointOptions(confIndex, autoIndex, state), run.display, run.lease)
 	if err != nil {
 		return err
 	}
@@ -143,13 +158,45 @@ func (run *autoExecution) collectCandidatePoint(state automation.State, index in
 	if _, err := group.Save(point); err != nil {
 		return err
 	}
-	return run.completeCandidatePoint(state, index, point, contextStore)
+	return run.completeCandidatePoint(state, slot, autoIndex, point, contextStore)
 }
 
-func (run *autoExecution) completeCandidatePoint(state automation.State, index int, point *record.Record, contextStore record.ManagedStore) error {
-	finished := automation.Event{Action: "point_completed", Phase: state.Phase, Point: index + 1, RunID: point.StableRunID(), EvidenceSHA256: point.Completion.EvidenceSHA256}
+func autoSlotTarget(plan automation.Plan, state automation.State, slot int, order []int) (confIndex, autoIndex int, err error) {
+	if state.Phase != "confirmation" {
+		return slot, slot, nil
+	}
+	if slot < 0 || slot >= len(order) {
+		return 0, 0, errors.New("confirmation slot is out of range")
+	}
+	confPos := order[slot]
+	if state.Confirmation == nil || confPos < 1 || confPos > len(state.Confirmation.Candidates) {
+		return 0, 0, errors.New("confirmation candidate position is out of range")
+	}
+	autoIndex, err = autoCandidateIndex(plan, state.Confirmation.Candidates[confPos-1])
+	return confPos - 1, autoIndex, err
+}
+
+func autoPhaseTotal(plan automation.Plan, order []int) int {
+	if len(order) > 0 {
+		return len(order)
+	}
+	return len(plan.Candidates)
+}
+
+func autoCandidateIndex(plan automation.Plan, candidate role.ConfirmationCandidate) (int, error) {
+	digest := candidate.Model.RuntimeBoundDigest()
+	for index, item := range plan.Candidates {
+		if item.ArtifactDigest == digest && modelref.SameServed(candidate.Model.Resolved, item.Model) {
+			return index, nil
+		}
+	}
+	return -1, errors.New("confirmation candidate is outside the auto shortlist")
+}
+
+func (run *autoExecution) completeCandidatePoint(state automation.State, slot, autoIndex int, point *record.Record, contextStore record.ManagedStore) error {
+	finished := automation.Event{Action: "point_completed", Phase: state.Phase, Point: slot + 1, RunID: point.StableRunID(), EvidenceSHA256: point.Completion.EvidenceSHA256}
 	if run.plan.ContextPolicy != nil {
-		contextPoint, err := run.collectContextPoint(index, state, run.plan.Candidates[index])
+		contextPoint, err := run.collectContextPoint(autoIndex, state, run.plan.Candidates[autoIndex])
 		if err != nil {
 			return err
 		}
@@ -210,7 +257,8 @@ func (run *autoExecution) recheckPoint(candidate automation.Candidate, point *re
 	return nil
 }
 
-func autoGroupPoints(plan automation.Plan, records record.Store, ref *record.ManagedStoreRef, phase string, events []automation.Event) ([]*record.Record, error) {
+func autoGroupPoints(plan automation.Plan, confirmation *role.ConfirmationPlan, records record.Store,
+	ref *record.ManagedStoreRef, phase string, events []automation.Event) ([]*record.Record, error) {
 	if ref == nil {
 		return nil, errors.New("auto phase has no sealed evidence store")
 	}
@@ -222,23 +270,39 @@ func autoGroupPoints(plan automation.Plan, records record.Store, ref *record.Man
 	if err != nil {
 		return nil, err
 	}
-	if spec.SessionID != plan.ID || spec.Purpose != phase || len(events) != len(plan.Candidates) {
+	if spec.SessionID != plan.ID || spec.Purpose != phase {
+		return nil, errors.New("auto store belongs to another session or incomplete schedule")
+	}
+	if phase == "confirmation" {
+		if confirmation == nil || len(events) != len(confirmation.Candidates) {
+			return nil, errors.New("auto store belongs to another session or incomplete schedule")
+		}
+		order := confirmation.ExecutionOrder()
+		points := make([]*record.Record, 0, len(confirmation.Candidates))
+		for index, confCandidate := range confirmation.Candidates {
+			autoIndex, err := autoCandidateIndex(plan, confCandidate)
+			if err != nil {
+				return nil, err
+			}
+			slot := slices.Index(order, index+1)
+			if slot < 0 || slot >= len(events) {
+				return nil, errors.New("confirmation execution slot is missing")
+			}
+			point, err := readAutoGroupPoint(group, plan, plan.Candidates[autoIndex], events[slot], slot+1, confirmation.SeedSet)
+			if err != nil {
+				return nil, err
+			}
+			points = append(points, point)
+		}
+		return points, nil
+	}
+	if len(events) != len(plan.Candidates) {
 		return nil, errors.New("auto store belongs to another session or incomplete schedule")
 	}
 	points := make([]*record.Record, 0, len(plan.Candidates))
 	for index, candidate := range plan.Candidates {
-		point, err := group.Read(candidate.Model)
+		point, err := readAutoGroupPoint(group, plan, candidate, events[index], index+1, plan.SeedSet)
 		if err != nil {
-			return nil, err
-		}
-		if point.Completion == nil || point.StableRunID() != events[index].RunID || point.Completion.EvidenceSHA256 != events[index].EvidenceSHA256 || point.RuntimeBinding == nil || point.RuntimeBinding.ArtifactDigest != candidate.ArtifactDigest || point.RuntimeBinding.ModelConfigurationSHA256 != candidate.ModelConfigurationSHA256 {
-			return nil, errors.New("auto stored point differs from its original signed identity")
-		}
-		seed := plan.SeedSet
-		if phase == "confirmation" && point.Experiment != nil {
-			seed = point.SeedSet // the confirmation plan independently checks its fresh seed
-		}
-		if err := validateAutoSavedPoint(plan, point, seed); err != nil {
 			return nil, err
 		}
 		points = append(points, point)
@@ -246,8 +310,25 @@ func autoGroupPoints(plan automation.Plan, records record.Store, ref *record.Man
 	return points, nil
 }
 
+func readAutoGroupPoint(group record.ManagedStore, plan automation.Plan, candidate automation.Candidate,
+	event automation.Event, expectedSlot int, seed string) (*record.Record, error) {
+	point, err := group.Read(candidate.Model)
+	if err != nil {
+		return nil, err
+	}
+	if (event.Point != 0 && event.Point != expectedSlot) || point.Completion == nil || point.StableRunID() != event.RunID ||
+		point.Completion.EvidenceSHA256 != event.EvidenceSHA256 || point.RuntimeBinding == nil ||
+		point.RuntimeBinding.ArtifactDigest != candidate.ArtifactDigest || point.RuntimeBinding.ModelConfigurationSHA256 != candidate.ModelConfigurationSHA256 {
+		return nil, errors.New("auto stored point differs from its original signed identity")
+	}
+	if err := validateAutoSavedPoint(plan, point, seed); err != nil {
+		return nil, err
+	}
+	return point, nil
+}
+
 func (run *autoExecution) compareExploration(state automation.State) error {
-	points, err := autoGroupPoints(run.plan, run.records, state.ExplorationStore, "exploration", state.CompletedExploration)
+	points, err := autoGroupPoints(run.plan, nil, run.records, state.ExplorationStore, "exploration", state.CompletedExploration)
 	if err != nil {
 		return err
 	}
@@ -270,7 +351,7 @@ func (run *autoExecution) explorationContext(state automation.State) (*record.Ma
 	if run.plan.ContextPolicy == nil {
 		return nil, nil, nil
 	}
-	ref, loaded, err := run.phaseContext("exploration", run.plan.SeedSet, run.plan.ContextPlanSHA256, state.CompletedExploration)
+	ref, loaded, err := run.phaseContext("exploration", run.plan.SeedSet, run.plan.ContextPlanSHA256, nil, state.CompletedExploration)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -329,7 +410,7 @@ func (run *autoExecution) finishConfirmation(ref record.ManagedStoreRef) error {
 	if err != nil {
 		return err
 	}
-	points, err := autoGroupPoints(run.plan, run.records, &ref, "confirmation", state.CompletedConfirmation)
+	points, err := autoGroupPoints(run.plan, state.Confirmation, run.records, &ref, "confirmation", state.CompletedConfirmation)
 	if err != nil {
 		return err
 	}
@@ -339,7 +420,7 @@ func (run *autoExecution) finishConfirmation(ref record.ManagedStoreRef) error {
 		if state.Confirmation == nil {
 			return errors.New("context confirmation has no sealed plan")
 		}
-		contextRef, contextPoints, err = run.phaseContext("confirmation", state.Confirmation.SeedSet, state.Confirmation.ContextPlanSHA256, state.CompletedConfirmation)
+		contextRef, contextPoints, err = run.phaseContext("confirmation", state.Confirmation.SeedSet, state.Confirmation.ContextPlanSHA256, state.Confirmation, state.CompletedConfirmation)
 		if err != nil {
 			return err
 		}
@@ -522,7 +603,7 @@ func adoptAuto(session *automation.Session) error {
 		}
 		expected = life.Digest
 	}
-	if _, err := autoGroupPoints(journal.Plan, records, state.ConfirmationStore, "confirmation", state.CompletedConfirmation); err != nil {
+	if _, err := autoGroupPoints(journal.Plan, state.Confirmation, records, state.ConfirmationStore, "confirmation", state.CompletedConfirmation); err != nil {
 		return err
 	}
 	bundle, err := roles.LoadSavedConfirmationBundle(state.Confirmation.PlanSHA256)
