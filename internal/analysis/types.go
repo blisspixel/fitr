@@ -525,13 +525,14 @@ type ContextTasks struct {
 // Capacity may carry a sealed-policy FIT/EXCEEDED observation. The report still
 // has no limiter diagnosis, no global score, and no quality rank.
 type Report struct {
-	Schema      string           `json:"schema"`
-	Policy      string           `json:"policy"`
-	Source      Source           `json:"source"`
-	Artifact    ArtifactIdentity `json:"artifact"`
-	Context     Context          `json:"context"`
-	Performance Performance      `json:"performance"`
-	Capacity    Capacity         `json:"capacity"`
+	TaskObservations []TaskObservation `json:"task_observations,omitempty"`
+	Schema           string            `json:"schema"`
+	Policy           string            `json:"policy"`
+	Source           Source            `json:"source"`
+	Artifact         ArtifactIdentity  `json:"artifact"`
+	Context          Context           `json:"context"`
+	Performance      Performance       `json:"performance"`
+	Capacity         Capacity          `json:"capacity"`
 	// ContextTasks is absent for every run that planned no context phase, which
 	// is every run written before the phase existed.
 	ContextTasks *ContextTasks `json:"context_tasks,omitempty"`

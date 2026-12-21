@@ -283,7 +283,7 @@ func TestRunExecExercisesBothExtractionStrategies(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !result.Pass || result.File != "discounts.py" || result.Outcome != OutcomeInconclusive {
+		if result.Pass || result.File != "" || result.Verifier != nil || result.Outcome != OutcomeInconclusive {
 			t.Fatalf("result = %+v", result)
 		}
 		if _, err := os.Stat(filepath.Join(dir, "outside.py")); !os.IsNotExist(err) {
@@ -347,7 +347,7 @@ func TestExtractCodeAndEditablePolicy(t *testing.T) {
 	if got := extractCode(text, "missing"); !strings.Contains(got, "def chosen") {
 		t.Fatalf("longest block = %q", got)
 	}
-	if !allowed("anything.py", nil) || !allowed("safe.py", []string{"safe.py"}) || allowed("other.py", []string{"safe.py"}) {
+	if allowed("anything.py", nil) || !allowed("safe.py", []string{"safe.py"}) || allowed("other.py", []string{"safe.py"}) {
 		t.Fatal("editable file policy mismatch")
 	}
 }
@@ -454,5 +454,48 @@ func TestVerifierOutputLimit(t *testing.T) {
 	r := verifyIn(t.Context(), t.TempDir(), runner, "PASS_TOKEN")
 	if !r.ProcessStarted || r.Failure == nil || r.Failure.Kind != "executor_output_limit" || r.Output != "" || r.OutputSHA256 != "" || r.ExactFinalMarker || isolatedOutcome(false, r) != OutcomeError {
 		t.Fatalf("failure=%v bytes=%d marker=%t", r.Failure, len(r.Output), r.ExactFinalMarker)
+	}
+}
+
+func TestNamedRepairSelection(t *testing.T) {
+	s, err := LoadSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unnamed := "```python\nwrong\n```\n"
+	named := "```python discounts.py\nright\n```\n"
+	for _, tc := range []struct{ name, answer, want string }{
+		{"explanation first", unnamed + named, "right"},
+		{"named answer wins even when incorrect", strings.Replace(unnamed, "wrong", "right", 1) + strings.Replace(named, "right", "wrong", 1), "wrong"},
+		{"explanation last", named + unnamed, "right"},
+		{"windows", strings.ReplaceAll(unnamed+named, "\n", "\r\n"), "right"},
+		{"same file twice", named + named, ""},
+		{"different files", named + strings.Replace(named, "discounts", "cart", 1), ""},
+		{"ambiguous unnamed", unnamed + unnamed, ""},
+		{"empty named", unnamed + "```python discounts.py\n```", ""},
+		{"unfinished", unnamed + "```python discounts.py\nright", ""},
+		{"one unnamed", unnamed, "wrong"},
+		{"filename only", "```discounts.py\nright\n```", "right"},
+		{"wrong file", "```python test_cart.py\nwrong\n```", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			var r ExecResult
+			ok, f := writeExecModelOutput(dir, tc.answer, s.CodeFix, &r)
+			if f != nil || ok != (tc.want != "") {
+				t.Fatalf("ready=%v failure=%v", ok, f)
+			}
+			if !ok {
+				entries, err := os.ReadDir(dir)
+				if err != nil || len(entries) != 0 || r.Outcome != OutcomeInconclusive {
+					t.Fatal("ambiguous output changed a file or outcome")
+				}
+				return
+			}
+			data, err := os.ReadFile(filepath.Join(dir, "discounts.py"))
+			if err != nil || strings.TrimSpace(string(data)) != tc.want {
+				t.Fatalf("got %q err=%v", data, err)
+			}
+		})
 	}
 }

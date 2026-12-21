@@ -1073,3 +1073,34 @@ func assertDetached(t *testing.T, result *record.Record, report Report) {
 		t.Fatal("mutating analysis changed the source record")
 	}
 }
+
+func TestSeparateExecutableObservations(t *testing.T) {
+	r := handRecord(validUncachedSamples(3))
+	r.CodeWrite = []eval.ExecResult{{Outcome: eval.OutcomeFail, Raw: "private"}, {Outcome: eval.OutcomeError}, {Outcome: eval.OutcomeSkipped}}
+	r.CodeFix = []eval.ExecResult{{Outcome: eval.OutcomePass, Pass: true}, {Outcome: eval.OutcomeInconclusive, Pass: true}}
+	r.Tools = []eval.ToolLoopResult{{Outcome: eval.OutcomePass, Pass: true}}
+	r.TaskPlan.CodeTrials, r.TaskPlan.ToolTrials = 5, 1
+	var err error
+	r.EvidenceCounts, err = r.DeriveEvidenceCounts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := fromValidatedRecordWithDisplayOnly(r, displayOnlyIdentity)
+	data, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Trials []struct {
+			Task                                          string `json:"task"`
+			Passed, Failed, Errors, Skipped, Inconclusive int
+		} `json:"task_observations"`
+	}
+	if err := json.Unmarshal(data, &v); err != nil {
+		t.Fatal(err)
+	}
+	rows := v.Trials
+	if len(rows) != 3 || rows[0].Task != "code_write" || rows[0].Failed != 1 || rows[0].Errors != 1 || rows[0].Skipped != 1 || rows[1].Task != "code_fix" || rows[1].Passed != 1 || rows[1].Inconclusive != 1 || rows[2].Task != "tools" || rows[2].Passed != 1 || strings.Contains(string(data), "private") {
+		t.Fatalf("unexpected task observations: %+v", rows)
+	}
+}

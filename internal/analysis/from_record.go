@@ -93,6 +93,7 @@ func fromValidatedRecordWithDisplayOnly(result *record.Record, displayOnly displ
 		Performance: performanceFrom(result, unclaimable),
 		Capacity:    capacityFrom(result, unclaimable),
 	}
+	report.TaskObservations = taskObservations(result)
 	report.ContextTasks = contextTasksFrom(result, unclaimable)
 	report.TokenAccount = tokenAccountFrom(result, unclaimable)
 	report.TokenConditions = tokenConditionsFrom(result, unclaimable)

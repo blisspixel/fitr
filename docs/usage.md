@@ -157,6 +157,37 @@ Terminal views of the loop, regenerated from the real printers:
 <img src="assets/board.svg?v=0.11.3" alt="fitr board (demo data)" width="820">
 <img src="assets/top.svg?v=0.11.3" alt="fitr top (demo data)" width="820">
 
+### Read the recorded trials
+
+On main, `run`, `view` and HTML export show separate observations for
+code writing, code repair and the short tool loop. A row such as
+`Code repair 1/2 passed, 1 error` means two trials had a binary result
+and a third encountered an error. A row with no binary results says
+`unscored`. Unplanned rows stay absent. These counts describe individual
+exercises. The needs and overall suitability verdict still depend on
+the evidence contract.
+
+Agents can read `analysis.task_observations` on the JSON run result event
+or `task_observations` in `fitr view --display json`.
+The keys are `code_write`, `code_fix` and `tools` in the `task` field.
+The five counts are `passed`, `failed`, `inconclusive`, `errors` and
+`skipped`. No model text is needed. A false `quality_measured` on the
+run event means no behavioral gate reached PASS or FAIL. Observations
+can still be present when identity evidence is incomplete.
+
+The 0.11.35 candidate changes the repair extractor. It selects one
+explicitly named editable file even if an unnamed example precedes it.
+A lone unnamed Python block uses the task default. Ambiguous, unfinished
+or undeclared edits stay inconclusive. The worker selects once before
+verification. The exercise measures whether the selected file works.
+A passing file does not establish that the answer followed every
+formatting instruction.
+
+An older grader could run an example instead of the named repair.
+Historical runs retain the results from their original grader. Rerun
+affected evaluations before comparing. The new strategy changes both
+the effective task and spec hashes.
+
 ### After the first run
 
 A quick run checks setup and can reveal a failure. To compare two models,

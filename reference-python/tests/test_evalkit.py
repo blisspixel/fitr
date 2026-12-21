@@ -308,3 +308,23 @@ def test_code_fix_prompt_actually_contains_the_source():
         rendered = rendered.replace("{{file:%s}}" % name, body)
     for want in ("def percent_off", "def total", "CART_OK"):
         assert want in rendered, f"rendered prompt missing {want!r}; model would be guessing"
+
+
+def test_repair_selects_one_named_file_before_verification(tmp_path, monkeypatch):
+    import tasks_core as core
+
+    snippet = "```python\nexample\n```\n"
+    named = "```python discounts.py\nrepair\n```\n"
+    calls = []
+    def verify(_, directory):
+        calls.append(open(os.path.join(directory, "discounts.py"), encoding="utf-8").read())
+        return True, "CART_OK"
+    monkeypatch.setattr(core, "run_py", verify)
+    for text in [snippet + named, named + snippet, (snippet + named).replace("\n", "\r\n")]:
+        monkeypatch.setattr(core, "generate", lambda *a, **kw: (text, {}))
+        assert core.test_code_fix("mock", tmp_path)["pass"]
+        assert calls.pop().strip() == "repair"
+    for text in [snippet + snippet, named + named, named + "```python\n", named.replace("discounts", "../other")]:
+        monkeypatch.setattr(core, "generate", lambda *a, **kw: (text, {}))
+        assert not core.test_code_fix("mock", tmp_path)["pass"]
+        assert not calls

@@ -181,6 +181,7 @@ type htmlData struct {
 	Needs               []htmlNeed
 	Gaps                []htmlNeed
 	QualityNote         string
+	TrialLines          []string
 	EvidenceGaps        []htmlKV
 	Diagnoses           []htmlKV
 	Artifact            string
@@ -246,6 +247,8 @@ Do not rank this result against a different device/config ID. Change the GPU, dr
 {{range .Config}}<tr><th class="k">{{.K}}</th><td>{{.V}}</td></tr>{{end}}
 </table>
 
+{{if .TrialLines}}<h2>Recorded trials (descriptive only)</h2>
+<ul>{{range .TrialLines}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .QualityNote}}<p class="warn">{{.QualityNote}}</p>{{end}}
 <h2>Needs</h2>
 <table>
@@ -370,6 +373,15 @@ func WriteHTML(w io.Writer, a Artifact) error {
 	return artifactTmpl.Execute(w, htmlDataFrom(a))
 }
 
+func (d *htmlData) setTaskResults(a Artifact) {
+	d.Needs, d.Gaps, d.QualityNote = htmlNeeds(a.Scorecard)
+	var scored bool
+	d.TrialLines, scored = trialLines(a.Meta.Analysis)
+	if scored {
+		d.QualityNote = ""
+	}
+}
+
 func htmlDataFrom(a Artifact) htmlData {
 	g := glyphs{" | ", "-", "+/-", "..."}
 	a.Meta = resolvedMeta(a.Meta)
@@ -381,7 +393,7 @@ func htmlDataFrom(a Artifact) htmlData {
 		d.Wall = fmt.Sprintf("%.0fs", a.WallSeconds)
 	}
 	d.Config = htmlConfig(a.Device)
-	d.Needs, d.Gaps, d.QualityNote = htmlNeeds(a.Scorecard)
+	d.setTaskResults(a)
 	if a.Meta.Analysis != nil {
 		d.TTFTLabel = analysis.TTFTLabel(a.Meta.Analysis.Performance.TTFTSeconds)
 		for _, gap := range a.Meta.Analysis.Gaps {

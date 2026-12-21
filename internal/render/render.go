@@ -511,7 +511,7 @@ func (d *textDisplay) Result(sc score.Scorecard, m Meta) {
 	width := Width()
 	rule := strings.Repeat("-", width)
 	d.resultHeader(w, sc, m, width, rule)
-	d.resultVerdicts(w, sc, width)
+	d.resultVerdicts(w, sc, m.Analysis, width)
 	d.resultPerformance(w, m, width)
 	d.resultCapacity(w, m, width)
 	d.resultContextTasks(w, m.Analysis, width)
@@ -612,8 +612,16 @@ func resultRunLine(m Meta, g glyphs) string {
 	return run
 }
 
-func (d *textDisplay) resultVerdicts(w io.Writer, sc score.Scorecard, width int) {
-	if !score.QualityMeasured(sc.Needs) {
+func (d *textDisplay) resultVerdicts(w io.Writer, sc score.Scorecard, report *analysis.Report, width int) {
+	lines, scored := trialLines(report)
+	if len(lines) > 0 {
+		d.footer(w, "Recorded trials (descriptive only)", width, 0, 2, d.pal.Head)
+		for _, line := range lines {
+			d.footer(w, line, width, 2, 4, d.pal.Muted)
+		}
+		fmt.Fprintln(w)
+	}
+	if !scored && !score.QualityMeasured(sc.Needs) {
 		d.footer(w, score.QualityUnmeasuredNote, width, 0, 2, d.pal.Warn)
 	}
 	for _, k := range score.SortedNeeds(sc.Needs) {

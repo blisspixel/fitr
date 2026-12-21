@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/blisspixel/fitr/internal/analysis"
 	"github.com/blisspixel/fitr/internal/score"
 )
 
@@ -67,5 +68,27 @@ func TestHTMLNamesUnmeasuredQualityBeforeTheSpeedTable(t *testing.T) {
 	perf := strings.Index(text, "Performance")
 	if quality < 0 || perf < 0 || quality > perf {
 		t.Fatalf("html hid the unmeasured quality gap:\n%s", text)
+	}
+}
+
+func TestDescriptiveTrialsStaySeparateFromVerdicts(t *testing.T) {
+	card := score.Scorecard{Needs: map[string]score.Verdict{"coding": {State: score.Inconclusive}}}
+	meta := Meta{Analysis: &analysis.Report{TaskObservations: []analysis.TaskObservation{
+		{Task: "code_write", Failed: 2, Errors: 1}, {Task: "code_fix", Passed: 1, Inconclusive: 1, Skipped: 1}, {Task: "tools", Passed: 3},
+	}}}
+	var plain, html strings.Builder
+	plainDisplay(&plain).Result(card, meta)
+	if err := WriteHTML(&html, Artifact{Scorecard: card, Meta: meta}); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{plain.String(), html.String()} {
+		for _, want := range []string{"Code writing 0/2 passed", "1 error", "Code repair 1/1 passed", "1 inconclusive", "1 skipped", "Short tool loop 3/3 passed", "descriptive only"} {
+			if !strings.Contains(strings.Join(strings.Fields(text), " "), want) {
+				t.Errorf("missing %q", want)
+			}
+		}
+		if strings.Contains(text, score.QualityUnmeasuredLead) {
+			t.Error("erased observations")
+		}
 	}
 }

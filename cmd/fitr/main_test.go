@@ -2388,3 +2388,14 @@ func TestExecuteSealsInferencePlacementAgainstALaterReprobe(t *testing.T) {
 		t.Fatalf("evidence contract = %v", err)
 	}
 }
+
+func TestBriefViewOnlyProjectsTaskCounts(t *testing.T) {
+	r := reportGateFixture(t, "observed")
+	out, code := captureTopStdout(t, func() int { return writeViewedJSON(r, false) })
+	var card struct {
+		Rows []analysis.TaskObservation `json:"task_observations"`
+	}
+	if code != exitOK || json.Unmarshal([]byte(out), &card) != nil || len(card.Rows) != 3 || card.Rows[1].Task != "code_fix" || strings.Contains(out, `"raw"`) {
+		t.Fatalf("exit %d, projected rows %+v", code, card.Rows)
+	}
+}
