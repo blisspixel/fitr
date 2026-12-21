@@ -1131,3 +1131,32 @@ func TestDecodeMonotonicDecayDiagnosisDetectsThermalDrift(t *testing.T) {
 		}
 	}
 }
+
+func TestReasoningSummaryDerivedAndOmittedWhenAbsent(t *testing.T) {
+	base := handRecord(validUncachedSamples(3))
+	absent := fromValidatedRecord(base)
+	if absent.Reasoning != nil {
+		t.Fatalf("expected nil Reasoning when absent, got %+v", absent.Reasoning)
+	}
+
+	tokZero := 0
+	tokPos := 64
+	withReasoning := handRecord(validUncachedSamples(3))
+	withReasoning.Checks = []eval.CheckOutcome{
+		{TaskID: "c1", Outcome: eval.OutcomeFail, ReasoningDisposition: eval.ReasoningBudgetStarvation, ReasoningTokens: &tokPos, ThinkingChars: 120},
+		{TaskID: "c2", Outcome: eval.OutcomeFail, ReasoningDisposition: eval.ReasoningUnclosedTrace, ThinkingChars: 80},
+		{TaskID: "c3", Outcome: eval.OutcomeFail, ReasoningDisposition: eval.ReasoningThinkingLoop, ThinkingChars: 400},
+		{TaskID: "c4", Pass: true, Outcome: eval.OutcomePass, ReasoningTokens: &tokZero},
+	}
+	report := fromValidatedRecord(withReasoning)
+	want := &ReasoningSummary{
+		ChecksWithReasoningTokens: 2,
+		ChecksWithThinkingChars:   3,
+		BudgetStarvationCount:     1,
+		UnclosedTraceCount:        1,
+		ThinkingLoopCount:         1,
+	}
+	if !reflect.DeepEqual(report.Reasoning, want) {
+		t.Fatalf("Reasoning = %+v, want %+v", report.Reasoning, want)
+	}
+}

@@ -61,3 +61,24 @@ func TestStrictChatPayloadOmitsRuntimeExtensions(t *testing.T) {
 		}
 	}
 }
+
+func TestParseReasoningTokensDistinguishesAbsentZeroWrongShapeAndNegative(t *testing.T) {
+	if got, err := ParseReasoningTokens(nil); err != nil || got != nil {
+		t.Fatalf("nil details got (%v, %v)", got, err)
+	}
+	for _, raw := range []string{`null`, `"12"`, `12.5`, `true`, `{}`, `[]`, `-0`} {
+		got, err := ParseReasoningTokens(&CompletionTokensDetails{ReasoningTokens: json.RawMessage(raw)})
+		if err != nil || got != nil {
+			t.Fatalf("raw=%s got (%v, %v), want unmeasured (nil, nil)", raw, got, err)
+		}
+	}
+	if zero, err := ParseReasoningTokens(&CompletionTokensDetails{ReasoningTokens: json.RawMessage("0")}); err != nil || zero == nil || *zero != 0 {
+		t.Fatalf("zero got (%v, %v), want non-nil &0", zero, err)
+	}
+	if pos, err := ParseReasoningTokens(&CompletionTokensDetails{ReasoningTokens: json.RawMessage("42")}); err != nil || pos == nil || *pos != 42 {
+		t.Fatalf("pos got (%v, %v), want &42", pos, err)
+	}
+	if _, err := ParseReasoningTokens(&CompletionTokensDetails{ReasoningTokens: json.RawMessage("-3")}); err == nil {
+		t.Fatal("accepted negative reasoning_tokens")
+	}
+}

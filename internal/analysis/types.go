@@ -526,12 +526,21 @@ type ContextTasks struct {
 	AtLeastLargestTested bool              `json:"at_least_largest_tested"`
 }
 
+type ReasoningSummary struct {
+	ChecksWithReasoningTokens int `json:"checks_with_reasoning_tokens"`
+	ChecksWithThinkingChars   int `json:"checks_with_thinking_chars"`
+	BudgetStarvationCount     int `json:"budget_starvation_count"`
+	UnclosedTraceCount        int `json:"unclosed_trace_count"`
+	ThinkingLoopCount         int `json:"thinking_loop_count"`
+}
+
 // Report is a derived, non-persistent analysis of one validated schema-6 run.
 // Capacity may carry a sealed-policy FIT/EXCEEDED observation. The report still
 // has no limiter diagnosis, no global score, and no quality rank.
 type Report struct {
 	TaskObservations []TaskObservation `json:"task_observations,omitempty"`
 	PromptRendering  *PromptRendering  `json:"prompt_rendering,omitempty"`
+	Reasoning        *ReasoningSummary `json:"reasoning,omitempty"`
 	Schema           string            `json:"schema"`
 	Policy           string            `json:"policy"`
 	Source           Source            `json:"source"`

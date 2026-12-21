@@ -69,7 +69,7 @@ func (p ContextRequestPolicy) validateFrameKeys(frame []byte) error {
 	}
 	for key := range fields {
 		for _, name := range []string{
-			"response", "message", "remote_model", "remote_host", "done", "done_reason",
+			"response", "thinking", "message", "remote_model", "remote_host", "done", "done_reason",
 			"eval_count", "eval_duration", "prompt_eval_count", "prompt_eval_cached_count",
 			"prompt_eval_duration", "load_duration",
 		} {

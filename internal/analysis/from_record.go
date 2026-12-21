@@ -95,6 +95,7 @@ func fromValidatedRecordWithDisplayOnly(result *record.Record, displayOnly displ
 	}
 	report.TaskObservations = taskObservations(result)
 	report.PromptRendering = promptRenderingFrom(result)
+	report.Reasoning = reasoningFrom(result)
 	report.ContextTasks = contextTasksFrom(result, unclaimable)
 	report.TokenAccount = tokenAccountFrom(result, unclaimable)
 	report.TokenConditions = tokenConditionsFrom(result, unclaimable)
@@ -112,6 +113,39 @@ func (r Report) ServingLoopObservation() string {
 		return r.ServingLoop
 	}
 	return record.ServingLoopText(nil, "")
+}
+
+func reasoningFrom(result *record.Record) *ReasoningSummary {
+	if result == nil {
+		return nil
+	}
+	var summary ReasoningSummary
+	hasAny := false
+	for _, check := range result.Checks {
+		if check.ReasoningTokens != nil {
+			summary.ChecksWithReasoningTokens++
+			hasAny = true
+		}
+		if check.ThinkingChars > 0 {
+			summary.ChecksWithThinkingChars++
+			hasAny = true
+		}
+		switch check.ReasoningDisposition {
+		case eval.ReasoningBudgetStarvation:
+			summary.BudgetStarvationCount++
+			hasAny = true
+		case eval.ReasoningUnclosedTrace:
+			summary.UnclosedTraceCount++
+			hasAny = true
+		case eval.ReasoningThinkingLoop:
+			summary.ThinkingLoopCount++
+			hasAny = true
+		}
+	}
+	if !hasAny {
+		return nil
+	}
+	return &summary
 }
 
 func servingLoopFrom(result *record.Record) string {

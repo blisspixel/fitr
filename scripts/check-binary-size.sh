@@ -193,7 +193,12 @@ set -eu
 # internal/stats add 512 bytes on Windows amd64 with Go 1.27.5
 # (18,082,304 -> 18,082,816). No new Go modules. Preserve the 424 bytes
 # of remaining headroom.
-max_bytes=18083240
+# Reasoning-channel accounting, completion_tokens_details.reasoning_tokens
+# parsing, starvation/unclosed/loop classification, and load-time analysis
+# summary (#229) add 22,016 bytes on Windows amd64 with Go 1.27.5
+# (18,082,816 -> 18,104,832). No new Go modules. Preserve the 424 bytes of
+# remaining headroom.
+max_bytes=18105256
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

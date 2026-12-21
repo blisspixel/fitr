@@ -147,6 +147,12 @@ type Metrics struct {
 	// repetition metrics because it prevents completion and can accompany a
 	// loop without proving that repetition caused the cap.
 	Truncated bool `json:"truncated"`
+	// ReasoningTokens and ThinkingChars preserve observed reasoning-channel
+	// usage when reported by the serving runtime. Absent reasoning tokens stay
+	// nil (unmeasured); ThinkingText stays transient and is never persisted.
+	ReasoningTokens *int   `json:"reasoning_tokens,omitempty"`
+	ThinkingChars   int    `json:"thinking_chars,omitempty"`
+	ThinkingText    string `json:"-"`
 	// ClientDerived is true when tok/s and TTFT were computed from wall-clock
 	// on this side of the socket. The OpenAI-compatible surface has no server
 	// timings; Ollama and llama-server leave this false.
@@ -158,6 +164,7 @@ type Metrics struct {
 
 type genResp struct {
 	Response              string          `json:"response"`
+	Thinking              string          `json:"thinking,omitempty"`
 	RemoteModel           remoteMarker    `json:"remote_model,omitempty"`
 	RemoteHost            remoteMarker    `json:"remote_host,omitempty"`
 	Done                  bool            `json:"done"`
@@ -398,6 +405,10 @@ func (c *Client) generateAdmitted(ctx context.Context, model, prompt string, s S
 		return state.output.String(), Metrics{}, err
 	}
 	metrics := generateMetrics(state.final, state.ttft, time.Since(start))
+	if state.thinking.Len() > 0 {
+		metrics.ThinkingText = state.thinking.String()
+		metrics.ThinkingChars = state.thinking.Len()
+	}
 	metrics.ContextAccounting, err = c.ContextPolicy.accounting(state.final.PromptEvalCount, state.final.EvalCount, state.final.PromptEvalCachedCount, s.NumPredict)
 	if err != nil {
 		return "", Metrics{}, err
@@ -407,6 +418,7 @@ func (c *Client) generateAdmitted(ctx context.Context, model, prompt string, s S
 
 type generateStreamState struct {
 	output             strings.Builder
+	thinking           strings.Builder
 	ttft               float64
 	final              genResp
 	totalBytes, frames int
@@ -469,10 +481,11 @@ func (s *generateStreamState) accept(line []byte, start time.Time, policy Contex
 	if frame.Response != "" && s.ttft == 0 {
 		s.ttft = time.Since(start).Seconds()
 	}
-	if len(frame.Response) > maxGeneratedOutput-s.output.Len() {
+	if len(frame.Response)+len(frame.Thinking) > maxGeneratedOutput-s.output.Len()-s.thinking.Len() {
 		return fmt.Errorf("ollama generated output exceeds %d bytes", maxGeneratedOutput)
 	}
 	s.output.WriteString(frame.Response)
+	s.thinking.WriteString(frame.Thinking)
 	if frame.Done {
 		s.final = frame
 		s.terminal = true
@@ -666,6 +679,10 @@ func (c *Client) chatAdmitted(ctx context.Context, model string, msgs []Message,
 		PromptTokens: nativeCount(r.PromptEvalCount),
 		DoneReason:   r.DoneReason,
 		Truncated:    r.DoneReason == "length",
+	}
+	if r.Message.Thinking != "" {
+		m.ThinkingText = r.Message.Thinking
+		m.ThinkingChars = len(r.Message.Thinking)
 	}
 	if r.EvalDuration > 0 {
 		m.DecodeTPS = round(float64(nativeCount(r.EvalCount))/(float64(r.EvalDuration)/1e9), 2)

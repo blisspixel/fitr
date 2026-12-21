@@ -489,6 +489,33 @@ returned values, unexpected field names, tool names and parser error text.
 Additive fields use `omitempty`, preserving older signed payloads. Historical
 receipts remain immutable; this collection change does not scrub their details.
 
+### Reasoning-channel accounting and starvation diagnoses
+
+Runtime adapters preserve exposed `reasoning_tokens` (from
+`completion_tokens_details.reasoning_tokens`), separated native `thinking` /
+`reasoning_content` character counts, and failure dispositions without merging
+reasoning channels into visible output. Missing or wrong-shape token counts stay
+absent (`nil`), distinct from an explicit zero count (`0`).
+
+When a deterministic check fails, `ClassifyReasoningFailure` inspects exposed
+reasoning traces and inline `<think>` delimiters without ever stripping `<think>`
+to rescue a missing answer:
+
+- `unclosed_thinking_trace`: an inline `<think>` block terminated before `</think>`
+  while truncated or with empty visible output outside `<think>`.
+- `thinking_budget_starvation`: generation hit the token limit inside a non-empty
+  reasoning channel with empty visible answer outside `<think>`.
+- `thinking_loop_degeneracy`: reasoning text triggered fitr's five-signal
+  repetition criteria (`IsDegenerateRepetition`).
+
+These dispositions preserve why an empty or incomplete completion failed so
+budget exhaustion and thinking loops are not mistaken for ordinary wrong answers.
+Raw thinking traces never enter persisted receipts, `CheckOutcome` digests, or
+exports; only `omitempty` counts, repetition metrics, and redaction-safe
+disposition tags are kept, and load-time `fitr.analysis.run.v1` projects them
+into the optional `reasoning` summary. Separate thinking-budget tradeoff
+experiments remain out of scope for passive check accounting.
+
 ## Advise (design rule 7)
 
 Source screening is a pre-measurement boundary. Publisher lineage is derived

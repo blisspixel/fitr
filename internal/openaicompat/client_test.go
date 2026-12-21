@@ -803,3 +803,31 @@ func TestRoundHandlesOverflowAndNonFinite(t *testing.T) {
 		t.Fatalf("round(+Inf) = %v, want 0", got)
 	}
 }
+
+func TestChatAndStreamReasoningTokensAccounting(t *testing.T) {
+	c, done := testClient(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/completions" {
+			http.NotFound(w, r)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/chat/completions") {
+			w.Write([]byte("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"think-a\",\"content\":\"\"},\"finish_reason\":\"\"}]}\n\n"))
+			w.Write([]byte("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"b\",\"content\":\"ans\"},\"finish_reason\":\"stop\"}]}\n\n"))
+			w.Write([]byte("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":9,\"completion_tokens_details\":{\"reasoning_tokens\":7}}}\n\n"))
+			w.Write([]byte("data: [DONE]\n\n"))
+		}
+	})
+	defer done()
+	out, m, err := c.Generate(context.Background(), "m", "hi", ollama.Deterministic(64, 8192))
+	if err != nil || out != "ans" || m.ThinkingText != "think-ab" || m.ThinkingChars != 8 || m.ReasoningTokens == nil || *m.ReasoningTokens != 7 {
+		t.Fatalf("stream reasoning got out=%q m=%+v err=%v", out, m, err)
+	}
+
+	c2, done2 := testClient(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok","reasoning_content":"trace"}}],"usage":{"prompt_tokens":4,"completion_tokens":8,"completion_tokens_details":{"reasoning_tokens":-1}}}`))
+	})
+	defer done2()
+	if _, _, err := c2.Chat(context.Background(), "m", []ollama.Message{{Role: "user", Content: "hi"}}, nil, ollama.Deterministic(32, 8192)); err == nil {
+		t.Fatal("Chat accepted negative reasoning_tokens")
+	}
+}

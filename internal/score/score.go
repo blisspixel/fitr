@@ -219,6 +219,16 @@ var (
 	numRe   = regexp.MustCompile(`\$?\d[\d,]*\.?\d*%?`)
 )
 
+// IsDegenerateRepetition reports whether computed repetition signals exceed
+// fitr's default profile degeneration thresholds.
+func IsDegenerateRepetition(r Repetition) bool {
+	return r.Words > 0 && (r.DupParagraphRatio > 0.05 ||
+		r.DupLineRatio > 0.30 ||
+		r.Top4GramCharFrac > 0.16 ||
+		r.GzipRatio > 4.0 ||
+		r.RepetitionScore > 0.35)
+}
+
 // RepetitionMetrics computes five independent degeneration signals.
 //
 // Five and not one because a single metric has blind spots: on a short looping
