@@ -179,7 +179,12 @@ set -eu
 # add 26,112 bytes on Windows amd64 with Go 1.27.5
 # (18,026,496 -> 18,052,608). No new modules. Preserve the 424 bytes of
 # remaining headroom.
-max_bytes=18053032
+# Immutable exploration curtailment journal and replay verification (#184)
+# in internal/automation add 11,776 bytes on Windows amd64 with Go 1.27.5
+# (18,052,608 -> 18,064,384). Hybrid trust-bundle rotation in
+# internal/manifestsig (#155) adds 0 bytes to cmd/fitr. No new Go modules.
+# Preserve the 424 bytes of remaining headroom.
+max_bytes=18064808
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

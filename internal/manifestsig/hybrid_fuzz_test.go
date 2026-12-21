@@ -64,3 +64,14 @@ func FuzzVerifyManifestSignature(f *testing.F) {
 		})
 	})
 }
+
+func FuzzDecodeTrustBundle(f *testing.F) {
+	f.Add([]byte(`{"schema":"fitr.release.trust-bundle.v1","version":1,"keys":[]}`))
+	f.Add([]byte(`{}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		bundle, err := DecodeTrustBundle(data)
+		if err == nil && (bundle.Schema != TrustBundleSchema || len(bundle.Keys) == 0) {
+			t.Fatalf("invalid decoded bundle: %+v", bundle)
+		}
+	})
+}

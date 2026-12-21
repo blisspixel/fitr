@@ -244,6 +244,28 @@ func (session *Session) Append(event Event, now time.Time) error {
 	return session.appendLocked(event, now)
 }
 
+// CurtailPoint records a verified exploration curtailment event for the
+// active exploration candidate, ending further requests on that candidate
+// without scoring its unrun work as FAIL (#184).
+func (session *Session) CurtailPoint(receipt CurtailmentReceipt, now time.Time) error {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	state, err := session.journal.Replay()
+	if err != nil {
+		return err
+	}
+	if state.Phase != "exploration" || state.ActivePoint == 0 {
+		return errors.New("curtailment requires an active exploration candidate")
+	}
+	return session.appendLocked(Event{
+		Action:      "point_curtailed",
+		Phase:       "exploration",
+		Point:       state.ActivePoint,
+		RunID:       state.ActiveRunID,
+		Curtailment: &receipt,
+	}, now)
+}
+
 func (session *Session) appendLocked(event Event, now time.Time) error {
 	if session.poisoned != nil {
 		return session.poisoned

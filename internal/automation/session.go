@@ -193,6 +193,7 @@ type Event struct {
 	RequestedOutputTokens int64                   `json:"requested_output_tokens,omitempty"`
 	EvidenceSHA256        string                  `json:"evidence_sha256,omitempty"`
 	ContextEvidenceSHA256 string                  `json:"context_evidence_sha256,omitempty"`
+	Curtailment           *CurtailmentReceipt     `json:"curtailment,omitempty"`
 	StoreRef              *record.ManagedStoreRef `json:"store_ref,omitempty"`
 	Confirmation          *role.ConfirmationPlan  `json:"confirmation,omitempty"`
 	Outcome               string                  `json:"outcome,omitempty"`
@@ -221,6 +222,7 @@ type State struct {
 	PointRequests                     int64                   `json:"point_requests"`
 	PointRequestedOutputTokens        int64                   `json:"point_requested_output_tokens"`
 	CompletedExploration              []Event                 `json:"completed_exploration"`
+	CurtailedExploration              []Event                 `json:"curtailed_exploration,omitempty"`
 	CompletedConfirmation             []Event                 `json:"completed_confirmation"`
 	ExplorationStore                  *record.ManagedStoreRef `json:"exploration_store,omitempty"`
 	ConfirmationStore                 *record.ManagedStoreRef `json:"confirmation_store,omitempty"`
@@ -274,6 +276,8 @@ func (state *State) apply(plan Plan, event Event) error {
 		return state.reserveRequest(plan, event, at)
 	case "point_completed":
 		return state.completePoint(plan, event, at)
+	case "point_curtailed":
+		return state.curtailPoint(plan, event, at)
 	case "exploration_closed":
 		return state.closeExploration(plan, event, at)
 	case "confirmation_started":
@@ -291,25 +295,38 @@ func (state *State) startPoint(plan Plan, event Event, at time.Time) error {
 	if err := state.live(plan, at); err != nil {
 		return err
 	}
-	completed := state.CompletedExploration
-	if state.Phase == "confirmation" {
-		completed = state.CompletedConfirmation
+	nextPoint, maxPoint, err := state.expectedNextPoint(plan)
+	if err != nil {
+		return err
 	}
-	if state.Phase != "exploration" && state.Phase != "confirmation" {
-		return errors.New("point cannot start in this phase")
-	}
-	if state.ActivePoint != 0 || event.Phase != state.Phase || event.Point != len(completed)+1 || event.Point > len(plan.Candidates) || state.Points >= plan.Limits.MaxPoints || !record.ValidRunID(event.RunID) {
+	if state.ActivePoint != 0 || event.Phase != state.Phase || event.Point != nextPoint || event.Point > maxPoint || state.Points >= plan.Limits.MaxPoints || !record.ValidRunID(event.RunID) {
 		return errors.New("auto point does not match the fixed schedule")
 	}
-	for _, prior := range append(append([]Event{}, state.CompletedExploration...), state.CompletedConfirmation...) {
-		if prior.RunID == event.RunID {
-			return errors.New("auto points cannot reuse run identities")
+	for _, group := range [][]Event{state.CompletedExploration, state.CurtailedExploration, state.CompletedConfirmation} {
+		for _, prior := range group {
+			if prior.RunID == event.RunID {
+				return errors.New("auto points cannot reuse run identities")
+			}
 		}
 	}
 	state.ActivePoint, state.ActiveRunID = event.Point, event.RunID
 	state.PointRequests, state.PointRequestedOutputTokens = 0, 0
 	state.Points++
 	return nil
+}
+
+func (state State) expectedNextPoint(plan Plan) (nextPoint, maxPoint int, err error) {
+	switch state.Phase {
+	case "exploration":
+		return len(state.CompletedExploration) + len(state.CurtailedExploration) + 1, len(plan.Candidates), nil
+	case "confirmation":
+		if state.Confirmation == nil {
+			return 0, 0, errors.New("confirmation point requires an active confirmation plan")
+		}
+		return len(state.CompletedConfirmation) + 1, len(state.Confirmation.Candidates), nil
+	default:
+		return 0, 0, errors.New("point cannot start in this phase")
+	}
 }
 
 func (state *State) reserveRequest(plan Plan, event Event, at time.Time) error {
@@ -362,12 +379,39 @@ func (state *State) completePoint(plan Plan, event Event, at time.Time) error {
 	return nil
 }
 
+func (state *State) curtailPoint(plan Plan, event Event, at time.Time) error {
+	if err := state.live(plan, at); err != nil {
+		return err
+	}
+	if state.Phase != "exploration" {
+		return errors.New("curtailment is permitted only during exploration")
+	}
+	if state.ActivePoint == 0 || state.PointRequests == 0 || event.Point != state.ActivePoint ||
+		event.Phase != "exploration" || event.RunID != state.ActiveRunID || event.Curtailment == nil {
+		return errors.New("curtailment does not match an active measured exploration point")
+	}
+	if err := event.Curtailment.ValidateForPlan(plan); err != nil {
+		return fmt.Errorf("curtailment validation: %w", err)
+	}
+	state.CurtailedExploration = append(state.CurtailedExploration, event)
+	state.ActivePoint, state.ActiveRunID = 0, ""
+	return nil
+}
+
 func (state *State) closeExploration(plan Plan, event Event, at time.Time) error {
 	if err := state.live(plan, at); err != nil {
 		return err
 	}
-	if state.Phase != "exploration" || state.ActivePoint != 0 || len(state.CompletedExploration) != len(plan.Candidates) || !storeRefValid(event.StoreRef) {
-		return errors.New("exploration cannot close without its complete sealed store")
+	processed := len(state.CompletedExploration) + len(state.CurtailedExploration)
+	if state.Phase != "exploration" || state.ActivePoint != 0 || processed != len(plan.Candidates) {
+		return errors.New("exploration cannot close without accounting for every planned candidate")
+	}
+	if len(state.CompletedExploration) > 0 {
+		if !storeRefValid(event.StoreRef) {
+			return errors.New("exploration cannot close without its complete sealed store")
+		}
+	} else if event.StoreRef != nil && !storeRefValid(event.StoreRef) {
+		return errors.New("exploration store reference is invalid")
 	}
 	state.ExplorationStore = event.StoreRef
 	state.Phase = "comparing"
@@ -393,7 +437,8 @@ func (state *State) startConfirmation(plan Plan, event Event, at time.Time) erro
 }
 
 func (state *State) closeConfirmation(plan Plan, event Event, at time.Time) error {
-	if state.Phase != "confirmation" || state.ActivePoint != 0 || len(state.CompletedConfirmation) != len(plan.Candidates) || !storeRefValid(event.StoreRef) {
+	if state.Phase != "confirmation" || state.ActivePoint != 0 || state.Confirmation == nil ||
+		len(state.CompletedConfirmation) != len(state.Confirmation.Candidates) || !storeRefValid(event.StoreRef) {
 		return errors.New("confirmation cannot close without its complete sealed store")
 	}
 	state.ConfirmationStore = event.StoreRef
@@ -424,14 +469,21 @@ func (state State) validateConfirmation(plan Plan, confirmation role.Confirmatio
 	if err != nil {
 		return err
 	}
+	if len(state.CompletedExploration) < 2 || len(confirmation.Candidates) != len(state.CompletedExploration) {
+		return errors.New("confirmation candidate count does not match completed exploration survivors")
+	}
 	protocol := confirmation.Protocol
-	if confirmation.SpecSHA256 != plan.RoleRevision || len(confirmation.Candidates) != len(plan.Candidates) ||
+	if confirmation.SpecSHA256 != plan.RoleRevision ||
 		protocol.Profile != plan.Profile || protocol.RequestedContext != plan.Runtime.NumCtx || protocol.EffectiveContext != plan.Runtime.NumCtx ||
 		protocol.Repeats != plan.Repeats || protocol.Provenance != plan.Provenance {
 		return errors.New("confirmation changed the fixed role, runtime or collection protocol")
 	}
 	for index, candidate := range confirmation.Candidates {
-		want, completed := plan.Candidates[index], state.CompletedExploration[index]
+		completed := state.CompletedExploration[index]
+		if completed.Point < 1 || completed.Point > len(plan.Candidates) {
+			return errors.New("completed exploration point index out of range")
+		}
+		want := plan.Candidates[completed.Point-1]
 		if candidate.EvidenceSHA256 != completed.EvidenceSHA256 || candidate.RunID != completed.RunID || candidate.SeedSet != plan.SeedSet ||
 			candidate.Model.RuntimeBoundDigest() != want.ArtifactDigest || !modelref.SameServed(candidate.Model.Resolved, want.Model) {
 			return errors.New("confirmation replaced exploration evidence or candidate identity")
@@ -457,6 +509,8 @@ func validateEventShape(event Event) error {
 		clean.Phase, clean.Point, clean.RunID, clean.Kind, clean.RequestedOutputTokens = event.Phase, event.Point, event.RunID, event.Kind, event.RequestedOutputTokens
 	case "point_completed":
 		clean.Phase, clean.Point, clean.RunID, clean.EvidenceSHA256, clean.ContextEvidenceSHA256 = event.Phase, event.Point, event.RunID, event.EvidenceSHA256, event.ContextEvidenceSHA256
+	case "point_curtailed":
+		clean.Phase, clean.Point, clean.RunID, clean.Curtailment = event.Phase, event.Point, event.RunID, event.Curtailment
 	case "exploration_closed", "confirmation_closed":
 		clean.StoreRef = event.StoreRef
 	case "confirmation_started":
@@ -504,7 +558,8 @@ func (session *Session) Reserve(ctx context.Context, request ollama.InferenceReq
 	if err != nil {
 		return ollama.InferencePermit{}, err
 	}
-	if state.ActivePoint < 1 || state.ActivePoint > len(session.journal.Plan.Candidates) || !modelref.SameServed(request.Model, session.journal.Plan.Candidates[state.ActivePoint-1].Model) {
+	expectedModel, err := expectedActiveModel(session.journal.Plan, state)
+	if err != nil || !modelref.SameServed(request.Model, expectedModel) {
 		return ollama.InferencePermit{}, errors.New("auto request does not match the active candidate")
 	}
 	event := Event{Action: "request_reserved", Phase: state.Phase, Point: state.ActivePoint, RunID: state.ActiveRunID, Kind: request.Kind, RequestedOutputTokens: int64(request.MaxOutputTokens)}
@@ -512,6 +567,23 @@ func (session *Session) Reserve(ctx context.Context, request ollama.InferenceReq
 		return ollama.InferencePermit{}, err
 	}
 	return ollama.InferencePermit{Deadline: state.Deadline(session.journal.Plan)}, nil
+}
+
+func expectedActiveModel(plan Plan, state State) (string, error) {
+	switch state.Phase {
+	case "exploration":
+		if state.ActivePoint < 1 || state.ActivePoint > len(plan.Candidates) {
+			return "", errors.New("invalid active exploration point")
+		}
+		return plan.Candidates[state.ActivePoint-1].Model, nil
+	case "confirmation":
+		if state.Confirmation == nil || state.ActivePoint < 1 || state.ActivePoint > len(state.Confirmation.Candidates) {
+			return "", errors.New("invalid active confirmation point")
+		}
+		return state.Confirmation.Candidates[state.ActivePoint-1].Model.Resolved, nil
+	default:
+		return "", errors.New("no active phase for reservation")
+	}
 }
 
 func (plan Plan) validateCandidates() error {

@@ -114,6 +114,12 @@ before trusting `SHA256SUMS`.
    committed to the repository or stored in untrusted build runners.
 2. **Independent rotation:** Key rotation publishes new versioned PKIX PEM
    public keys alongside a signed transition note before retiring older keys.
+   `internal/manifestsig` implements `fitr.release.trust-bundle.v1` (`TrustBundle`),
+   binding each slot's canonical `key_id` to `sha256("fitr.manifestsig.key-id.v1\x00" || Ed25519_PKIX || "\x00" || ML-DSA-65_PKIX)`,
+   enforcing `active`/`next`/`deprecated`/`revoked` status, strict `[not_before, not_after]`
+   windows, overlap verification during transitions, and immediate refusal of
+   revoked keys even when cryptographically valid signatures remain present.
+   No production trust root or signed release has been published yet.
    Historical releases remain verifiable against the keys that signed them.
 3. **Algorithm deprecation:** Requiring both Ed25519 and ML-DSA-65 hedges
    against a future break in either classical elliptic curves or lattice

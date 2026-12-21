@@ -5,10 +5,16 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/blisspixel/fitr/internal/decision"
+	"github.com/blisspixel/fitr/internal/role"
 	"github.com/blisspixel/fitr/internal/stats"
 )
 
 const (
+	// CurtailmentReceiptSchema identifies a sealed, replayable mid-run
+	// exploration curtailment receipt (#184).
+	CurtailmentReceiptSchema = "fitr.auto.curtailment.v1"
+
 	// CurtailmentTerminalReason marks an exploration candidate whose required
 	// behavioral floor can no longer be reached under any completion of the
 	// planned observations (#184). It is not Disproven and carries no rate,
@@ -19,6 +25,97 @@ const (
 	// Unrun checks are never scored as model-quality FAIL.
 	UnrunCurtailedStatus = "curtailed_unrun"
 )
+
+// CurtailmentReceipt binds a certain mid-run exploration stop to the plan's
+// declared requirement floor so journal replay can deterministically re-verify
+// that no completion of the remaining planned checks could clear the floor.
+type CurtailmentReceipt struct {
+	Schema             string  `json:"schema"`
+	RequirementID      string  `json:"requirement_id"`
+	Need               string  `json:"need"`
+	ObservedPasses     int     `json:"observed_passes"`
+	ObservedTotal      int     `json:"observed_total"`
+	PlannedTotal       int     `json:"planned_total"`
+	RequiredMinimum    float64 `json:"required_minimum"`
+	OptimisticWilsonLo float64 `json:"optimistic_wilson_lo"`
+	TerminalReason     string  `json:"terminal_reason"`
+	UnrunStatus        string  `json:"unrun_status"`
+}
+
+// NewCurtailmentReceipt builds and verifies a curtailment receipt against spec
+// for an active exploration candidate. It refuses whenever any completion of
+// remaining planned observations could still clear the declared minimum rate.
+func NewCurtailmentReceipt(
+	spec role.Spec, requirementID string, observedPasses, observedTotal, plannedTotal int,
+) (CurtailmentReceipt, error) {
+	if err := spec.Validate(); err != nil {
+		return CurtailmentReceipt{}, err
+	}
+	req, err := findRateRequirement(spec, requirementID)
+	if err != nil {
+		return CurtailmentReceipt{}, err
+	}
+	assessment, err := AssessExplorationCurtailment(
+		"exploration", observedPasses, observedTotal, plannedTotal, *req.Behavior.MinimumRate,
+	)
+	if err != nil {
+		return CurtailmentReceipt{}, err
+	}
+	if assessment.CanQualify {
+		return CurtailmentReceipt{}, errors.New("candidate can still clear the required rate floor; curtailment is not permitted")
+	}
+	return CurtailmentReceipt{
+		Schema:             CurtailmentReceiptSchema,
+		RequirementID:      req.ID,
+		Need:               req.Behavior.Need,
+		ObservedPasses:     observedPasses,
+		ObservedTotal:      observedTotal,
+		PlannedTotal:       plannedTotal,
+		RequiredMinimum:    *req.Behavior.MinimumRate,
+		OptimisticWilsonLo: assessment.OptimisticWilsonLo,
+		TerminalReason:     assessment.TerminalReason,
+		UnrunStatus:        assessment.UnrunStatus,
+	}, nil
+}
+
+// ValidateForPlan re-verifies this receipt against the sealed session plan
+// during journal replay so tampered counts, floors, or ceilings fail closed.
+func (r CurtailmentReceipt) ValidateForPlan(plan Plan) error {
+	if r.Schema != CurtailmentReceiptSchema ||
+		r.TerminalReason != CurtailmentTerminalReason ||
+		r.UnrunStatus != UnrunCurtailedStatus {
+		return errors.New("invalid exploration curtailment receipt schema or terminal status")
+	}
+	req, err := findRateRequirement(plan.Spec, r.RequirementID)
+	if err != nil {
+		return err
+	}
+	if req.Behavior.Need != r.Need || *req.Behavior.MinimumRate != r.RequiredMinimum {
+		return errors.New("curtailment requirement need or floor disagrees with the sealed role spec")
+	}
+	assessment, err := AssessExplorationCurtailment(
+		"exploration", r.ObservedPasses, r.ObservedTotal, r.PlannedTotal, r.RequiredMinimum,
+	)
+	if err != nil {
+		return err
+	}
+	if assessment.CanQualify || assessment.OptimisticWilsonLo != r.OptimisticWilsonLo {
+		return errors.New("curtailment arithmetic does not prove infeasibility under the sealed floor")
+	}
+	return nil
+}
+
+func findRateRequirement(spec role.Spec, requirementID string) (decision.Requirement, error) {
+	for _, req := range spec.Decision.Requirements {
+		if req.ID == requirementID {
+			if req.Behavior == nil || req.Behavior.MinimumRate == nil {
+				return decision.Requirement{}, errors.New("curtailment requires a behavior requirement with an explicit minimum_rate floor")
+			}
+			return req, nil
+		}
+	}
+	return decision.Requirement{}, fmt.Errorf("curtailment requirement %q not found in sealed role spec", requirementID)
+}
 
 // CurtailmentAssessment is the deterministic, replayable feasibility check for
 // an exploration candidate mid-run.
