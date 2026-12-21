@@ -44,3 +44,10 @@ func trialLines(report *analysis.Report) (lines []string, scored bool) {
 	}
 	return lines, scored
 }
+
+func promptRenderingLine(report *analysis.Report) string {
+	if report == nil || report.PromptRendering == nil {
+		return ""
+	}
+	return report.PromptRendering.Summary
+}

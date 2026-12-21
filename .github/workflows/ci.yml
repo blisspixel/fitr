@@ -478,6 +478,10 @@ jobs:
         run: go test ./internal/llamaserver -run='^$' -fuzz=FuzzPrefixTokenResponse -fuzztime=20000x -parallel=4
       - name: cold timing response fuzz smoke
         run: go test ./internal/llamaserver -run='^$' -fuzz=FuzzColdTiming -fuzztime=20000x -parallel=4
+      - name: apply-template response fuzz smoke
+        run: go test ./internal/llamaserver -run='^$' -fuzz=FuzzDecodeApplyTemplateResponse -fuzztime=20000x -parallel=4
+      - name: prompt-render report fuzz smoke
+        run: go test ./internal/experiment -run='^$' -fuzz=FuzzDecodePromptRenderReport -fuzztime=20000x -parallel=4
       - name: token condition bundle fuzz smoke
         run: go test ./internal/contextquality -run='^$' -fuzz=FuzzDecodeTokenConditionBundle -fuzztime=20000x -parallel=4
 

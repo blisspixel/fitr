@@ -368,8 +368,7 @@ func RunExec(ctx context.Context, c llm.Backend, model string, spec ExecSpec, di
 		r.Detail = isolationSkipDetail()
 		return r, nil
 	}
-	runner, err := resolveTaskRunner(ctx, spec.Runner, spec.Files)
-	if err != nil {
+	if _, err := resolveTaskRunner(ctx, spec.Runner, spec.Files); err != nil {
 		f := failure(FailureExecutorPreflight, spec.ID, err)
 		r.Outcome, r.Failure = OutcomeError, f
 		return r, f
@@ -393,6 +392,35 @@ func RunExec(ctx context.Context, c llm.Backend, model string, spec ExecSpec, di
 		return r, f
 	}
 	r.Raw = text
+	graded, err := GradeExecText(ctx, spec, dir, text)
+	r.Pass = graded.Pass
+	r.Outcome = graded.Outcome
+	r.Verified = graded.Verified
+	r.Verifier = graded.Verifier
+	r.Failure = graded.Failure
+	r.Detail = graded.Detail
+	r.File = graded.File
+	return r, err
+}
+
+// GradeExecText writes task fixtures and extracted code from raw model text
+// into dir and runs the task's verifier under ctx's execution policy.
+func GradeExecText(ctx context.Context, spec ExecSpec, dir, text string) (ExecResult, error) {
+	r := ExecResult{Outcome: OutcomeSkipped, Raw: text}
+	kind := executionKind(ctx)
+	if kind == "unavailable" {
+		r.Detail = isolationSkipDetail()
+		return r, nil
+	}
+	runner, err := resolveTaskRunner(ctx, spec.Runner, spec.Files)
+	if err != nil {
+		f := failure(FailureExecutorPreflight, spec.ID, err)
+		r.Outcome, r.Failure = OutcomeError, f
+		return r, f
+	}
+	if kind == "unsafe" {
+		r.Outcome = OutcomeInconclusive
+	}
 	if f := writeExecFixtures(dir, spec.Files); f != nil {
 		r.Outcome, r.Failure = OutcomeError, f
 		return r, f
