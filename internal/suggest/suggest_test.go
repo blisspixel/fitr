@@ -62,6 +62,21 @@ func TestManifestBytesSumsLayersAndRefusesAPartialDocument(t *testing.T) {
 	}
 }
 
+func TestSplitNameRejectsUnsafeURLCharacters(t *testing.T) {
+	for _, bad := range []string{
+		"", " ", "llama3?x=1", "llama3:tag?x=1", "llama3:tag#frag",
+		"llama3:tag/extra", "owner/llama3:tag", "llama3..:tag", "llama3:tag\\evil",
+		"llama3:tag\nX", ":tag",
+	} {
+		if _, _, err := SplitName(bad); err == nil {
+			t.Errorf("SplitName(%q) accepted unsafe model reference", bad)
+		}
+	}
+	if repo, tag, err := SplitName("qwen3.5:2b-instruct_q4"); err != nil || repo != "qwen3.5" || tag != "2b-instruct_q4" {
+		t.Fatalf("valid SplitName failed: %q, %q, %v", repo, tag, err)
+	}
+}
+
 func TestShortlistDropsTheOctoberFamilies(t *testing.T) {
 	retired := []string{
 		"qwen2.5-coder:1.5b",

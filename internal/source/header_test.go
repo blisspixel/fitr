@@ -73,6 +73,27 @@ func TestPrefixRefusesAnInsecureRedirect(t *testing.T) {
 	}
 }
 
+func TestPrefixRefusesPrivateAndLocalhostRedirects(t *testing.T) {
+	for _, target := range []string{
+		"https://localhost/secret",
+		"https://sub.localhost/secret",
+		"https://169.254.169.254/latest/meta-data/",
+		"https://10.0.0.1/internal",
+		"https://[::]/internal",
+	} {
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", target)
+			w.WriteHeader(http.StatusFound)
+		}))
+		resolver := NewResolver(redirectTransport{origin: server.URL})
+		body, observation := resolver.FetchArtifactPrefix(context.Background(), "o/r", sourceCommit, "model.gguf")
+		server.Close()
+		if body != nil || observation.Outcome != "redirect_rejected" {
+			t.Fatalf("redirect to %s was not rejected: %+v", target, observation)
+		}
+	}
+}
+
 func TestPrefixRequiresAPinnedCommitAndFile(t *testing.T) {
 	resolver := NewResolver(redirectTransport{origin: "https://example.invalid"})
 	for _, test := range []struct{ repo, commit, file string }{

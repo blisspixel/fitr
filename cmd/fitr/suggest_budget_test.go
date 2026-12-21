@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -146,5 +149,61 @@ func TestLibraryRuntimePrefersOllamaAndNone(t *testing.T) {
 	}
 	if got := reachableLibraryRuntime([]llm.Found{{Kind: "llama-server"}}); got != "llama-server" {
 		t.Fatalf("other = %q", got)
+	}
+}
+
+func TestFetchManifestRejectsOversizedAndRedirects(t *testing.T) {
+	oversizedBody := append([]byte(`{"layers":[{"size":123}]}`), bytes.Repeat([]byte(" "), 1<<20)...)
+	oversizedSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(oversizedBody)
+	}))
+	defer oversizedSrv.Close()
+
+	if _, err := fetchManifestFrom(context.Background(), oversizedSrv.URL, suggestHTTPClient()); err == nil {
+		t.Fatal("expected oversized manifest response to fail closed")
+	}
+
+	targetSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"layers":[{"size":42}]}`))
+	}))
+	defer targetSrv.Close()
+
+	redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, targetSrv.URL, http.StatusFound)
+	}))
+	defer redirSrv.Close()
+
+	if _, err := fetchManifestFrom(context.Background(), redirSrv.URL, suggestHTTPClient()); err == nil {
+		t.Fatal("expected redirect to loopback target to be rejected")
+	}
+
+	client := suggestHTTPClient()
+	if client.CheckRedirect == nil {
+		t.Fatal("suggestHTTPClient must enforce CheckRedirect")
+	}
+	httpsVia, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://registry.ollama.ai/v2/library/m/manifests/latest", nil)
+	for _, tc := range []struct {
+		name string
+		url  string
+		via  []*http.Request
+	}{
+		{name: "localhost", url: "https://localhost/manifest", via: []*http.Request{httpsVia}},
+		{name: "sub_localhost", url: "https://api.localhost/manifest", via: []*http.Request{httpsVia}},
+		{name: "loopback_v4", url: "https://127.0.0.1/manifest", via: []*http.Request{httpsVia}},
+		{name: "link_local", url: "https://169.254.169.254/latest/meta-data", via: []*http.Request{httpsVia}},
+		{name: "private_v4", url: "https://10.0.0.1/manifest", via: []*http.Request{httpsVia}},
+		{name: "downgrade_http", url: "http://example.com/manifest", via: []*http.Request{httpsVia}},
+		{name: "too_many_hops", url: "https://example.com/manifest", via: []*http.Request{httpsVia, httpsVia, httpsVia, httpsVia, httpsVia}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, tc.url, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := client.CheckRedirect(req, tc.via); err == nil {
+				t.Fatalf("CheckRedirect unexpectedly allowed %s (%s)", tc.name, tc.url)
+			}
+		})
 	}
 }

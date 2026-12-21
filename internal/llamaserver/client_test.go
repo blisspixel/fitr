@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -629,5 +630,47 @@ func assertObserveSlotsCase(t *testing.T, status int, body string, wantSlots int
 	}
 	if observed != wantObserved {
 		t.Fatalf("observed = %v, want %v", observed, wantObserved)
+	}
+}
+
+func TestHardenedBoundsAndRedirects(t *testing.T) {
+	if got := round(1e25, 2); math.IsNaN(got) || math.IsInf(got, 0) || got <= 0 {
+		t.Fatalf("round overflowed: %v", got)
+	}
+	if got := round(math.NaN(), 2); got != 0 {
+		t.Fatalf("round(NaN) = %v, want 0", got)
+	}
+	if err := validateCompletionFrame(completionResp{
+		Timings: struct {
+			CacheN      *int    `json:"cache_n"`
+			PromptN     int     `json:"prompt_n"`
+			PromptMS    float64 `json:"prompt_ms"`
+			PredictedN  int     `json:"predicted_n"`
+			PredictedMS float64 `json:"predicted_ms"`
+		}{PromptMS: math.NaN()},
+	}); err == nil {
+		t.Fatal("accepted NaN prompt_ms in completion frame")
+	}
+
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("client followed redirect")
+	}))
+	defer target.Close()
+	redir := httptest.NewServer(http.RedirectHandler(target.URL, http.StatusFound))
+	defer redir.Close()
+	c := New()
+	c.BaseURL = redir.URL
+	if c.Reachable(context.Background()) {
+		t.Fatal("New() client followed HTTP redirect")
+	}
+
+	oversized := "[" + strings.Repeat(" ", maxNativeBody) + "]"
+	c2, done := testClient(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(oversized))
+	})
+	defer done()
+	if _, _, err := c2.ObserveSlots(context.Background()); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("ObserveSlots did not reject oversized response: %v", err)
 	}
 }

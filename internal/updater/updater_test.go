@@ -44,6 +44,9 @@ func TestVersionOrdering(t *testing.T) {
 		{"0.9.10", "0.9.11", -1},
 		{"1.0.0", "0.9.99", 1},
 		{"1.2.3", "1.2.3", 0},
+		{"1.2.3+build.1", "1.2.3+build.2", 0},
+		{"1.2.3-rc.1+build.4", "1.2.3-rc.1", 0},
+		{"1.2.3+a-b", "1.2.3", 0},
 		{"1.2.3-rc.1", "1.2.3", -1},
 		{"1.2.3-rc.2", "1.2.3-rc.10", -1},
 	}
@@ -60,7 +63,7 @@ func TestVersionOrdering(t *testing.T) {
 			t.Errorf("compareVersions(%s, %s) = %d, want %d", test.a, test.b, got, test.want)
 		}
 	}
-	for _, invalid := range []string{"1.2", "1.02.3", "1.2.x", "1.2.3-", ""} {
+	for _, invalid := range []string{"1.2", "1.02.3", "1.2.x", "1.2.3-", "1.2.3+", "1.2.3+a..b", ""} {
 		if _, err := parseVersion(invalid); err == nil {
 			t.Errorf("parseVersion(%q) succeeded", invalid)
 		}
@@ -344,6 +347,58 @@ func TestVerifyVersionBoundsCandidateOutput(t *testing.T) {
 	if err := VerifyVersion(context.Background(), path, strings.Repeat("x", maxVersionOutput+1), fileDigest(t, path)); err == nil ||
 		!strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("VerifyVersion overflow error = %v", err)
+	}
+}
+
+func TestNilHTTPClientRefusesHTTPSDowngradeRedirect(t *testing.T) {
+	httpTarget := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"tag_name":"v9.9.9"}`))
+	}))
+	defer httpTarget.Close()
+
+	client := &Client{LatestURL: httpTarget.URL}
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, httpTarget.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viaReq, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://api.github.com/repos/blisspixel/fitr/releases/latest", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = client
+	def := defaultHTTPClient()
+	if def.CheckRedirect == nil {
+		t.Fatal("defaultHTTPClient has nil CheckRedirect")
+	}
+	if err := def.CheckRedirect(req, []*http.Request{viaReq}); err == nil || !strings.Contains(err.Error(), "HTTPS") {
+		t.Fatalf("expected HTTPS downgrade rejection, got %v", err)
+	}
+	// Verify Client.request works cleanly with nil HTTPClient.
+	resp, err := client.request(context.Background(), httpTarget.URL, "application/json")
+	if err != nil {
+		t.Fatalf("client.request with nil HTTPClient failed: %v", err)
+	}
+	resp.Body.Close()
+}
+
+func TestCheckStagedRejectsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real-binary")
+	data := []byte("verified fitr binary")
+	if err := os.WriteFile(target, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(data)
+	expected := "sha256:" + hex.EncodeToString(sum[:])
+	if err := checkStaged(target, expected); err != nil {
+		t.Fatalf("valid staged binary failed: %v", err)
+	}
+	link := filepath.Join(dir, "link-binary")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink creation unavailable in this environment: %v", err)
+	}
+	if err := checkStaged(link, expected); err == nil {
+		t.Fatal("checkStaged accepted a symlink")
 	}
 }
 

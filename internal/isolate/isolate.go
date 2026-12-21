@@ -174,7 +174,7 @@ func sandboxArgv(dir, interpreter string, args []string) ([]string, error) {
 	argv = append(argv, "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp")
 	if dir != "" {
 		abs, err := filepath.Abs(dir)
-		if err != nil || abs == "/" || abs == "/home" {
+		if err != nil || sensitiveSandboxDir(dir, abs) {
 			return nil, errors.New("isolated work directory is not a task directory")
 		}
 		argv = append(argv, "--bind", abs, "/work", "--chdir", "/work")
@@ -214,7 +214,7 @@ func bindOrSymlink(host string) []string {
 // when Windows CI builds this argv: filepath would rewrite separators and
 // reject a two-level prefix such as /opt/py.
 func interpreterRoot(interpreter string) (string, error) {
-	cleaned := path.Clean(interpreter)
+	cleaned := path.Clean(filepath.ToSlash(interpreter))
 	if cleaned == "/" || !strings.HasPrefix(cleaned, "/") {
 		return "", fmt.Errorf("interpreter %s is outside /usr and its directory is too broad to bind", interpreter)
 	}
@@ -227,11 +227,45 @@ func interpreterRoot(interpreter string) (string, error) {
 		root = path.Dir(dir)
 	}
 	switch root {
-	case "", "/", "/home", "/usr", "/opt", "/var", "/tmp", "/root":
+	case "", "/", "/home", "/usr", "/opt", "/var", "/tmp", "/root", "/etc", "/bin", "/lib", "/lib64", "/sbin":
 		return "", fmt.Errorf("interpreter %s is outside /usr and its directory is too broad to bind", interpreter)
+	}
+	if strings.HasPrefix(root, "/home/") || strings.HasPrefix(root, "/root/") || underUserHome(root) {
+		return "", fmt.Errorf("interpreter %s is inside a restricted directory and cannot be bound", interpreter)
 	}
 	if strings.Count(strings.Trim(root, "/"), "/") < 1 {
 		return "", fmt.Errorf("interpreter %s is outside /usr and its directory is too broad to bind", interpreter)
 	}
 	return root, nil
+}
+
+func sensitiveSandboxDir(raw, abs string) bool {
+	for _, candidate := range []string{path.Clean(filepath.ToSlash(raw)), path.Clean(filepath.ToSlash(abs))} {
+		switch candidate {
+		case "/", "/home", "/root", "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/var", "/proc", "/dev":
+			return true
+		}
+		if underUserHomeExact(candidate) {
+			return true
+		}
+	}
+	return false
+}
+
+func underUserHome(root string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return false
+	}
+	cleanHome := path.Clean(filepath.ToSlash(home))
+	return strings.HasPrefix(cleanHome, "/") && (root == cleanHome || strings.HasPrefix(root, cleanHome+"/"))
+}
+
+func underUserHomeExact(candidate string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return false
+	}
+	cleanHome := path.Clean(filepath.ToSlash(home))
+	return strings.HasPrefix(cleanHome, "/") && candidate == cleanHome
 }

@@ -10,9 +10,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"reflect"
 	"slices"
+	"syscall"
 	"time"
 
 	"github.com/blisspixel/fitr/internal/buildinfo"
@@ -126,7 +128,25 @@ func (resolver *Resolver) client() (*http.Client, func()) {
 	}
 	closeIdle := func() {}
 	if transport == nil {
-		dialer := &net.Dialer{Timeout: 5 * time.Second}
+		dialer := &net.Dialer{
+			Timeout: 5 * time.Second,
+			Control: func(_, address string, _ syscall.RawConn) error {
+				host, _, splitErr := net.SplitHostPort(address)
+				if splitErr != nil {
+					return splitErr
+				}
+				ip, parseErr := netip.ParseAddr(host)
+				if parseErr != nil {
+					return parseErr
+				}
+				ip = ip.Unmap()
+				if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() ||
+					ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+					return errors.New("refused non-public source address")
+				}
+				return nil
+			},
+		}
 		native := &http.Transport{DialContext: dialer.DialContext, DisableCompression: true,
 			DisableKeepAlives: true, TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{}, TLSHandshakeTimeout: 5 * time.Second,
 			ResponseHeaderTimeout: 10 * time.Second, MaxResponseHeaderBytes: maxHeaderBytes}

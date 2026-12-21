@@ -66,20 +66,24 @@ type Client struct {
 // NewClient returns a bounded client for the official fitr repository.
 func NewClient(version string) *Client {
 	return &Client{
-		HTTPClient: &http.Client{
-			Timeout: 45 * time.Second,
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				if len(via) >= 5 {
-					return errors.New("too many release download redirects")
-				}
-				if len(via) > 0 && via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
-					return errors.New("release download redirected away from HTTPS")
-				}
-				return nil
-			},
+		HTTPClient: defaultHTTPClient(),
+		LatestURL:  LatestReleaseURL,
+		UserAgent:  "fitr/" + strings.TrimSpace(version),
+	}
+}
+
+func defaultHTTPClient() *http.Client {
+	return &http.Client{
+		Timeout: 45 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return errors.New("too many release download redirects")
+			}
+			if len(via) > 0 && via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
+				return errors.New("release download redirected away from HTTPS")
+			}
+			return nil
 		},
-		LatestURL: LatestReleaseURL,
-		UserAgent: "fitr/" + strings.TrimSpace(version),
 	}
 }
 
@@ -353,7 +357,7 @@ func (c *Client) request(ctx context.Context, url, accept string) (*http.Respons
 	}
 	client := c.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 45 * time.Second}
+		client = defaultHTTPClient()
 	}
 	response, err := client.Do(req)
 	if err != nil {
@@ -447,17 +451,31 @@ func checksumFor(manifest []byte, assetName string) (string, error) {
 // checkStaged compares the file now on disk with the digest verified during
 // download. A link to identical bytes must not become the install target.
 func checkStaged(path, expectedDigest string) error {
-	info, err := os.Lstat(path)
+	linfo, err := os.Lstat(path)
 	if err != nil {
 		return fmt.Errorf("inspect staged update: %w", err)
 	}
-	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxBinaryBytes {
+	if !linfo.Mode().IsRegular() || linfo.Size() <= 0 || linfo.Size() > maxBinaryBytes {
 		return errors.New("staged update must be a regular file within the download limit")
 	}
-	actual, err := HashFile(path)
+	file, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("open staged update: %w", err)
+	}
+	defer file.Close()
+	finfo, err := file.Stat()
+	if err != nil || !finfo.Mode().IsRegular() || !os.SameFile(linfo, finfo) || finfo.Size() <= 0 || finfo.Size() > maxBinaryBytes {
+		return errors.New("staged update changed before verification")
+	}
+	hash := sha256.New()
+	written, err := io.Copy(hash, io.LimitReader(file, maxBinaryBytes+1))
 	if err != nil {
 		return fmt.Errorf("rehash staged update: %w", err)
 	}
+	if written > maxBinaryBytes {
+		return errors.New("staged update exceeds the download limit")
+	}
+	actual := "sha256:" + hex.EncodeToString(hash.Sum(nil))
 	if actual != expectedDigest {
 		return errors.New("staged update changed after download")
 	}
@@ -530,16 +548,16 @@ type semVersion struct {
 
 func parseVersion(text string) (semVersion, error) {
 	text = strings.TrimPrefix(strings.TrimSpace(text), "v")
-	core := text
-	prerelease := ""
-	if at := strings.IndexAny(core, "-+"); at >= 0 {
-		if core[at] == '-' {
-			prerelease = core[at+1:]
-		}
-		core = core[:at]
+	core, build, hasBuild := strings.Cut(text, "+")
+	if hasBuild && !validSemverIdentifiers(build) {
+		return semVersion{}, fmt.Errorf("%q is not a supported semantic version", text)
+	}
+	core, prerelease, hasPre := strings.Cut(core, "-")
+	if hasPre && !validSemverIdentifiers(prerelease) {
+		return semVersion{}, fmt.Errorf("%q is not a supported semantic version", text)
 	}
 	parts := strings.Split(core, ".")
-	if len(parts) != 3 || prerelease == "" && strings.Contains(text, "-") {
+	if len(parts) != 3 {
 		return semVersion{}, fmt.Errorf("%q is not a supported semantic version", text)
 	}
 	values := make([]int, 3)
@@ -553,14 +571,26 @@ func parseVersion(text string) (semVersion, error) {
 		}
 		values[i] = value
 	}
-	if prerelease != "" {
-		for _, part := range strings.Split(prerelease, ".") {
-			if part == "" {
-				return semVersion{}, fmt.Errorf("%q is not a supported semantic version", text)
+	return semVersion{major: values[0], minor: values[1], patch: values[2], prerelease: prerelease}, nil
+}
+
+func validSemverIdentifiers(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	for _, part := range strings.Split(raw, ".") {
+		if part == "" {
+			return false
+		}
+		for i := range len(part) {
+			c := part[i]
+			if (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' {
+				continue
 			}
+			return false
 		}
 	}
-	return semVersion{major: values[0], minor: values[1], patch: values[2], prerelease: prerelease}, nil
+	return true
 }
 
 func compareVersions(a, b semVersion) int {
