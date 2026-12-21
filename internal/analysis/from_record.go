@@ -288,6 +288,11 @@ func observation(summary stats.Summary, samples []float64, unit Unit, acquisitio
 	}
 	if detectFirstRun {
 		out.FirstRunSlow, out.FirstRunRatio = stats.FirstRunSlow(samples)
+		if len(samples) >= 5 {
+			if trend, ok := stats.MonotonicTrend(samples); ok {
+				out.MonotonicTrend = &trend
+			}
+		}
 	}
 	return out
 }
@@ -832,6 +837,14 @@ func performanceDiagnoses(result *record.Record) []Diagnosis {
 		action.Argv = append(action.Argv, "-k", "5")
 		diagnoses = append(diagnoses, directDiagnosis(Diagnosis{
 			Code: DiagnosisFirstDecodeSlow, Statement: "the first decode sample was materially slower than the remaining samples",
+			Evidence: []string{"speed_repeats.decode_tps"},
+		}, action))
+	}
+	if trend, ok := stats.MonotonicTrend(decode); ok && trend.Direction == "decreasing" {
+		action := repeatMeasurementAction(result, "let the device cool cleanly or run separated repeats to verify sustained thermal stability")
+		action.Argv = append(action.Argv, "-k", "5")
+		diagnoses = append(diagnoses, directDiagnosis(Diagnosis{
+			Code: DiagnosisDecodeMonotonicDecay, Statement: "decode throughput declined monotonically across consecutive repeats",
 			Evidence: []string{"speed_repeats.decode_tps"},
 		}, action))
 	}

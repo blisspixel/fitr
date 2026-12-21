@@ -2,6 +2,8 @@ package experiment
 
 import (
 	"encoding/json"
+	"fmt"
+	"math"
 	"strings"
 	"testing"
 )
@@ -166,4 +168,83 @@ func FuzzDecodePromptRenderReport(f *testing.F) {
 			}
 		}
 	})
+}
+
+func sampleSixTaskPromptRenderPlan(t *testing.T) PromptRenderPlan {
+	t.Helper()
+	tasks := make([]PromptRenderTaskPlan, 6)
+	for i := range tasks {
+		tasks[i] = PromptRenderTaskPlan{
+			TaskID:           fmt.Sprintf("task_%d", i+1),
+			PromptSHA256:     OutputDigest(fmt.Sprintf("p%d", i+1)),
+			PlainTokenSHA256: SealTokensSHA256([]int{i + 1, i + 2}),
+			PlainTokenCount:  2,
+			ChatTokenSHA256:  SealTokensSHA256([]int{10 + i, 11 + i, 12 + i}),
+			ChatTokenCount:   3,
+		}
+	}
+	plan, err := NewPromptRenderPlan(PromptRenderPlan{
+		ExploratoryOnly:   true,
+		ServerBuildSHA256: "sha256:" + strings.Repeat("a", 64),
+		ArtifactDigest:    "sha256:" + strings.Repeat("b", 64),
+		Context:           8192,
+		Thinking:          PromptThinkingDisabled,
+		TemplateSupport:   PromptTemplatePresent,
+		TemplateSHA256:    "sha256:" + strings.Repeat("d", 64),
+		Sampling:          PromptRenderSampling{Temperature: 0, TopK: 1, Seed: 42, RepeatPenalty: 1.0, NumPredict: 700},
+		VerifierDigest:    "sha256:" + strings.Repeat("c", 64),
+		Seed:              7,
+		Tasks:             tasks,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plan
+}
+
+func TestPromptRenderPairedMcNemarExactOrderAsymmetryAndTamper(t *testing.T) {
+	plan := sampleSixTaskPromptRenderPlan(t)
+	obs := make([]PromptRenderObservation, 0, 12)
+	for i, task := range plan.Tasks {
+		for slot := range 2 {
+			cond := expectedCellCondition(task.Order, slot)
+			pt, out, stop, ex := task.PlainTokenCount, "fail", "limit", true
+			if cond == PromptConditionChat {
+				pt, out, stop, ex = task.ChatTokenCount, "pass", "eos", false
+			}
+			obs = append(obs, PromptRenderObservation{
+				TaskID: task.TaskID, Condition: cond, OrderIndex: 2*i + slot + 1,
+				PromptTokens: pt, PredictedTokens: 100, CacheKnown: true, CachedTokens: 0,
+				StopType: stop, OutputBudgetExhausted: ex, Outcome: out, VerifierDigest: plan.VerifierDigest,
+			})
+		}
+	}
+	rep, err := AnalyzePromptRender(plan, obs)
+	if err != nil || rep.Paired == nil || rep.Paired.PairedTasks != 6 || rep.Paired.ChatOnlyPass != 6 ||
+		rep.Paired.PlainOnlyPass != 0 || !rep.Paired.McNemarSeparable ||
+		math.Abs(rep.Paired.McNemarPExact-0.03125) > 1e-6 || rep.Paired.OrderAsymmetryNote != "" {
+		t.Fatalf("unexpected paired summary: err=%v paired=%+v", err, rep.Paired)
+	}
+	raw, _ := json.Marshal(rep)
+	if _, err := ReplayPromptRender(raw); err != nil {
+		t.Fatalf("ReplayPromptRender failed: %v", err)
+	}
+	rep.Paired.McNemarPExact = 0.001
+	tampered, _ := json.Marshal(rep)
+	if _, err := ReplayPromptRender(tampered); err == nil {
+		t.Fatal("replay accepted tampered paired McNemar stats")
+	}
+	for i := range obs {
+		if plan.Tasks[i/2].Order == PromptOrderChatFirst {
+			if obs[i].Condition == PromptConditionPlain {
+				obs[i].Outcome, obs[i].StopType, obs[i].OutputBudgetExhausted = "pass", "eos", false
+			} else {
+				obs[i].Outcome = "fail"
+			}
+		}
+	}
+	asym, err := AnalyzePromptRender(plan, obs)
+	if err != nil || asym.Paired == nil || asym.Paired.OrderAsymmetryNote == "" {
+		t.Fatalf("expected order asymmetry note: err=%v paired=%+v", err, asym.Paired)
+	}
 }

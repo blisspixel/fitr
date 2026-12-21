@@ -173,7 +173,13 @@ set -eu
 # verification, finite metric/round guards, and semver identifier rules)
 # add 10,752 bytes on Windows amd64 (18,015,744 -> 18,026,496). No new
 # modules. Preserve the 424 bytes of remaining headroom.
-max_bytes=18026920
+# Hills-Armitage crossover, Fisher-Pitman exact paired permutation,
+# Hodges-Lehmann location, Holm-Bonferroni adjustment, Mann-Kendall +
+# Theil-Sen drift detection, and paired McNemar analysis (#149, #220)
+# add 26,112 bytes on Windows amd64 with Go 1.27.5
+# (18,026,496 -> 18,052,608). No new modules. Preserve the 424 bytes of
+# remaining headroom.
+max_bytes=18053032
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

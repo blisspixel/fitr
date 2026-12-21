@@ -1,6 +1,9 @@
 package stats
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestWilsonSingleSampleIsBarelyInformative(t *testing.T) {
 	// One pass must NOT read as certainty. This is the whole argument for -k 3.
@@ -359,5 +362,17 @@ func TestModifiedZOutliers(t *testing.T) {
 		if f {
 			t.Fatal("n<5 must not flag")
 		}
+	}
+}
+
+func TestRoundHandlesNonFiniteAndOverflow(t *testing.T) {
+	if got := round(math.NaN(), 3); got != 0 {
+		t.Fatalf("round(NaN) = %v, want 0", got)
+	}
+	if got := round(math.Inf(1), 3); got != 0 {
+		t.Fatalf("round(+Inf) = %v, want 0", got)
+	}
+	if got := round(1e308, 3); math.IsNaN(got) || math.IsInf(got, 0) || got != 1e308 {
+		t.Fatalf("round(1e308) = %v, want 1e308", got)
 	}
 }

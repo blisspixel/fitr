@@ -115,17 +115,22 @@ type ABRoundObservation struct {
 }
 
 type ABDepthComparison struct {
-	Depth              int     `json:"depth"`
-	Rounds             int     `json:"rounds"`
-	MeanDiffBMinusA    float64 `json:"mean_diff_b_minus_a"`
-	CILow              float64 `json:"ci_low"`
-	CIHigh             float64 `json:"ci_high"`
-	ABMeanDiff         float64 `json:"ab_order_mean_diff"`
-	BAMeanDiff         float64 `json:"ba_order_mean_diff"`
-	OrderSignFlipped   bool    `json:"order_sign_flipped"`
-	ContaminatedRounds int     `json:"contaminated_rounds,omitempty"`
-	Verdict            string  `json:"verdict"` // "b_higher" | "a_higher" | "no_resolved_difference" | "contaminated"
-	Reason             string  `json:"reason"`
+	Depth              int                    `json:"depth"`
+	Rounds             int                    `json:"rounds"`
+	MeanDiffBMinusA    float64                `json:"mean_diff_b_minus_a"`
+	CILow              float64                `json:"ci_low"`
+	CIHigh             float64                `json:"ci_high"`
+	ABMeanDiff         float64                `json:"ab_order_mean_diff"`
+	BAMeanDiff         float64                `json:"ba_order_mean_diff"`
+	Crossover          *stats.CrossoverResult `json:"crossover,omitempty"`
+	HodgesLehmannDiff  *float64               `json:"hodges_lehmann_diff,omitempty"`
+	ExactPermP         *float64               `json:"exact_permutation_p,omitempty"`
+	ExactPermSeparable bool                   `json:"exact_permutation_separable,omitempty"`
+	HolmAdjustedPermP  *float64               `json:"holm_adjusted_permutation_p,omitempty"`
+	OrderSignFlipped   bool                   `json:"order_sign_flipped"`
+	ContaminatedRounds int                    `json:"contaminated_rounds,omitempty"`
+	Verdict            string                 `json:"verdict"` // "b_higher" | "a_higher" | "no_resolved_difference" | "contaminated"
+	Reason             string                 `json:"reason"`
 }
 
 type ABReport struct {
@@ -158,6 +163,7 @@ func AnalyzeAB(plan ABPlan, observations []ABRoundObservation) (ABReport, error)
 	for _, depth := range plan.Depths {
 		rep.Comparisons = append(rep.Comparisons, analyzeABDepth(depth, byDepth[depth]))
 	}
+	applyABHolmAdjustment(rep.Comparisons)
 	return rep, nil
 }
 
@@ -176,8 +182,36 @@ func analyzeABDepth(depth int, obs []ABRoundObservation) ABDepthComparison {
 	}
 	comp.MeanDiffBMinusA, comp.CILow, comp.CIHigh = pairedDiffT95(diffs)
 	comp.ABMeanDiff, comp.BAMeanDiff = meanSlice(abDiffs), meanSlice(baDiffs)
+	if xo, ok := stats.CrossoverAnalysis(abDiffs, baDiffs); ok {
+		comp.Crossover = &xo
+	}
+	if hl, ok := stats.HodgesLehmann(diffs); ok {
+		comp.HodgesLehmannDiff = &hl
+	}
+	permP, permSep := stats.ExactPairedPermutation(diffs)
+	comp.ExactPermP = &permP
+	comp.ExactPermSeparable = permSep
 	assignABDepthVerdict(&comp)
 	return comp
+}
+
+func applyABHolmAdjustment(comparisons []ABDepthComparison) {
+	var idxs []int
+	var rawP []float64
+	for i, c := range comparisons {
+		if c.ExactPermP != nil {
+			idxs = append(idxs, i)
+			rawP = append(rawP, *c.ExactPermP)
+		}
+	}
+	if len(idxs) < 2 {
+		return
+	}
+	adj := stats.HolmAdjust(rawP)
+	for k, idx := range idxs {
+		v := adj[k]
+		comparisons[idx].HolmAdjustedPermP = &v
+	}
 }
 
 func collectABDepthDiffs(obs []ABRoundObservation, comp *ABDepthComparison) (diffs, abDiffs, baDiffs []float64) {

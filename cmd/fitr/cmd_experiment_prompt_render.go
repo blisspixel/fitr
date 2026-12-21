@@ -599,6 +599,15 @@ func renderPromptRenderReport(report experiment.PromptRenderReport) string {
 			obs.OrderIndex, obs.TaskID, obs.Condition, obs.Outcome,
 			obs.PromptTokens, obs.PredictedTokens, obs.StopType, obs.CachedTokens, obs.CacheKnown)
 	}
+	if report.Paired != nil {
+		fmt.Fprintf(&b, "  paired     tasks=%d both_pass=%d both_fail=%d plain_only=%d chat_only=%d mcnemar_p=%.4f separable=%v\n",
+			report.Paired.PairedTasks, report.Paired.BothPass, report.Paired.BothFail,
+			report.Paired.PlainOnlyPass, report.Paired.ChatOnlyPass,
+			report.Paired.McNemarPExact, report.Paired.McNemarSeparable)
+		if report.Paired.OrderAsymmetryNote != "" {
+			fmt.Fprintf(&b, "  order_note %s\n", report.Paired.OrderAsymmetryNote)
+		}
+	}
 	fmt.Fprintf(&b, "  summary    %s", report.Summary)
 	return b.String()
 }

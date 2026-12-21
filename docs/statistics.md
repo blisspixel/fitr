@@ -391,6 +391,65 @@ is deliberately laxer because its warning gates advice rather than data).
 - No error bar is ever printed from a single observation, and a summary at
   n = 1 is labeled "(abs, n=1)" instead of "+/- 0.00".
 
+## 10. Counterbalanced A/B crossover, randomization, and multiplicity
+
+When two idle endpoints are compared in a counterbalanced `AB` / `BA` schedule,
+a naive pooled mean difference `D = B - A` mixes genuine endpoint difference
+with period drift (warm-up, thermal slope, or cache settling across first vs.
+second execution in each round). Pooling both orders inflates within-group
+variance whenever period drift is nonzero, producing wide intervals that hide
+real differences alongside alternating signs.
+
+- **Hills-Armitage 2x2 crossover decomposition (`CrossoverAnalysis`).** Let
+  `D_AB` be the per-round `B - A` differences recorded in order `AB`, and
+  `D_BA` in order `BA`. Combining sequence means gives unbiased estimators for
+  treatment `tau = (mean(D_AB) + mean(D_BA)) / 2` and period drift
+  `pi = (mean(D_AB) - mean(D_BA)) / 2` even if one sequence loses rounds and
+  `n_AB != n_BA`. With `n_AB >= 2` and `n_BA >= 2`, standard error is
+  `0.5 * sqrt(s_AB^2/n_AB + s_BA^2/n_BA)` using Welch-Satterthwaite effective
+  degrees of freedom (Hills and Armitage 1979; Senn 2002).
+- **Exact paired sign-flip permutation test (`ExactPairedPermutation`).** Below
+  30 rounds a normal or Student-t assumption is fragile. For `n <= 20` paired
+  rounds, fitr evaluates Fisher's exact two-sided randomization test (Pitman
+  1937) over all `2^n_eff` sign assignments of non-zero differences. Because
+  the minimum achievable two-sided p-value is `2^(1-n_eff)`, `separable` is
+  false below 6 non-zero rounds (`p_min = 0.0625` at 5 vs `0.03125` at 6).
+- **Hodges-Lehmann location (`HodgesLehmann`).** Alongside the mean, fitr
+  computes the median of all pairwise Walsh averages `(d_i + d_j)/2` for
+  `i <= j` (Hodges and Lehmann 1963), providing a 29% breakdown-point location
+  estimate resilient to single-round scheduler or cold-cache spikes.
+- **Holm-Bonferroni across depths (`HolmAdjust`).** Testing multiple prompt
+  depths creates multiple correlated hypotheses per experiment. fitr adjusts
+  per-depth exact permutation p-values with Holm's step-down procedure (Holm
+  1979), controlling family-wise error rate without assuming independence.
+
+Rejected alternative: fixed-effect pooling without separating `AB`/`BA`
+sequences, asymptotic Wilcoxon signed-rank normal approximations at `n = 4..8`,
+or unadjusted per-depth testing across context ladders.
+
+## 11. Monotonic thermal and latency drift: Mann-Kendall and Theil-Sen
+
+Under repeated decode repeats (`k >= 5`) or sustained serving workloads, a
+single-sample outlier screen (`ModifiedZOutliers`) can miss a steady
+thermal-throttling ramp or progressive queueing buildup where adjacent repeats
+sit close together.
+
+fitr applies the non-parametric Mann-Kendall trend statistic `S` alongside
+Theil-Sen median pairwise slope `(x_j - x_i) / (j - i)` (Mann 1945; Kendall
+1975; Sen 1968). When there are no ties and `n <= 10`, fitr computes exact
+two-sided permutation p-values via the exact inversion-count generating
+function (with `separable` requiring `n >= 5`, since `n = 4` has minimum
+exact two-sided `p = 2/24 = 0.0833 > 0.05`); when ties exist or `n > 10`,
+it uses Kendall's tie-corrected variance with continuity correction. Both
+`fitr.analysis.run.v1` (`performance.decode_tps.monotonic_trend` and
+`performance.decode_monotonic_decay`) and `fitr.experiment.serving.analysis.v1`
+(`server_latency_trend`) record the test without deleting or reweighting
+observations.
+
+Rejected alternative: ordinary least-squares linear regression against sample
+index, which breaks down under single cold-start spikes and non-Gaussian tail
+latencies.
+
 ## References
 
 - Brown, L.D., Cai, T.T., DasGupta, A. (2001). Interval estimation for a
@@ -422,3 +481,18 @@ is deliberately laxer because its warning gates advice rather than data).
   ASQC Basic References in Quality Control, Vol. 16.
 - Welch, B.L. (1947). The generalization of Student's problem when several
   different population variances are involved. Biometrika 34:28-35.
+- Hills, M., Armitage, P. (1979). The two-period cross-over clinical trial.
+  British Journal of Clinical Pharmacology 8(1):7-20.
+- Senn, S. (2002). Cross-over Trials in Clinical Research (2nd ed.). Wiley.
+- Pitman, E.J.G. (1937). Significance tests which may be applied to samples
+  from any populations. Supplement to the Journal of the Royal Statistical
+  Society 4(1):119-130.
+- Hodges, J.L., Lehmann, E.L. (1963). Estimates of location based on rank
+  tests. Annals of Mathematical Statistics 34(2):598-611.
+- Holm, S. (1979). A simple sequentially rejective multiple test procedure.
+  Scandinavian Journal of Statistics 6(2):65-70.
+- Mann, H.B. (1945). Nonparametric tests against trend. Econometrica
+  13(3):245-259.
+- Kendall, M.G. (1975). Rank Correlation Methods (4th ed.). Charles Griffin.
+- Sen, P.K. (1968). Estimates of the regression coefficient based on
+  Kendall's tau. Journal of the American Statistical Association 63:1379-1389.

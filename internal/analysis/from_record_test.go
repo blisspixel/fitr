@@ -1104,3 +1104,30 @@ func TestSeparateExecutableObservations(t *testing.T) {
 		t.Fatalf("unexpected task observations: %+v", rows)
 	}
 }
+
+func TestDecodeMonotonicDecayDiagnosisDetectsThermalDrift(t *testing.T) {
+	samples := validUncachedSamples(6)
+	for i := range samples {
+		samples[i].DecodeTPS = 50.0 - 2.0*float64(i)
+	}
+	result := handRecord(samples)
+	report := fromValidatedRecord(result)
+	obs := report.Performance.DecodeTPS
+	if obs.FirstRunSlow {
+		t.Fatalf("monotone decay should not set FirstRunSlow: %+v", obs)
+	}
+	if obs.MonotonicTrend == nil || obs.MonotonicTrend.Direction != "decreasing" || !obs.MonotonicTrend.Separable {
+		t.Fatalf("decode monotonic trend = %+v", obs.MonotonicTrend)
+	}
+	if !hasDiagnosis(report.Diagnoses, DiagnosisDecodeMonotonicDecay) {
+		t.Fatalf("missing %s diagnosis in %+v", DiagnosisDecodeMonotonicDecay, report.Diagnoses)
+	}
+	if DiagnosisLabel(DiagnosisDecodeMonotonicDecay) != "decode thermal drift" {
+		t.Fatalf("unexpected label: %q", DiagnosisLabel(DiagnosisDecodeMonotonicDecay))
+	}
+	for _, d := range report.Diagnoses {
+		if d.Code == DiagnosisDecodeMonotonicDecay {
+			assertSafeArgvTemplate(t, *d.NextExperiment)
+		}
+	}
+}

@@ -591,6 +591,13 @@ func ZeroEventUpperBound(n int) float64 {
 }
 
 func round(v float64, places int) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
+	}
 	p := math.Pow(10, float64(places))
-	return math.Round(v*p) / p
+	r := math.Round(v*p) / p
+	if math.IsNaN(r) || math.IsInf(r, 0) {
+		return v
+	}
+	return r
 }
