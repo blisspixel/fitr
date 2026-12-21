@@ -182,11 +182,15 @@ func writeViewedJSON(selected *Result, full bool) int {
 	var payload any = selected
 	if !full {
 		card, meta := viewedPresentation(selected)
-		payload = map[string]any{
+		brief := map[string]any{
 			"schema": "fitr.view.v1", "model": selected.Model,
 			"scorecard": card, "meta": meta,
 			"verdicts": analysis.DecidingVerdicts(card.Needs),
 		}
+		if meta.Analysis != nil && len(meta.Analysis.TaskObservations) > 0 {
+			brief["task_observations"] = meta.Analysis.TaskObservations
+		}
+		payload = brief
 	}
 	if err := encoder.Encode(payload); err != nil {
 		errPrint("could not render result: "+err.Error(), "", "")

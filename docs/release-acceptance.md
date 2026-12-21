@@ -4,10 +4,25 @@ This document tracks the evidence required for the 1.0 release. Automated
 protocol tests are necessary, but they do not replace a native binary running
 against real serving runtimes on clean operating-system installs.
 
-Last updated on 2026-12-20. The recent receipts below cover their exact tagged
+Last updated on 2026-12-21. The recent receipts below cover their exact tagged
 revisions and downloaded assets. Historical sections retain their original
 candidates, including older metadata-only source receipts. 0.11.4 shipped
 without a measurement receipt in this file.
+
+### Repair grading control on December 21
+
+A three-repeat quick run of [935ba43](https://github.com/blisspixel/fitr/commit/935ba433e4dc6cfc4b0f63d71510092365ffdf38)
+on the Linux host below recorded zero successful repairs. In each response
+the first Python block illustrated the bug and a later block named
+`discounts.py`. The grader executed the illustration. Treat the earlier
+repair failures on this host as unreliable.
+
+A local isolated replay of the same six saved coding answers with
+`unique_editable_fence_v2` passed all three named repairs. The three
+duration parsers still failed. No new inference took place during
+replay. This establishes a grader difference only. The original records
+remain unchanged. A clean candidate run must retain the observed-only
+identity restriction when the server cannot attest to the file.
 
 ### Linux development checks on December 20
 

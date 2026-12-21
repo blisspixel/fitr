@@ -10,7 +10,7 @@ checks your hardware and serving runtime, estimates memory at the context
 you need, then tests the exact configuration you choose. Each result keeps
 the evidence behind it, including what remains unmeasured.
 
-<img src="docs/assets/inventory.svg?v=0.11.34" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.35" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Install
 
@@ -62,6 +62,11 @@ before comparing speed.
 If the board shows **UNRANKED HISTORY**, open `fitr top history` to
 inspect the saved measurements. [Check the missing runtime evidence](docs/usage.md#after-the-first-run)
 before spending time on another run.
+
+On main, [recorded trials](docs/usage.md#read-the-recorded-trials) separate
+writing a function, repairing a file and using tools. A repair can pass
+even if the same model cannot write the function. Repeats of one exercise
+only show how often that particular check worked.
 
 ## Can I trust it with a task?
 

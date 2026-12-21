@@ -333,10 +333,7 @@ type ExecResult struct {
 	File     string               `json:"file_edited,omitempty"`
 }
 
-var (
-	fenceRe     = regexp.MustCompile("(?s)```(?:[a-zA-Z0-9_+-]*)\\n(.*?)```")
-	fenceNameRe = regexp.MustCompile("(?s)```[a-zA-Z]*[ \\t]*([A-Za-z0-9_./-]+\\.py)?[ \\t]*\\n(.*?)```")
-)
+var fenceRe = regexp.MustCompile("(?s)```(?:[a-zA-Z0-9_+-]*)\\n(.*?)```")
 
 func extractCode(text, prefer string) string {
 	all := fenceRe.FindAllStringSubmatch(text, -1)
@@ -426,32 +423,49 @@ func writeExecFixtures(dir string, files map[string]string) *Failure {
 
 func writeExecModelOutput(dir, text string, spec ExecSpec, r *ExecResult) (bool, *Failure) {
 	switch spec.Extract.Strategy {
-	case "fenced_code_block_with_filename":
+	case "unique_editable_fence_v2":
 		return writeNamedExecOutput(dir, text, spec, r)
 	default:
 		return writeDefaultExecOutput(dir, text, spec, r)
 	}
 }
 
-func writeNamedExecOutput(dir, text string, spec ExecSpec, r *ExecResult) (bool, *Failure) {
-	target, body := spec.Extract.DefaultFile, ""
-	if m := fenceNameRe.FindStringSubmatch(text); m != nil {
-		if m[1] != "" {
-			target = filepath.Base(m[1])
+// repairBlock chooses once, before testing. An unnamed explanation may
+// accompany one explicit edit. Never try competing answers until one passes.
+func repairBlock(text string, spec ExecSpec) (string, string) {
+	var target, body string
+	blocks := strings.Split(text, "```")
+	if len(blocks)%2 == 0 {
+		return "", ""
+	}
+	for i := 1; i < len(blocks); i += 2 {
+		header, code, ok := strings.Cut(blocks[i], "\n")
+		if !ok {
+			return "", ""
 		}
-		body = m[2]
+		fields := strings.Fields(header)
+		if len(fields) > 0 && (fields[0] == "python" || fields[0] == "py") {
+			fields = fields[1:]
+		}
+		switch {
+		case len(fields) == 0:
+			if len(blocks) == 3 {
+				target, body = spec.Extract.DefaultFile, code
+			}
+		case len(fields) == 1 && target == "" && allowed(fields[0], spec.Editable):
+			target, body = fields[0], code
+		default:
+			return "", ""
+		}
 	}
-	if body == "" {
-		body = extractCode(text, "")
-	}
-	if strings.TrimSpace(body) == "" {
+	return target, body
+}
+
+func writeNamedExecOutput(dir, text string, spec ExecSpec, r *ExecResult) (bool, *Failure) {
+	target, body := repairBlock(text, spec)
+	if strings.TrimSpace(body) == "" || !allowed(target, spec.Editable) {
 		r.Detail, r.Outcome = "no executable code was extracted", OutcomeInconclusive
 		return false, nil
-	}
-	// Only allow edits to files the task declares editable; a model naming
-	// some other path must not be able to write outside the fixture.
-	if !allowed(target, spec.Editable) {
-		target = spec.Extract.DefaultFile
 	}
 	r.File = target
 	if err := os.WriteFile(filepath.Join(dir, target), []byte(body), 0o644); err != nil {
@@ -492,10 +506,7 @@ func gradeExecResult(ctx context.Context, dir string, runner resolvedTaskRunner,
 }
 
 func allowed(name string, list []string) bool {
-	if len(list) == 0 {
-		return true
-	}
-	return slices.Contains(list, name)
+	return filepath.IsLocal(name) && filepath.Base(name) == name && slices.Contains(list, name)
 }
 
 func tail(s string, n int) string {

@@ -162,3 +162,19 @@ func TestToolTerminationEvidenceSurvivesJSON(t *testing.T) {
 		t.Fatal("accepted contradictory loop evidence")
 	}
 }
+
+func TestRepairSelectionChangesEffectiveIdentity(t *testing.T) {
+	spec, err := LoadSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now, err := EffectiveHashes(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.CodeFix.Extract.Strategy = "fenced_code_block_with_filename"
+	previous, err := EffectiveHashes(spec)
+	if err != nil || now.SpecSHA256 == previous.SpecSHA256 || now.TaskSetSHA256 == previous.TaskSetSHA256 {
+		t.Fatal("grader change must distinguish both effective hashes")
+	}
+}

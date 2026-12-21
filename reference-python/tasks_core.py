@@ -254,6 +254,29 @@ info line, like: ```python discounts.py
 No explanation outside the code block."""
 
 
+def repair_block(text):
+    """Select a unique file before verification, as in unique_editable_fence_v2."""
+    blocks = text.split("```")
+    if len(blocks) % 2 == 0:
+        return "", ""
+    edits = []
+    for block in blocks[1::2]:
+        header, sep, code = block.partition("\n")
+        if not sep:
+            return "", ""
+        fields = header.split()
+        if fields[:1] in (["python"], ["py"]):
+            fields = fields[1:]
+        if not fields:
+            if len(blocks) == 3:
+                edits.append(("discounts.py", code))
+        elif len(fields) == 1 and fields[0] in ("cart.py", "discounts.py"):
+            edits.append((fields[0], code))
+        else:
+            return "", ""
+    return edits[0] if len(edits) == 1 else ("", "")
+
+
 def test_code_fix(model, workdir):
     prompt = CODE_FIX_PROMPT.format(d=DISCOUNTS_BUGGY, c=CART_PY, t=TEST_CART)
     txt, m = generate(model, prompt, num_predict=900)
@@ -265,20 +288,12 @@ def test_code_fix(model, workdir):
     open(os.path.join(d, "cart.py"), "w", encoding="utf-8").write(CART_PY)
     open(os.path.join(d, "test_cart.py"), "w", encoding="utf-8").write(TEST_CART)
 
-    # which file did it hand back?
-    fence = re.search(r"```[a-zA-Z]*\s*([A-Za-z0-9_./-]+\.py)?\s*\n(.*?)```", txt, re.S)
-    target, body = None, None
-    if fence:
-        target, body = fence.group(1), fence.group(2)
-    if not body:
-        body = extract_code(txt)
-    if not target:
-        target = "discounts.py" if "def percent_off" in (body or "") else "cart.py"
-    target = os.path.basename(target)
-    if target not in ("discounts.py", "cart.py"):
-        target = "discounts.py"
-    if body:
-        open(os.path.join(d, target), "w", encoding="utf-8").write(body)
+    target, body = repair_block(txt)
+    if not body.strip():
+        return {"pass": False, "outcome": "inconclusive", "file_edited": "",
+                "detail": "expected one unambiguous editable file", "metrics": m, "raw": txt}
+    with open(os.path.join(d, target), "w", encoding="utf-8") as f:
+        f.write(body)
     ok, out = run_py("test_cart.py", d)
     return {"pass": bool(ok and "CART_OK" in out), "file_edited": target,
             "detail": out, "metrics": m, "raw": txt}

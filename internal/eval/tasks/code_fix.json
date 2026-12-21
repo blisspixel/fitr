@@ -18,7 +18,7 @@
     "cart.py"
   ],
   "extract": {
-    "strategy": "fenced_code_block_with_filename",
+    "strategy": "unique_editable_fence_v2",
     "default_file": "discounts.py"
   },
   "pass_if_stdout_contains": "CART_OK",
