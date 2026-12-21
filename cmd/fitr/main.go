@@ -267,7 +267,8 @@ func takesValue(flagArg string) bool {
 		"prior", "current", "claims",
 		"target-tokens", "family", "position", "generation-reserve", "reasoning-reserve",
 		"window-tokens", "template-digest", "accounting-source", "endpoint-identity",
-		"retrieval-policy", "evaluate":
+		"retrieval-policy", "evaluate",
+		"thinking", "num-predict", "build-digest", "digest", "plain-tokens", "chat-tokens":
 		return true
 	}
 	return false

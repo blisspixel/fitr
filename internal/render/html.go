@@ -182,6 +182,7 @@ type htmlData struct {
 	Gaps                []htmlNeed
 	QualityNote         string
 	TrialLines          []string
+	PromptRendering     string
 	EvidenceGaps        []htmlKV
 	Diagnoses           []htmlKV
 	Artifact            string
@@ -248,7 +249,8 @@ Do not rank this result against a different device/config ID. Change the GPU, dr
 </table>
 
 {{if .TrialLines}}<h2>Recorded trials (descriptive only)</h2>
-<ul>{{range .TrialLines}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<ul>{{range .TrialLines}}<li>{{.}}</li>{{end}}</ul>
+{{if .PromptRendering}}<p class="sub">prompt rendering: {{.PromptRendering}}</p>{{end}}{{end}}
 {{if .QualityNote}}<p class="warn">{{.QualityNote}}</p>{{end}}
 <h2>Needs</h2>
 <table>
@@ -377,6 +379,7 @@ func (d *htmlData) setTaskResults(a Artifact) {
 	d.Needs, d.Gaps, d.QualityNote = htmlNeeds(a.Scorecard)
 	var scored bool
 	d.TrialLines, scored = trialLines(a.Meta.Analysis)
+	d.PromptRendering = promptRenderingLine(a.Meta.Analysis)
 	if scored {
 		d.QualityNote = ""
 	}

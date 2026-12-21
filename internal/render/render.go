@@ -619,6 +619,9 @@ func (d *textDisplay) resultVerdicts(w io.Writer, sc score.Scorecard, report *an
 		for _, line := range lines {
 			d.footer(w, line, width, 2, 4, d.pal.Muted)
 		}
+		if rendering := promptRenderingLine(report); rendering != "" {
+			d.footer(w, "prompt rendering: "+rendering, width, 2, 4, d.pal.Muted)
+		}
 		fmt.Fprintln(w)
 	}
 	if !scored && !score.QualityMeasured(sc.Needs) {

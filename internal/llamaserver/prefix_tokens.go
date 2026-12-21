@@ -18,9 +18,22 @@ func (c *Client) PrefixTokenCount(ctx context.Context, content string) (int, err
 // TokenIDs returns plain input IDs for cold, exact-length /completion probes.
 // The caller must not persist these reversible IDs.
 func (c *Client) TokenIDs(ctx context.Context, content string) ([]int, error) {
+	return c.tokenizeContent(ctx, content, false)
+}
+
+// TokenIDsRendered encodes an already formatted prompt (such as the output of
+// /apply-template) with parse_special=true so template control tokens become
+// model token IDs instead of literal plain text.
+func (c *Client) TokenIDsRendered(ctx context.Context, rendered string) ([]int, error) {
+	return c.tokenizeContent(ctx, rendered, true)
+}
+
+func (c *Client) tokenizeContent(ctx context.Context, content string, parseSpecial bool) ([]int, error) {
 	ctx, cancel := context.WithTimeout(ctx, controlPlaneTimeout)
 	defer cancel()
-	resp, err := c.post(ctx, "/tokenize", map[string]any{"content": content, "add_special": false, "parse_special": false})
+	resp, err := c.post(ctx, "/tokenize", map[string]any{
+		"content": content, "add_special": false, "parse_special": parseSpecial,
+	})
 	if err != nil {
 		return nil, errors.New("tokenizer unavailable")
 	}

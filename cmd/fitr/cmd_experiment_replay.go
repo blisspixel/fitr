@@ -43,10 +43,19 @@ func cmdExperimentReplay(args []string) int {
 			if r, ok := replayPair(raw); ok {
 				return displayTiming(*mode, r, renderABTiming(r), true)
 			}
+		case experiment.PromptRenderReportSchema:
+			if r, ok := replayPromptRenderReport(raw); ok {
+				return displayPromptRender(*mode, r)
+			}
 		}
 	}
-	errPrint("invalid, changed or unsealed timing report", "", "use the --out report from fitr experiment depth --live or ab --live")
+	errPrint("invalid, changed or unsealed timing report", "", "use the --out report from fitr experiment depth --live, ab --live, or prompt-render --live")
 	return exitError
+}
+
+func replayPromptRenderReport(raw []byte) (experiment.PromptRenderReport, bool) {
+	rep, err := experiment.ReplayPromptRender(raw)
+	return rep, err == nil
 }
 
 func replayDepth(raw []byte) (depthResult, bool) {

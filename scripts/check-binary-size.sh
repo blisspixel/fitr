@@ -164,7 +164,11 @@ set -eu
 # Unique editable file selection and separate task observations for the
 # terminal, HTML and JSON add 8,192 bytes (17,912,320). No new modules.
 # Preserve the 424 bytes of remaining headroom.
-max_bytes=17912744
+# Prompt-rendering provenance, llama-server template/token completion adapter,
+# and counterbalanced prompt-render experiment + replay (#220) add 103,424
+# bytes on Windows amd64 with Go 1.27.5 (17,912,320 -> 18,015,744). No new
+# modules. Preserve the 424 bytes of remaining headroom.
+max_bytes=18016168
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

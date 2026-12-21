@@ -526,6 +526,7 @@ type ContextTasks struct {
 // has no limiter diagnosis, no global score, and no quality rank.
 type Report struct {
 	TaskObservations []TaskObservation `json:"task_observations,omitempty"`
+	PromptRendering  *PromptRendering  `json:"prompt_rendering,omitempty"`
 	Schema           string            `json:"schema"`
 	Policy           string            `json:"policy"`
 	Source           Source            `json:"source"`
