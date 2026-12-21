@@ -188,7 +188,12 @@ set -eu
 # auto/CLI slot reconciliation, and legacy v1 replay (#149) add 17,920
 # bytes on Windows amd64 with Go 1.27.5 (18,064,384 -> 18,082,304). No new
 # Go modules. Preserve the 424 bytes of remaining headroom.
-max_bytes=18082728
+# Exact-rational betting e-process engine, sealed sequential schedule,
+# filtration controller, and offline replay verifier (#230) in
+# internal/stats add 512 bytes on Windows amd64 with Go 1.27.5
+# (18,082,304 -> 18,082,816). No new Go modules. Preserve the 424 bytes
+# of remaining headroom.
+max_bytes=18083240
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
