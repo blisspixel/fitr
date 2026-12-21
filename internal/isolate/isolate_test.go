@@ -82,6 +82,28 @@ func TestSandboxArgvBindsOnlyTheWorkTreeAndUsr(t *testing.T) {
 	if err != nil || !strings.Contains(strings.Join(argv, " "), "--ro-bind /opt/py /opt/py") {
 		t.Fatalf("custom prefix = %v, %v", argv, err)
 	}
+	for _, badInterp := range []string{
+		"/home/alice/bin/python3",
+		"/home/alice/.pyenv/versions/3.12/bin/python3",
+		"/root/venv/bin/python3",
+	} {
+		if _, err := sandboxArgv("/tmp/task", badInterp, []string{"check.py"}); err == nil {
+			t.Fatalf("accepted interpreter inside sensitive directory: %s", badInterp)
+		}
+	}
+	for _, badDir := range []string{"/root", "/etc", "/usr", "/var"} {
+		if _, err := sandboxArgv(badDir, "/usr/bin/python3", []string{"check.py"}); err == nil {
+			t.Fatalf("accepted sensitive work directory: %s", badDir)
+		}
+	}
+	if home, herr := os.UserHomeDir(); herr == nil && strings.HasPrefix(home, "/") {
+		if _, err := sandboxArgv(home, "/usr/bin/python3", []string{"check.py"}); err == nil {
+			t.Fatalf("accepted user home work directory: %s", home)
+		}
+		if _, err := sandboxArgv("/tmp/task", filepath.Join(home, "venv", "bin", "python3"), []string{"check.py"}); err == nil {
+			t.Fatalf("accepted interpreter under user home directory: %s", home)
+		}
+	}
 }
 
 func TestProbeAndCommandOnThisMachine(t *testing.T) {

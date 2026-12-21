@@ -22,6 +22,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -1461,14 +1462,15 @@ func hasCap(caps []string, want string) bool {
 }
 
 func round(v float64, places int) float64 {
-	p := 1.0
-	for range places {
-		p *= 10
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
 	}
-	if v < 0 {
-		return -float64(int64(-v*p+0.5)) / p
+	p := math.Pow(10, float64(places))
+	r := math.Round(v*p) / p
+	if math.IsNaN(r) || math.IsInf(r, 0) {
+		return v
 	}
-	return float64(int64(v*p+0.5)) / p
+	return r
 }
 
 // QualityNeeds are the behavioral gates. Speed, resident memory, output

@@ -3,6 +3,7 @@ package score
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -820,5 +821,14 @@ func TestEveryComposedMeasureFitsItsColumn(t *testing.T) {
 			t.Errorf("%s: label %q is %d cols, the column is %d",
 				need, NeedLabel[need], n, LabelWidth)
 		}
+	}
+}
+
+func TestRoundHandlesOverflowAndNonFinite(t *testing.T) {
+	if got := round(1e25, 2); math.IsNaN(got) || math.IsInf(got, 0) || got <= 0 {
+		t.Fatalf("round overflowed: %v", got)
+	}
+	if got := round(math.NaN(), 2); got != 0 {
+		t.Fatalf("round(NaN) = %v, want 0", got)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -314,27 +315,75 @@ func libraryRecipe(name, runtime string, offer bool) string {
 	}
 }
 
+const maxManifestBytes = 1 << 20
+
+func suggestHTTPClient() *http.Client {
+	return &http.Client{
+		Timeout: 20 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return errors.New("too many registry redirects")
+			}
+			if len(via) > 0 && via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
+				return errors.New("registry download redirected away from HTTPS")
+			}
+			if !allowedRegistryRedirectHost(req.URL.Hostname()) {
+				return errors.New("registry redirect target is not allowed")
+			}
+			return nil
+		},
+	}
+}
+
+func allowedRegistryRedirectHost(hostname string) bool {
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(hostname), "."))
+	if host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return false
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() ||
+			ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+			return false
+		}
+	}
+	return true
+}
+
 func fetchManifestBytes(ctx context.Context, name string) (int64, error) {
 	repo, tag, err := suggest.SplitName(name)
 	if err != nil {
 		return 0, err
 	}
-	url := "https://registry.ollama.ai/v2/library/" + repo + "/manifests/" + tag
+	rawURL := "https://registry.ollama.ai/v2/library/" + repo + "/manifests/" + tag
+	return fetchManifestFrom(ctx, rawURL, suggestHTTPClient())
+}
+
+func fetchManifestFrom(ctx context.Context, rawURL string, client *http.Client) (int64, error) {
+	if client == nil {
+		client = suggestHTTPClient()
+	}
 	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(cctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(cctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return 0, err
 	}
 	req.Header.Set("Accept", "application/vnd.docker.distribution.manifest.v2+json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.ContentLength > maxManifestBytes {
+		return 0, errors.New("registry manifest exceeds 1 MiB limit")
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestBytes+1))
 	if err != nil {
 		return 0, err
+	}
+	if len(body) > maxManifestBytes {
+		return 0, errors.New("registry manifest exceeds 1 MiB limit")
 	}
 	if resp.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("registry returned %s", resp.Status)

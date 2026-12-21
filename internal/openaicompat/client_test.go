@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -788,5 +789,17 @@ func TestMemoryIsHonestlyUnknown(t *testing.T) {
 		if capability == "vision" {
 			t.Fatal("vision must not be claimed without a way to verify it")
 		}
+	}
+}
+
+func TestRoundHandlesOverflowAndNonFinite(t *testing.T) {
+	if got := round(1e25, 2); math.IsNaN(got) || math.IsInf(got, 0) || got <= 0 {
+		t.Fatalf("round overflowed: %v", got)
+	}
+	if got := round(math.NaN(), 2); got != 0 {
+		t.Fatalf("round(NaN) = %v, want 0", got)
+	}
+	if got := round(math.Inf(1), 2); got != 0 {
+		t.Fatalf("round(+Inf) = %v, want 0", got)
 	}
 }

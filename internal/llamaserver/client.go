@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -62,7 +63,10 @@ func New() *Client {
 		BaseURL: strings.TrimRight(base, "/"),
 		// Same reasoning as the Ollama client: a 40-turn agentic run on a slow
 		// local model is legitimately slow; cancellation is the caller's job.
-		HTTP: &http.Client{Timeout: 60 * time.Minute},
+		HTTP: &http.Client{
+			Timeout:       60 * time.Minute,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 	}
 }
 
@@ -330,7 +334,7 @@ func (c *Client) ObserveSlots(ctx context.Context) (int, bool, error) {
 	if resp.StatusCode != http.StatusOK {
 		return 0, false, fmt.Errorf("llama-server /slots returned HTTP %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxNativeBody))
+	body, err := readBounded(resp.Body, maxNativeBody)
 	if err != nil {
 		return 0, false, err
 	}
@@ -488,6 +492,10 @@ func validateCompletionFrame(frame completionResp) error {
 		frame.Timings.PredictedN < 0 || frame.Timings.PredictedMS < 0 {
 		return errors.New("llama-server completion frame contains a negative metric")
 	}
+	if math.IsNaN(frame.Timings.PromptMS) || math.IsInf(frame.Timings.PromptMS, 0) ||
+		math.IsNaN(frame.Timings.PredictedMS) || math.IsInf(frame.Timings.PredictedMS, 0) {
+		return errors.New("llama-server completion frame contains a non-finite metric")
+	}
 	if frame.Timings.CacheN != nil && *frame.Timings.CacheN < 0 {
 		return errors.New("llama-server completion frame contains a negative metric")
 	}
@@ -512,10 +520,14 @@ func completionMetrics(final completionResp, ttft float64, wall time.Duration) o
 		m.CacheKnown = true
 	}
 	if final.Timings.PredictedMS > 0 {
-		m.DecodeTPS = round(float64(final.Timings.PredictedN)/(final.Timings.PredictedMS/1000), 2)
+		if rate := float64(final.Timings.PredictedN) / (final.Timings.PredictedMS / 1000); !math.IsNaN(rate) && !math.IsInf(rate, 0) {
+			m.DecodeTPS = round(rate, 2)
+		}
 	}
 	if final.Timings.PromptMS > 0 {
-		m.PrefillTPS = round(float64(final.Timings.PromptN)/(final.Timings.PromptMS/1000), 2)
+		if rate := float64(final.Timings.PromptN) / (final.Timings.PromptMS / 1000); !math.IsNaN(rate) && !math.IsInf(rate, 0) {
+			m.PrefillTPS = round(rate, 2)
+		}
 	}
 	return m
 }
@@ -625,9 +637,13 @@ func decodeJSONFrame(frame []byte, into any) error {
 }
 
 func round(v float64, places int) float64 {
-	p := 1.0
-	for range places {
-		p *= 10
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
 	}
-	return float64(int64(v*p+0.5)) / p
+	p := math.Pow(10, float64(places))
+	r := math.Round(v*p) / p
+	if math.IsNaN(r) || math.IsInf(r, 0) {
+		return v
+	}
+	return r
 }

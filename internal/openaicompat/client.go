@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -555,9 +556,13 @@ func (c *Client) post(ctx context.Context, path string, body any) (*http.Respons
 }
 
 func round(v float64, places int) float64 {
-	p := 1.0
-	for range places {
-		p *= 10
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
 	}
-	return float64(int64(v*p+0.5)) / p
+	p := math.Pow(10, float64(places))
+	r := math.Round(v*p) / p
+	if math.IsNaN(r) || math.IsInf(r, 0) {
+		return v
+	}
+	return r
 }

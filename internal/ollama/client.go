@@ -68,7 +68,10 @@ func New() *Client {
 		BaseURL: strings.TrimRight(base, "/"),
 		// Long timeout: a 40-turn agentic run on a slow local model is legitimately
 		// slow. Cancellation is the caller's job, via context.
-		HTTP: &http.Client{Timeout: 60 * time.Minute},
+		HTTP: &http.Client{
+			Timeout:       60 * time.Minute,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 	}
 }
 
@@ -1269,6 +1272,13 @@ func (c *Client) Reachable(ctx context.Context) bool {
 }
 
 func round(v float64, places int) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
+	}
 	p := math.Pow(10, float64(places))
-	return math.Round(v*p) / p
+	r := math.Round(v*p) / p
+	if math.IsNaN(r) || math.IsInf(r, 0) {
+		return v
+	}
+	return r
 }

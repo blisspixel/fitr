@@ -168,7 +168,12 @@ set -eu
 # and counterbalanced prompt-render experiment + replay (#220) add 103,424
 # bytes on Windows amd64 with Go 1.27.5 (17,912,320 -> 18,015,744). No new
 # modules. Preserve the 424 bytes of remaining headroom.
-max_bytes=18016168
+# Security and bug hardening (sandbox directory/home guards, HTTP redirect
+# and SSRF controls, registry manifest size limit, single-open staged file
+# verification, finite metric/round guards, and semver identifier rules)
+# add 10,752 bytes on Windows amd64 (18,015,744 -> 18,026,496). No new
+# modules. Preserve the 424 bytes of remaining headroom.
+max_bytes=18026920
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

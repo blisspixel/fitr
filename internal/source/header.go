@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -155,8 +156,9 @@ func (resolver *Resolver) FetchArtifactPrefixLimit(ctx context.Context, repo, co
 	client, closeIdle := resolver.client()
 	defer closeIdle()
 
+	allowTestLoopback := resolver != nil && resolver.transport != nil
 	var err error
-	body, observation, err = followPrefix(ctx, client, endpoint, observation)
+	body, observation, err = followPrefix(ctx, client, endpoint, observation, allowTestLoopback)
 	if err != nil {
 		return nil, observation
 	}
@@ -164,7 +166,7 @@ func (resolver *Resolver) FetchArtifactPrefixLimit(ctx context.Context, repo, co
 }
 
 func followPrefix(ctx context.Context, client *http.Client, endpoint string,
-	observation PrefixObservation,
+	observation PrefixObservation, allowTestLoopback bool,
 ) ([]byte, PrefixObservation, error) {
 	for hop := 0; hop <= maxPrefixRedirects; hop++ {
 		if err := ctx.Err(); err != nil {
@@ -193,10 +195,9 @@ func followPrefix(ctx context.Context, client *http.Client, endpoint string,
 				return nil, observation, errors.New("too many redirects")
 			}
 			next, err := url.Parse(location)
-			if err != nil || next.Scheme != "https" || next.Hostname() == "" ||
-				next.User != nil || next.Fragment != "" || next.Opaque != "" {
+			if err != nil || !validPrefixRedirect(next, allowTestLoopback) {
 				observation.Outcome = "redirect_rejected"
-				return nil, observation, errors.New("redirect is not an absolute https location")
+				return nil, observation, errors.New("redirect is not an allowed https location")
 			}
 			endpoint = next.String()
 			observation.Redirects++
@@ -313,4 +314,25 @@ func prefixEscapePath(file string) string {
 		parts[i] = url.PathEscape(part)
 	}
 	return strings.Join(parts, "/")
+}
+
+func validPrefixRedirect(next *url.URL, allowTestLoopback bool) bool {
+	if next.Scheme != "https" || next.Hostname() == "" || next.User != nil || next.Fragment != "" || next.Opaque != "" {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(next.Hostname(), "."))
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return false
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		if ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+			ip.IsMulticast() || ip.IsUnspecified() {
+			return false
+		}
+		if ip.IsLoopback() && !allowTestLoopback {
+			return false
+		}
+	}
+	return true
 }

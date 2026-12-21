@@ -304,15 +304,29 @@ func ManifestBytes(body []byte) (int64, error) {
 // caller wrote a bare name; the shortlist always includes a tag.
 func SplitName(name string) (repo, tag string, err error) {
 	name = strings.TrimSpace(name)
-	if name == "" || strings.Contains(name, " ") || strings.Contains(name, "..") {
-		return "", "", errors.New("model name is empty")
+	if name == "" || strings.Contains(name, "..") {
+		return "", "", errors.New("model name is empty or unsafe")
 	}
 	repo, tag, ok := strings.Cut(name, ":")
 	if !ok || tag == "" {
 		tag = "latest"
 	}
-	if repo == "" || strings.Contains(repo, "/") {
-		return "", "", errors.New("model name must be a library repo")
+	if !validRegistryComponent(repo) || !validRegistryComponent(tag) {
+		return "", "", errors.New("model name must be a library repo and tag")
 	}
 	return repo, tag, nil
+}
+
+func validRegistryComponent(s string) bool {
+	if s == "" || len(s) > 128 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-' {
+			continue
+		}
+		return false
+	}
+	return true
 }

@@ -497,3 +497,17 @@ func TestNativeHTTPErrorIsBoundedAndStopAllUnloadsResidents(t *testing.T) {
 		t.Fatalf("StopAll = %v, %v, resident=%v", left, err, resident)
 	}
 }
+
+func TestNewRefusesRedirects(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("ollama client followed redirect")
+	}))
+	defer target.Close()
+	redir := httptest.NewServer(http.RedirectHandler(target.URL, http.StatusFound))
+	defer redir.Close()
+	c := New()
+	c.BaseURL = redir.URL
+	if c.Reachable(context.Background()) {
+		t.Fatal("New() ollama client followed HTTP redirect")
+	}
+}
