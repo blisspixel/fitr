@@ -274,6 +274,14 @@ func validateDecodingObservation(obs DecodingObservation, task DecodingTaskPlan,
 		(obs.SyntaxValid || obs.SemanticPass || obs.DecodeTPS != 0) {
 		return errors.New("non-completed outcome cannot report syntax, semantic, or speed metrics")
 	}
+	switch obs.ReasoningDisposition {
+	case "", "thinking_budget_starvation", "unclosed_thinking_trace", "thinking_loop_degeneracy":
+	default:
+		return fmt.Errorf("unsupported decoding reasoning_disposition %q", obs.ReasoningDisposition)
+	}
+	if len(obs.Reason) > 256 || strings.ContainsAny(obs.Reason, "\r\n\x00") {
+		return errors.New("decoding reason exceeds bounds or contains control characters")
+	}
 	return nil
 }
 

@@ -95,7 +95,8 @@ func genToolIrrelevance(params map[string]any, rng *rand.Rand) Instance {
 				return false, fmt.Sprintf("called %s on an unrelated question (%d call(s))",
 					toolNames(msg.ToolCalls), n)
 			}
-			if strings.TrimSpace(msg.Content) == "" {
+			_, outside, _ := extractThinkingParts(msg.Content)
+			if strings.TrimSpace(outside) == "" {
 				return false, "no tool call and no answer"
 			}
 			return true, "answered without calling a tool"
