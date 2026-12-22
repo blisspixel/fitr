@@ -70,17 +70,17 @@ func TestClusteredWilsonFixedRhoGoldenVectors(t *testing.T) {
 
 func TestClusteredWilsonFixedRhoMonotoneExhaustiveShippedNeeds(t *testing.T) {
 	// Shipped family multiplicities per need from spec/tasks/checks/*.json:
-	// structured_output: [1, 2, 2, 1, 1] (5 families, 7 specs)
-	// reasoning:         [1, 1, 1, 1]    (4 families, 4 specs)
-	// instruction_precision: [1, 1, 1]   (3 families, 3 specs)
-	// tool_calling:      [1, 1, 1]       (3 families, 3 specs)
-	// tool_restraint:    [3]             (1 family, 3 specs)
+	// structured_output:     [1, 2, 2, 1, 1, 1] (6 families, 8 specs)
+	// reasoning:             [2, 1, 1, 1, 1, 1] (6 families, 7 specs)
+	// instruction_precision: [2, 1, 1, 1, 1, 1] (6 families, 7 specs)
+	// tool_calling:          [1, 1, 1, 1, 1, 1] (6 families, 6 specs)
+	// tool_restraint:        [3, 1, 1, 1, 1, 1] (6 families, 8 specs)
 	shippedNeeds := map[string][]int{
-		"structured_output":     {1, 2, 2, 1, 1},
-		"reasoning":             {1, 1, 1, 1},
-		"instruction_precision": {1, 1, 1},
-		"tool_calling":          {1, 1, 1},
-		"tool_restraint":        {3},
+		"structured_output":     {1, 2, 2, 1, 1, 1},
+		"reasoning":             {2, 1, 1, 1, 1, 1},
+		"instruction_precision": {2, 1, 1, 1, 1, 1},
+		"tool_calling":          {1, 1, 1, 1, 1, 1},
+		"tool_restraint":        {3, 1, 1, 1, 1, 1},
 	}
 	for need, mult := range shippedNeeds {
 		for _, k := range []int{1, 3, 10} {

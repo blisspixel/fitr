@@ -1,0 +1,9 @@
+{
+  "id": "negative_constraints",
+  "kind": "check",
+  "why": "exact sentence count, anchor inclusion, and negative whole-word lexical constraints",
+  "need": "instruction_precision",
+  "family": "negative_constraints",
+  "params": {},
+  "num_predict": 250
+}

@@ -32,7 +32,7 @@ func feasibilityTasks(t *testing.T) *eval.Spec {
 }
 
 func TestFeasibilityAcceptsSupportedTextAndToolRoles(t *testing.T) {
-	for _, need := range []string{"structured_output", "instruction_precision", "reasoning", "tool_calling"} {
+	for _, need := range []string{"structured_output", "instruction_precision", "reasoning", "tool_calling", "tool_restraint"} {
 		t.Run(need, func(t *testing.T) {
 			spec := feasibleRole()
 			spec.Decision.Requirements[0].Behavior.Need = need
@@ -71,7 +71,7 @@ func TestFeasibilityRejectsUnavailableMandatoryProtocols(t *testing.T) {
 }
 
 func TestFeasibilityRejectsMissingRateObservationsAndFamilies(t *testing.T) {
-	for _, scenario := range []string{"missing", "one family", "unreachable floor", "builtin restraint"} {
+	for _, scenario := range []string{"missing", "one family", "unreachable floor", "one restraint family"} {
 		t.Run(scenario, func(t *testing.T) {
 			spec, tasks := feasibleRole(), feasibilityTasks(t)
 			switch scenario {
@@ -85,8 +85,13 @@ func TestFeasibilityRejectsMissingRateObservationsAndFamilies(t *testing.T) {
 				}
 			case "unreachable floor":
 				*spec.Decision.Requirements[0].Behavior.MinimumRate = 1
-			case "builtin restraint":
+			case "one restraint family":
 				spec.Decision.Requirements[0].Behavior.Need = "tool_restraint"
+				for index := range tasks.Checks {
+					if tasks.Checks[index].Need == "tool_restraint" {
+						tasks.Checks[index].Family = "tool_irrelevance"
+					}
+				}
 			}
 			if err := ValidateFeasibility(spec, tasks, 3, 4096); err == nil {
 				t.Fatal("impossible rate schedule accepted")
@@ -97,7 +102,7 @@ func TestFeasibilityRejectsMissingRateObservationsAndFamilies(t *testing.T) {
 
 func TestFeasibilityDoesNotTreatClusteredAllSuccessAsAnUpperCeiling(t *testing.T) {
 	spec, tasks := feasibleRole(), feasibilityTasks(t)
-	threshold := 0.6
+	threshold := 0.65
 	spec.Decision.Requirements[0].Behavior = &decision.BehaviorRequirement{Need: "structured_output", MinimumRate: &threshold}
 	count, families := plannedNeed(tasks.Checks, "structured_output", 3)
 	if stats.Wilson(families, families).Lo >= threshold || stats.Wilson(count, count).Lo <= threshold {
@@ -165,6 +170,14 @@ func TestFeasibilitySupportsExplicitUserClassifierAndObservedPerformance(t *test
 func TestFeasibilityCategoricalRestraintUsesActualScorerDenominator(t *testing.T) {
 	spec, tasks := feasibleRole(), feasibilityTasks(t)
 	spec.Decision.Requirements[0].Behavior = &decision.BehaviorRequirement{Need: "tool_restraint", RequiredState: score.Pass}
+	if err := ValidateFeasibility(spec, tasks, 3, 4096); err != nil {
+		t.Fatalf("multi-family pooled restraint PASS was rejected: %v", err)
+	}
+	for index := range tasks.Checks {
+		if tasks.Checks[index].Need == "tool_restraint" {
+			tasks.Checks[index].Family = "tool_irrelevance"
+		}
+	}
 	if err := ValidateFeasibility(spec, tasks, 3, 4096); err == nil {
 		t.Fatal("single pooled restraint family was accepted as broad PASS")
 	}

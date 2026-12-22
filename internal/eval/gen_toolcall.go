@@ -214,6 +214,14 @@ func sameArg(want, got any) (bool, string) {
 		if g != float64(w) {
 			return false, fmt.Sprintf("= %v, want %d", g, w)
 		}
+	case bool:
+		g, ok := got.(bool)
+		if !ok {
+			return false, fmt.Sprintf("should be a boolean, got %T", got)
+		}
+		if g != w {
+			return false, fmt.Sprintf("= %v, want %v", g, w)
+		}
 	case []string:
 		g, ok := got.([]any)
 		if !ok {

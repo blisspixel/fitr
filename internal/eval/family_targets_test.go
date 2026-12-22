@@ -11,11 +11,11 @@ import (
 func TestProfileStatedFamilyCountsMatchShippedCheckSpecs(t *testing.T) {
 	counts := NeedFamilyCounts()
 	wantCounts := map[string]int{
-		"structured_output":     5,
-		"reasoning":             4,
-		"instruction_precision": 3,
-		"tool_calling":          3,
-		"tool_restraint":        1,
+		"structured_output":     6,
+		"reasoning":             6,
+		"instruction_precision": 6,
+		"tool_calling":          6,
+		"tool_restraint":        6,
 	}
 	for need, want := range wantCounts {
 		if got := counts[need]; got != want {
@@ -43,17 +43,17 @@ func TestProfileStatedFamilyCountsMatchShippedCheckSpecs(t *testing.T) {
 			t.Fatalf("parse %s: %v", rel, err)
 		}
 		restraintWhy := strings.ToLower(doc.Gates["tool_restraint"].Why)
-		if counts["tool_restraint"] == 1 {
-			if strings.Contains(restraintWhy, "three clustered irrelevance families") {
-				t.Errorf("%s claims three irrelevance families when spec/tasks/checks declares %d", rel, counts["tool_restraint"])
+		if counts["tool_restraint"] == 6 {
+			if strings.Contains(restraintWhy, "one irrelevance family") || strings.Contains(restraintWhy, "three clustered irrelevance") {
+				t.Errorf("%s tool_restraint why still states old family count: %q", rel, restraintWhy)
 			}
-			if !strings.Contains(restraintWhy, "one irrelevance family") {
-				t.Errorf("%s tool_restraint why = %q, want accurate one-family disclosure", rel, restraintWhy)
+			if !strings.Contains(restraintWhy, "six independent restraint families") {
+				t.Errorf("%s tool_restraint why = %q, want six independent restraint families disclosure", rel, restraintWhy)
 			}
 		}
 		callingWhy := strings.ToLower(doc.Gates["tool_calling"].Why)
-		if counts["tool_calling"] == 3 && !strings.Contains(callingWhy, "three clustered tool families") {
-			t.Errorf("%s tool_calling why = %q, expected three clustered tool families", rel, callingWhy)
+		if counts["tool_calling"] == 6 && !strings.Contains(callingWhy, "six independent tool-calling families") {
+			t.Errorf("%s tool_calling why = %q, expected six independent tool-calling families", rel, callingWhy)
 		}
 	}
 }

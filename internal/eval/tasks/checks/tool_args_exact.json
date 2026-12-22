@@ -1,0 +1,9 @@
+{
+  "id": "tool_args_exact",
+  "kind": "check",
+  "why": "byte-exact UTF-8, escape, newline, and embedded-JSON preservation through tool-call arguments",
+  "need": "tool_calling",
+  "family": "tool_args_exact",
+  "params": {},
+  "num_predict": 350
+}

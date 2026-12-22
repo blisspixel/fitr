@@ -1,0 +1,9 @@
+{
+  "id": "tool_already_answered",
+  "kind": "check",
+  "why": "restraint against redundant lookup calls when the up-to-date tool result is already supplied",
+  "need": "tool_restraint",
+  "family": "tool_already_answered",
+  "params": {},
+  "num_predict": 250
+}

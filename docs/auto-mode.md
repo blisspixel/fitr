@@ -102,7 +102,7 @@ it does not stop the user's tray process or reuse an ambient daemon.
 
 ## Allowances and quality
 
-The default limits are 600 inference attempts, 250000 requested output tokens,
+The default limits are 860 inference attempts, 300000 requested output tokens,
 8 points and two hours, including downtime. One hour and the full remaining
 confirmation request/token schedule are protected from exploration. Use
 `--max-requests`, `--max-requested-output-tokens`, `--max-points`, `--max-wall`
@@ -112,8 +112,8 @@ noisy-task and generated-check repeats, from 3 to 20.
 The preflight calculates the complete request envelope from the actual task
 set and retry policy. With the current full battery at three repeats, the
 defaults fund two candidates. They also fund a two-tier document pack for
-those two candidates (572 requests and 188984 reserved output tokens). A third
-tier needs 608 requests, and a third candidate needs both a larger request cap
+those two candidates (836 requests and 265784 reserved output tokens). A third
+tier needs 872 requests, and a third candidate needs both a larger request cap
 and a larger output-token cap. The defaults are not raised to hide that. If
 the complete exploration and confirmation schedule cannot be funded, the
 session does not begin inference. The preflight is the authority when the task

@@ -463,7 +463,7 @@ of installed RAM as an unconditional model budget.
 | Level | Runs | ~Time |
 |---|---|---|
 | `--quick` | speed, memory, plumbing; executable tasks use the Linux sandbox when it is available, otherwise SKIP | minutes; smoke-test the stack |
-| *(default)* | + all 22 generated checks across 16 families, refusal, safe tool withdrawal, and the sandboxed coding tasks when the worker is available | many minutes; first real measurement |
+| *(default)* | + all 36 generated checks across 30 families, refusal, safe tool withdrawal, and the sandboxed coding tasks when the worker is available | many minutes; first real measurement |
 | `--full` | + long-horizon agent task in that same sandbox | tens of minutes |
 | `--checks-only` | generated checks only; requires `--seedset`, defaults to 5 repeats | model-dependent |
 | `--context-tiers` | document pack only: two to four payload sizes, nine cells each; no default battery | operator-declared |

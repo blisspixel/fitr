@@ -1,0 +1,9 @@
+{
+  "id": "ndjson_strict",
+  "kind": "check",
+  "why": "newline-delimited JSON objects with exact schema types and no array wrapper",
+  "need": "structured_output",
+  "family": "ndjson_strict",
+  "params": {},
+  "num_predict": 300
+}

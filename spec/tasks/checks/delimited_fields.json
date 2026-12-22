@@ -1,0 +1,9 @@
+{
+  "id": "delimited_fields",
+  "kind": "check",
+  "why": "pipe-delimited field records with per-column casing rules and strict line count",
+  "need": "instruction_precision",
+  "family": "delimited_fields",
+  "params": {},
+  "num_predict": 200
+}

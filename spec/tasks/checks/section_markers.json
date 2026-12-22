@@ -1,0 +1,9 @@
+{
+  "id": "section_markers",
+  "kind": "check",
+  "why": "ordered bracketed headers, strict line discipline, and section-scoped token placement",
+  "need": "instruction_precision",
+  "family": "section_markers",
+  "params": {},
+  "num_predict": 250
+}

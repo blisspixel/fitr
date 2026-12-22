@@ -1,0 +1,9 @@
+{
+  "id": "tool_typed_constraints",
+  "kind": "check",
+  "why": "simultaneous binding of enum string, integer, boolean, and ordered string-array arguments",
+  "need": "tool_calling",
+  "family": "tool_typed_constraints",
+  "params": {},
+  "num_predict": 300
+}

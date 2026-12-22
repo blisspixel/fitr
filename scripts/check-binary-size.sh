@@ -213,7 +213,13 @@ set -eu
 # decoding disposition allowlist) adds 11,264 bytes on Windows amd64 with
 # Go 1.27.5 (18,110,976 -> 18,122,240). No new Go modules. Preserve the
 # 424 bytes of remaining headroom.
-max_bytes=18122664
+# Wave 12 check-family expansion (#228: 12 new parameterized generator/grader
+# families in internal/eval/gen_families_v2.go, 14 new embedded check specs
+# spanning 36 specs / 30 families / 6 families per need, and updated auto/fitting
+# request defaults) adds 90,112 bytes on Windows amd64 with Go 1.27.5
+# (18,122,240 -> 18,212,352). No new Go modules. Preserve the 424 bytes of
+# remaining headroom.
+max_bytes=18212776
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

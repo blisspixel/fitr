@@ -1,0 +1,9 @@
+{
+  "id": "interval_schedule",
+  "kind": "check",
+  "why": "overlapping interval merging across shuffled blocks to identify the earliest free window",
+  "need": "reasoning",
+  "family": "interval_schedule",
+  "params": {},
+  "num_predict": 450
+}

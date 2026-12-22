@@ -1,0 +1,9 @@
+{
+  "id": "tool_schema_disambiguate",
+  "kind": "check",
+  "why": "near-homonym tool disambiguation by verb and exact parameter schema under shuffled tool order",
+  "need": "tool_calling",
+  "family": "tool_schema_disambiguate",
+  "params": {},
+  "num_predict": 300
+}
