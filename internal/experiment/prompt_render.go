@@ -237,24 +237,28 @@ func validatePromptRenderTask(task *PromptRenderTaskPlan, plan PromptRenderPlan,
 }
 
 func counterbalancePromptOrders(n int, seed uint64) []string {
+	return counterbalanceOrders(n, seed, PromptOrderPlainFirst, PromptOrderChatFirst)
+}
+
+func counterbalanceOrders(n int, seed uint64, first, second string) []string {
 	orders := make([]string, n)
 	if n == 1 {
 		if seed%2 == 0 {
-			orders[0] = PromptOrderPlainFirst
+			orders[0] = first
 		} else {
-			orders[0] = PromptOrderChatFirst
+			orders[0] = second
 		}
 		return orders
 	}
 	for i := range n {
 		if i < n/2 {
-			orders[i] = PromptOrderPlainFirst
+			orders[i] = first
 		} else {
-			orders[i] = PromptOrderChatFirst
+			orders[i] = second
 		}
 	}
 	if n%2 == 1 && seed%2 == 1 {
-		orders[n/2] = PromptOrderPlainFirst
+		orders[n/2] = first
 	}
 	rng := randv2.New(randv2.NewPCG(seed, 0x9E3779B97F4A7C15))
 	rng.Shuffle(len(orders), func(i, j int) { orders[i], orders[j] = orders[j], orders[i] })

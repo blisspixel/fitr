@@ -198,7 +198,12 @@ set -eu
 # summary (#229) add 22,016 bytes on Windows amd64 with Go 1.27.5
 # (18,082,816 -> 18,104,832). No new Go modules. Preserve the 424 bytes of
 # remaining headroom.
-max_bytes=18105256
+# Paired grammar-constrained vs unconstrained decoding evaluation
+# (fitr.experiment.decoding.{plan,report}.v1, #231) in internal/experiment
+# adds 512 bytes on Windows amd64 with Go 1.27.5
+# (18,104,832 -> 18,105,344). No new Go modules. Preserve the 424 bytes of
+# remaining headroom.
+max_bytes=18105768
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
