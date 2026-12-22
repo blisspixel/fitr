@@ -52,6 +52,7 @@ const experimentUsage = `usage:
   fitr experiment ab --live --a URL --b URL --artifact PATH --content PATH --depths 256,2048 --rounds 4 [--expected-build PATH] --out FILE
   fitr experiment ab --a LABEL --b LABEL --digest-a SHA256 --digest-b SHA256 --depths 0,32768 --rounds 4 --seed 7 [--plan-out PATH]
   fitr experiment prompt-render --live --endpoint URL --artifact PATH [--thinking disabled] --out FILE
+  fitr experiment decoding --live --endpoint URL --artifact PATH [-k 1] --out FILE
   fitr experiment replay <report.json> [--display MODE]
   fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [--components] [-k N] [--out PATH]
 
@@ -67,42 +68,49 @@ func cmdExperiment(ctx context.Context, args []string) int {
 		fmt.Fprint(os.Stderr, experimentUsage)
 		return exitUsage
 	}
-	switch args[0] {
-	case "-h", "--help", "help":
+	if args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		writeAskedHelp(os.Stdout, experimentUsage)
 		return exitOK
+	}
+	return dispatchExperiment(ctx, args[0], args[1:])
+}
+
+func dispatchExperiment(ctx context.Context, sub string, rest []string) int {
+	switch sub {
 	case "context":
-		return cmdExperimentContext(ctx, args[1:])
+		return cmdExperimentContext(ctx, rest)
 	case "quant":
-		return cmdExperimentQuant(args[1:])
+		return cmdExperimentQuant(rest)
 	case "confirm":
-		return cmdExperimentConfirm(ctx, args[1:])
+		return cmdExperimentConfirm(ctx, rest)
 	case "workload":
-		return cmdExperimentWorkload(ctx, args[1:])
+		return cmdExperimentWorkload(ctx, rest)
 	case "coverage":
-		return cmdWorkloadCoverage(args[1:])
+		return cmdWorkloadCoverage(rest)
 	case "serving":
-		return cmdExperimentServing(ctx, args[1:])
+		return cmdExperimentServing(ctx, rest)
 	case "endpoint":
-		return cmdExperimentEndpoint(ctx, args[1:])
+		return cmdExperimentEndpoint(ctx, rest)
 	case "vllm-counters":
-		return cmdExperimentVLLMCounters(ctx, args[1:])
+		return cmdExperimentVLLMCounters(ctx, rest)
 	case "reference":
-		return cmdExperimentReference(args[1:])
+		return cmdExperimentReference(rest)
 	case "modelset":
-		return cmdExperimentModelSet(args[1:])
+		return cmdExperimentModelSet(rest)
 	case "depth":
-		return runExperimentDepth(ctx, args[1:])
+		return runExperimentDepth(ctx, rest)
 	case "ab":
-		return runExperimentAB(ctx, args[1:])
+		return runExperimentAB(ctx, rest)
 	case "prompt-render":
-		return runExperimentPromptRender(ctx, args[1:])
+		return runExperimentPromptRender(ctx, rest)
+	case "decoding":
+		return runExperimentDecoding(ctx, rest)
 	case "replay":
-		return cmdExperimentReplay(args[1:])
+		return cmdExperimentReplay(rest)
 	case "prefix":
-		return cmdExperimentPrefix(ctx, args[1:])
+		return cmdExperimentPrefix(ctx, rest)
 	default:
-		errPrint("unknown experiment", args[0], "fitr experiment context --help")
+		errPrint("unknown experiment", sub, "fitr experiment context --help")
 		return exitUsage
 	}
 }

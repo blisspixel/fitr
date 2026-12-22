@@ -47,14 +47,23 @@ func cmdExperimentReplay(args []string) int {
 			if r, ok := replayPromptRenderReport(raw); ok {
 				return displayPromptRender(*mode, r)
 			}
+		case experiment.DecodingReportSchema:
+			if r, ok := replayDecodingReport(raw); ok {
+				return displayDecoding(*mode, r)
+			}
 		}
 	}
-	errPrint("invalid, changed or unsealed timing report", "", "use the --out report from fitr experiment depth --live, ab --live, or prompt-render --live")
+	errPrint("invalid, changed or unsealed timing report", "", "use the --out report from fitr experiment depth --live, ab --live, prompt-render --live, or decoding --live")
 	return exitError
 }
 
 func replayPromptRenderReport(raw []byte) (experiment.PromptRenderReport, bool) {
 	rep, err := experiment.ReplayPromptRender(raw)
+	return rep, err == nil
+}
+
+func replayDecodingReport(raw []byte) (experiment.DecodingReport, bool) {
+	rep, err := experiment.ReplayDecodingReport(raw)
 	return rep, err == nil
 }
 

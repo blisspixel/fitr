@@ -430,6 +430,7 @@ of installed RAM as an unconditional model budget.
 | `fitr experiment confirm <model> <model>... --spec decision.json [--ctx N] [-k N] [--min-gap F] [--noise-from result.json]` | seal the selected candidate set and confirm only a separated objective; a timed objective refuses, before inference, a repeat budget that cannot separate the declared gap |
 | `fitr experiment workload <model> [-n 3] [--ctx N] [--workflow pi-workspace]` | run policy-repair, or the pinned pi-workspace session. pi-workspace does not launch Pi |
 | `fitr experiment prompt-render --live --endpoint URL --artifact PATH [--thinking disabled] --out FILE` | test counterbalanced `plain-completion` vs. `chat-template` coding tasks against `llama-server` without changing server defaults |
+| `fitr experiment decoding --live --endpoint URL --artifact PATH [-k 1] --out FILE` | test counterbalanced unconstrained vs. native `json_schema` decoding against `llama-server`, separating syntax validity from semantic accuracy |
 | `fitr experiment serving <model> [--concurrency N] [-n N]` | measure throughput, client queueing, request duration and tail latency at a declared concurrency |
 | `fitr experiment modelset plan\|classify` | seal an ordered set, then derive an unresolved report from one recorded body. It does not contact a runtime or claim co-residency |
 | `fitr experiment reference plan\|run` | seal the frozen external-reference subset, or accept a recorded verifier file after preflight. It does not launch a harness. See [workload evidence](workload-evidence.md#external-reference-pack) |
@@ -1588,24 +1589,50 @@ It cannot establish a better route or more accepted work.
 
 ### Reopen a timing report offline
 
-`fitr experiment replay <report.json>` reads one live depth, paired A/B, or
-prompt-render `--out` file up to 1 MiB. You can move the file to another computer.
+`fitr experiment replay <report.json>` reads one live depth, paired A/B,
+prompt-render, or decoding `--out` file up to 1 MiB. You can move the file to another computer.
 Replay needs no server, original document, model file or separate plan.
 It writes nothing to disk. Use `--display none` for an exit-code check.
 
 Replay verifies the sealed schedule, cache counts, timing arithmetic and
 completion digest. It recomputes the ladder summary and maximum measured
 depth within the limit, checks each ordered sample against its arm and
-recomputes the paired intervals and verdicts, or verifies prompt-rendering arm
-provenance and paired pass counts. A checksum alone cannot prove who ran the
-experiment or whether the observations are true.
+recomputes the paired intervals and verdicts, or verifies prompt-rendering and
+decoding arm outcomes, McNemar paired tests, and sealed digests. A checksum
+alone cannot prove who ran the experiment or whether the observations are true.
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | A complete report checked out. An inconclusive comparison can still be complete. |
-| 4 | The ladder or prompt-render run stopped early. Later steps remain unmeasured. |
+| 4 | The ladder, prompt-render, or decoding run stopped early or recorded an unsupported capability. Later steps remain unmeasured. |
 | 1 | The input is unreadable, inconsistent or unsealed. A plan alone or a discarded A/B run cannot be replayed. |
 | 2 | Supply one report path and a supported display mode. |
+
+### Unconstrained vs. grammar-constrained decoding checks
+
+`fitr experiment decoding` separates JSON schema compliance from semantic
+correctness on a local `llama-server`:
+
+```bash
+fitr experiment decoding --digest sha256:... --build-digest sha256:... --plan-out decoding-plan.json
+fitr experiment decoding --live --endpoint http://127.0.0.1:8080 \
+  --artifact /models/model.gguf -k 1 --out decoding.json
+fitr experiment replay decoding.json
+```
+
+The command seals an alternating `unconstrained` / `constrained` paired
+schedule (`fitr.experiment.decoding.plan.v1`) over generated JSON
+`structured_output` checks before any request. In live mode, it inspects
+`/props`, `/slots`, and runs a bounded 1-token `/completion` `json_schema`
+probe (`capability_unsupported` fails closed with exit `4` if rejected),
+tokenizes prompts via `/tokenize`, and runs token-ID `/completion` with and
+without exact JSON schemas derived without leaking answers. Reports track
+`syntax_valid`, `semantic_pass`, `syntax_repaired_but_semantically_wrong`,
+separate syntax and semantic exact McNemar p-values, Hills-Armitage 2x2
+crossover decode throughput, exact paired permutation, and Hodges-Lehmann
+estimates, and replay offline via `fitr experiment replay`. Grammar
+compliance shows syntax control only, never semantic correctness or agentic
+reliability.
 
 ### Plain completion vs. chat-template coding checks
 
