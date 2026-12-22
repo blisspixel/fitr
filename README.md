@@ -108,6 +108,16 @@ Targeted diagnostic experiments keep tricky variables isolated and replayable:
 - **Plain completion vs. chat-template coding:** separate prompt formatting
   effects from coding ability on `llama-server` with
   `fitr experiment prompt-render` ([usage](docs/usage.md#plain-completion-vs-chat-template-coding-checks)).
+- **Grammar constraints & bounded reasoning traces:** separate JSON syntax
+  compliance from semantic accuracy (`fitr experiment decoding`,
+  [usage](docs/usage.md#unconstrained-vs-grammar-constrained-decoding-checks))
+  and compare `thinking_disabled` vs. bounded `thinking_enabled` runs without
+  hiding starvation or unclosed `<think>` failures (`fitr experiment reasoning`,
+  [usage](docs/usage.md#thinking-disabled-vs-bounded-thinking-enabled-checks)).
+- **Read-only power and thermal telemetry:** add `--power-telemetry` to `fitr run`
+  to sample bounded `nvidia-smi` or Linux GPU `hwmon` sensors and compute energy
+  per verified task only across complete trajectories
+  ([flags](docs/usage.md#flags-worth-knowing)).
 - **Linux AMD GTT inspection:** inspect an idle `llama-server` without running
   a prompt via `fitr device --endpoint http://127.0.0.1:8080`
   ([choosing hardware](docs/choosing-hardware.md#read-linux-listener-counters)).

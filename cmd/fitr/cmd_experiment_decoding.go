@@ -394,6 +394,7 @@ func gradeDecodingCell(
 ) experiment.DecodingObservation {
 	syntaxValid := validateDecodingSyntax(comp.Content, task.schema)
 	semanticPass, _ := task.inst.Grade(comp.Content)
+	truncated := comp.Truncated || comp.StopType == "limit"
 	outcome := "fail"
 	if semanticPass {
 		outcome = "pass"
@@ -404,7 +405,7 @@ func gradeDecodingCell(
 		OrderIndex:     orderIdx,
 		SyntaxValid:    syntaxValid,
 		SemanticPass:   semanticPass,
-		Truncated:      comp.Truncated,
+		Truncated:      truncated,
 		Outcome:        outcome,
 		VerifierDigest: plan.VerifierDigest,
 	}
@@ -412,7 +413,7 @@ func gradeDecodingCell(
 		obs.DecodeTPS = float64(comp.PredictedCount) / (comp.PredictedMS / 1000.0)
 	}
 	if !semanticPass {
-		diag := eval.ClassifyReasoningFailure(comp.Content, "", comp.Truncated)
+		diag := eval.ClassifyReasoningFailure(comp.Content, "", truncated)
 		obs.ReasoningDisposition = diag.Disposition
 		if !syntaxValid {
 			obs.Reason = "invalid_syntax"

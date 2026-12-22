@@ -98,3 +98,17 @@ func TestAbsentTelemetryAndReasoningEmitNothingAndUnavailableShowsReason(t *test
 		}
 	}
 }
+
+func TestTelemetrySanitizesStatusControlChars(t *testing.T) {
+	untrusted := &analysis.Report{
+		PowerThermal: &analysis.PowerThermalSummary{
+			Schema:          device.PowerThermalReceiptSchema,
+			Status:          "partial\x1b[31m\ninjected",
+			DurationSeconds: 1.0,
+		},
+	}
+	text := renderContextTaskResult(t, untrusted)
+	if strings.ContainsRune(text, '\x1b') || strings.Contains(text, "\ninjected") {
+		t.Fatalf("unsanitized control characters leaked from power status:\n%q", text)
+	}
+}

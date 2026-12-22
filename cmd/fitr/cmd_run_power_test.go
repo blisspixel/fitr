@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -187,5 +189,46 @@ func TestFinishPowerTelemetryComputesJoulesPerVerifiedTask(t *testing.T) {
 	pt := run.result.PowerThermal
 	if pt == nil || pt.Status != device.TelemetryStatusComplete || pt.VerifiedTasksCompleted != 2 || pt.JoulesPerVerifiedTask == nil || *pt.JoulesPerVerifiedTask <= 0 {
 		t.Fatalf("unexpected verified-task telemetry receipt: %+v", pt)
+	}
+}
+
+func TestProbeLinuxHwmonDirsPrefersGPUOverTempOnly(t *testing.T) {
+	root := t.TempDir()
+	nvmeDir := filepath.Join(root, "hwmon0")
+	gpuDir := filepath.Join(root, "hwmon1")
+	for _, d := range []string{nvmeDir, gpuDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(dir, name, val string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(val+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(nvmeDir, "name", "nvme")
+	write(nvmeDir, "temp1_input", "42000")
+	write(gpuDir, "name", "amdgpu")
+	write(gpuDir, "power1_average", "180000000")
+	write(gpuDir, "temp1_input", "68000")
+
+	now := time.Date(2026, 12, 22, 6, 0, 0, 0, time.UTC)
+	sample, ok := probeLinuxHwmonDirs([]string{nvmeDir, gpuDir}, now)
+	if !ok || sample.PowerWatts == nil || *sample.PowerWatts != 180 ||
+		sample.TemperatureC == nil || *sample.TemperatureC != 68 {
+		t.Fatalf("expected amdgpu 180W/68C sample, got ok=%v sample=%+v", ok, sample)
+	}
+	if bad, ok := probeLinuxHwmonDirs([]string{nvmeDir}, now); ok {
+		t.Fatalf("expected temp-only non-GPU hwmon dir to be rejected, got %+v", bad)
+	}
+}
+
+func TestCappedBufferOverflowLimitsMemory(t *testing.T) {
+	b := cappedBuffer{max: 16}
+	if _, err := b.Write([]byte("0123456789")); err != nil || b.overflow || b.buf.Len() != 10 {
+		t.Fatalf("under-limit write failed: len=%d overflow=%v err=%v", b.buf.Len(), b.overflow, err)
+	}
+	if _, err := b.Write([]byte("abcdefghi")); err != nil || !b.overflow || b.buf.Len() != 16 || b.buf.String() != "0123456789abcdef" {
+		t.Fatalf("overflow write did not cap cleanly: len=%d overflow=%v val=%q err=%v", b.buf.Len(), b.overflow, b.buf.String(), err)
 	}
 }

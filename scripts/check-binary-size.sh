@@ -234,7 +234,12 @@ set -eu
 # live/offline runner, and offline replay support) add 72,704 bytes on
 # Windows amd64 with Go 1.27.5 (18,345,472 -> 18,418,176). No new Go modules.
 # Preserve the 424 bytes of remaining headroom.
-max_bytes=18418600
+# Wave 16 bug/security hardening (SelectLinuxHwmonPowerThermal GPU-first
+# selection, cappedBuffer bounded nvidia-smi read, stop_type=limit decoding
+# truncation, telemetry status sanitization, and flagExamples help entries)
+# adds 1,536 bytes on Windows amd64 with Go 1.27.5 (18,418,176 -> 18,419,712).
+# No new Go modules. Preserve the 424 bytes of remaining headroom.
+max_bytes=18420136
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

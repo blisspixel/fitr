@@ -196,7 +196,9 @@ func commandFlags(name string) *flag.FlagSet {
 var flagExamples = map[string]string{
 	"advise":                   "fitr advise <model|file.gguf>\n       fitr advise",
 	"doctor":                   "fitr doctor <model> [-n N]",
+	"experiment decoding":      "fitr experiment decoding --live --endpoint URL --artifact PATH [-k 1] --out FILE",
 	"experiment prompt-render": "fitr experiment prompt-render --live --endpoint URL --artifact PATH [--thinking disabled] --out FILE",
+	"experiment reasoning":     "fitr experiment reasoning --live --endpoint URL --artifact PATH [--reasoning-budget 1024] --out FILE",
 	"experiment vllm-counters": "fitr experiment vllm-counters <before.prom> <after.prom> --model NAME --deployment SHA256 --before-at TIME --after-at TIME",
 	"export":                   "fitr export <model>",
 	"fitr":                     "fitr [--display MODE]",
