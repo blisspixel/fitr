@@ -33,28 +33,39 @@ func cmdExperimentReplay(args []string) int {
 		Schema string `json:"schema"`
 	}
 	if json.Unmarshal(raw, &header) == nil {
-		switch header.Schema {
-		case experiment.DepthReportSchema:
-			if r, ok := replayDepth(raw); ok {
-				complete := r.Steps[len(r.Steps)-1].Outcome == "measured"
-				return displayTiming(*mode, r, renderDepthTiming(r), complete)
-			}
-		case experiment.ABReportSchema:
-			if r, ok := replayPair(raw); ok {
-				return displayTiming(*mode, r, renderABTiming(r), true)
-			}
-		case experiment.PromptRenderReportSchema:
-			if r, ok := replayPromptRenderReport(raw); ok {
-				return displayPromptRender(*mode, r)
-			}
-		case experiment.DecodingReportSchema:
-			if r, ok := replayDecodingReport(raw); ok {
-				return displayDecoding(*mode, r)
-			}
+		if code, ok := replayExperimentBySchema(*mode, header.Schema, raw); ok {
+			return code
 		}
 	}
-	errPrint("invalid, changed or unsealed timing report", "", "use the --out report from fitr experiment depth --live, ab --live, prompt-render --live, or decoding --live")
+	errPrint("invalid, changed or unsealed timing report", "", "use the --out report from fitr experiment depth --live, ab --live, prompt-render --live, decoding --live, or reasoning --live")
 	return exitError
+}
+
+func replayExperimentBySchema(mode, schema string, raw []byte) (int, bool) {
+	switch schema {
+	case experiment.DepthReportSchema:
+		if r, ok := replayDepth(raw); ok {
+			complete := r.Steps[len(r.Steps)-1].Outcome == "measured"
+			return displayTiming(mode, r, renderDepthTiming(r), complete), true
+		}
+	case experiment.ABReportSchema:
+		if r, ok := replayPair(raw); ok {
+			return displayTiming(mode, r, renderABTiming(r), true), true
+		}
+	case experiment.PromptRenderReportSchema:
+		if r, ok := replayPromptRenderReport(raw); ok {
+			return displayPromptRender(mode, r), true
+		}
+	case experiment.DecodingReportSchema:
+		if r, ok := replayDecodingReport(raw); ok {
+			return displayDecoding(mode, r), true
+		}
+	case experiment.ReasoningReportSchema:
+		if r, err := experiment.ReplayReasoningReport(raw); err == nil {
+			return displayReasoning(mode, r), true
+		}
+	}
+	return 0, false
 }
 
 func replayPromptRenderReport(raw []byte) (experiment.PromptRenderReport, bool) {

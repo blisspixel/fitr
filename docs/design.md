@@ -362,6 +362,13 @@ changes.
   from semantic correctness (`syntax_repaired_but_semantically_wrong`) across
   counterbalanced unconstrained vs. grammar-constrained runs, and fails closed
   as `capability_unsupported` when an endpoint lacks native grammar support.
+- **Reasoning-budget exhaustion stays distinct from wrong answers.** Paired
+  `fitr.experiment.reasoning.{plan,report}.v1` stays exploratory only, seals
+  rendered prompt token digests for `thinking_disabled` vs. bounded
+  `thinking_enabled` without storing raw prompts or outputs, grades raw
+  completions without stripping `<think>` blocks, and classifies budget
+  starvation, unclosed traces, and thinking loops separately from ordinary
+  semantic errors.
 - **Outbound HTTP and staging checks fail closed.** Production Hugging Face
   fetches reject non-public resolved IP addresses and unsafe HTTPS redirects,
   registry manifest fetches refuse redirects and responses above 1 MiB,

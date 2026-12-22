@@ -431,6 +431,7 @@ of installed RAM as an unconditional model budget.
 | `fitr experiment workload <model> [-n 3] [--ctx N] [--workflow pi-workspace]` | run policy-repair, or the pinned pi-workspace session. pi-workspace does not launch Pi |
 | `fitr experiment prompt-render --live --endpoint URL --artifact PATH [--thinking disabled] --out FILE` | test counterbalanced `plain-completion` vs. `chat-template` coding tasks against `llama-server` without changing server defaults |
 | `fitr experiment decoding --live --endpoint URL --artifact PATH [-k 1] --out FILE` | test counterbalanced unconstrained vs. native `json_schema` decoding against `llama-server`, separating syntax validity from semantic accuracy |
+| `fitr experiment reasoning --live --endpoint URL --artifact PATH [--reasoning-budget 1024] --out FILE` | test counterbalanced `thinking_disabled` (`--num-predict`) vs. bounded `thinking_enabled` (`--reasoning-budget`) across reasoning checks on `llama-server` |
 | `fitr experiment serving <model> [--concurrency N] [-n N]` | measure throughput, client queueing, request duration and tail latency at a declared concurrency |
 | `fitr experiment modelset plan\|classify` | seal an ordered set, then derive an unresolved report from one recorded body. It does not contact a runtime or claim co-residency |
 | `fitr experiment reference plan\|run` | seal the frozen external-reference subset, or accept a recorded verifier file after preflight. It does not launch a harness. See [workload evidence](workload-evidence.md#external-reference-pack) |
@@ -1613,7 +1614,7 @@ alone cannot prove who ran the experiment or whether the observations are true.
 | Exit | Meaning |
 | --- | --- |
 | 0 | A complete report checked out. An inconclusive comparison can still be complete. |
-| 4 | The ladder, prompt-render, or decoding run stopped early or recorded an unsupported capability. Later steps remain unmeasured. |
+| 4 | The ladder, prompt-render, decoding, or reasoning run stopped early or recorded an unsupported capability. Later steps remain unmeasured. |
 | 1 | The input is unreadable, inconsistent or unsealed. A plan alone or a discarded A/B run cannot be replayed. |
 | 2 | Supply one report path and a supported display mode. |
 
@@ -1642,6 +1643,33 @@ crossover decode throughput, exact paired permutation, and Hodges-Lehmann
 estimates, and replay offline via `fitr experiment replay`. Grammar
 compliance shows syntax control only, never semantic correctness or agentic
 reliability.
+
+### Thinking-disabled vs. bounded thinking-enabled checks
+
+`fitr experiment reasoning` measures whether enabling reasoning under an
+explicit token budget improves reasoning accuracy or turns passing answers into
+starvation failures on a local `llama-server`:
+
+```bash
+fitr experiment reasoning --digest sha256:... --build-digest sha256:... --template-digest sha256:... --plan-out reasoning-plan.json
+fitr experiment reasoning --live --endpoint http://127.0.0.1:8080 \
+  --artifact /models/model.gguf --num-predict 300 --reasoning-budget 1024 --out reasoning.json
+fitr experiment replay reasoning.json
+```
+
+Before sending requests, fitr seals a counterbalanced `disabled_first` /
+`enabled_first` schedule (`fitr.experiment.reasoning.plan.v1`) across the
+built-in `reasoning` checks. In live mode it checks `/props` and `/slots`,
+probes `chat_template` / `/apply-template` support (`capability_unsupported`
+exits `4` when template toggling is unavailable), renders both `"disabled"` and
+`"enabled"` prompts via `/apply-template` and `/tokenize`, and runs token-ID
+`/completion` with `--num-predict` (disabled) vs. `--reasoning-budget`
+(enabled). fitr grades raw completions strictly without stripping `<think>`
+tags, classifies truncated/degraded failures as
+`thinking_budget_starvation`, `unclosed_thinking_trace`, or
+`thinking_loop_degeneracy`, tracks `starvation_flipped_to_fail`, exact McNemar
+p-values, and Hills-Armitage crossover, permutation, and Hodges-Lehmann token
+deltas, and replays saved reports offline via `fitr experiment replay`.
 
 ### Plain completion vs. chat-template coding checks
 
