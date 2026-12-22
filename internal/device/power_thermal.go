@@ -228,7 +228,7 @@ func BuildPowerThermalReceipt(windowStart, windowEnd time.Time, samples []PowerT
 		return PowerThermalReceipt{
 			Schema: PowerThermalReceiptSchema, Status: TelemetryStatusUnavailable,
 			WindowStart: startUTC.Format(time.RFC3339Nano), WindowEnd: endUTC.Format(time.RFC3339Nano),
-			DurationSeconds: roundMetric(durSec, 4), VerifiedTasksCompleted: verifiedTasks,
+			DurationSeconds: roundedDurationSeconds(durSec), VerifiedTasksCompleted: verifiedTasks,
 			Reason: "no telemetry samples collected",
 		}, nil
 	}
@@ -286,12 +286,20 @@ func aggregatePowerThermalReceipt(
 	receipt := PowerThermalReceipt{
 		Schema: PowerThermalReceiptSchema, Scope: samples[0].Scope, Source: samples[0].Source,
 		WindowStart: startUTC.Format(time.RFC3339Nano), WindowEnd: endUTC.Format(time.RFC3339Nano),
-		DurationSeconds: roundMetric(durSec, 4), SampleCount: len(samples),
+		DurationSeconds: roundedDurationSeconds(durSec), SampleCount: len(samples),
 		VerifiedTasksCompleted: verifiedTasks,
 	}
 	populateThermalStats(&receipt, samples)
 	populatePowerAndEnergy(&receipt, startUTC, endUTC, samples, times, verifiedTasks)
 	return receipt
+}
+
+func roundedDurationSeconds(durSec float64) float64 {
+	r := roundMetric(durSec, 4)
+	if r <= 0 {
+		return 0.0001
+	}
+	return r
 }
 
 func populateThermalStats(receipt *PowerThermalReceipt, samples []PowerThermalSample) {
@@ -483,7 +491,7 @@ func (s *PowerThermalSampler) Stop(verifiedTasks int) (PowerThermalReceipt, erro
 	s.mu.Lock()
 	samples := append([]PowerThermalSample(nil), s.samples...)
 	s.mu.Unlock()
-	if !windowEnd.After(windowStart) {
+	if windowEnd.Sub(windowStart) < time.Millisecond {
 		windowEnd = windowStart.Add(time.Millisecond)
 	}
 	if len(samples) > 0 {
