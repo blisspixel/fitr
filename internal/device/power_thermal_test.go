@@ -213,3 +213,23 @@ func TestPowerThermalReceiptValidateRejectsTampering(t *testing.T) {
 		}
 	}
 }
+
+func TestPowerThermalSamplerImmediateStopHandlesCoarseClocks(t *testing.T) {
+	s := NewPowerThermalSampler(50*time.Millisecond, func(context.Context) (PowerThermalSample, bool) {
+		w := 55.0
+		return PowerThermalSample{
+			ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
+			Source:     "mock-smi",
+			Scope:      PowerScopeAdapter,
+			PowerWatts: &w,
+		}, true
+	})
+	s.Start(t.Context())
+	receipt, err := s.Stop(4)
+	if err != nil {
+		t.Fatalf("immediate Start+Stop failed: %v", err)
+	}
+	if err := receipt.Validate(); err != nil {
+		t.Fatalf("immediate receipt invalid: %v", err)
+	}
+}

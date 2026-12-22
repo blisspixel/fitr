@@ -199,6 +199,8 @@ type htmlData struct {
 	ContextTasks        *htmlContextTasks
 	TokenAccount        *htmlTokenAccount
 	TokenConditions     *htmlTokenAccount
+	Reasoning           *htmlTelemetrySection
+	PowerThermal        *htmlTelemetrySection
 	Accelerator         string
 	NonAccelerator      string
 	PlacementNote       string
@@ -338,6 +340,22 @@ Do not rank this result against a different device/config ID. Change the GPU, dr
 </table>
 <p class="sub">{{.Reason}}</p>
 <p class="sub">{{.Next}}</p>
+{{end}}
+
+{{with .Reasoning}}
+<h2>Reasoning</h2>
+<table>
+{{range .Rows}}<tr><th class="k">{{.K}}</th><td>{{.V}}</td></tr>{{end}}
+</table>
+<p class="sub">{{.Note}}</p>
+{{end}}
+
+{{with .PowerThermal}}
+<h2>Power and thermal</h2>
+<table>
+{{range .Rows}}<tr><th class="k">{{.K}}</th><td>{{.V}}</td></tr>{{end}}
+</table>
+<p class="sub">{{.Note}}</p>
 {{end}}
 
 {{if .RepeatsWarn}}

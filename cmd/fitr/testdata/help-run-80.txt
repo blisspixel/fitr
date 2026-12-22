@@ -17,6 +17,8 @@ usage: fitr run <model> [--quick|--full|--checks-only]
     Linux when it is available
   --html write a self-contained HTML artifact next to the JSON
   --k repeats per noisy task
+  --power-telemetry sample read-only GPU/adapter power and thermal telemetry
+    during the run (no zero coercion if absent)
   --profile device profile (default: auto-match)
   --pull pull the model first if it is not installed (Ollama; supports hf.co/...
     and Hugging Face repository URLs)

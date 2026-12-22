@@ -483,6 +483,14 @@ func (s *PowerThermalSampler) Stop(verifiedTasks int) (PowerThermalReceipt, erro
 	s.mu.Lock()
 	samples := append([]PowerThermalSample(nil), s.samples...)
 	s.mu.Unlock()
+	if !windowEnd.After(windowStart) {
+		windowEnd = windowStart.Add(time.Millisecond)
+	}
+	if len(samples) > 0 {
+		if lastTS, err := time.Parse(time.RFC3339Nano, samples[len(samples)-1].ObservedAt); err == nil && !windowEnd.After(lastTS) {
+			windowEnd = lastTS.Add(time.Millisecond)
+		}
+	}
 	return BuildPowerThermalReceipt(windowStart, windowEnd, samples, verifiedTasks)
 }
 

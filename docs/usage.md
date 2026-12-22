@@ -404,7 +404,7 @@ of installed RAM as an unconditional model budget.
 |---|---|
 | `fitr` | installed inventory: measured / unproven / incompatible / stale, fit windows, and the one thing to do next on each row |
 | `fitr tailor plan\|start\|status\|resume\|adopt` | one resumable fitting for this machine and this work; see [personal fitting](personal-fitting.md) |
-| `fitr run <model> [--quick\|--full\|--checks-only] [-k N] [--ctx N] [--capacity-budget-gb N\|--capacity-reserve-gb N]` | measure a model; optionally seal an explicit safe-capacity policy before loading; checks-only runs the generated battery for calibration |
+| `fitr run <model> [--quick\|--full\|--checks-only] [-k N] [--ctx N] [--capacity-budget-gb N\|--capacity-reserve-gb N] [--power-telemetry]` | measure a model; optionally seal an explicit safe-capacity policy or sample read-only power/thermal telemetry; checks-only runs the generated battery for calibration |
 | `fitr run <model> --context-tiers <bytes,bytes[,...]> [--ctx N]` | collect one document-task phase at a fixed window instead of the ordinary battery; Ollama only; see [context quality](context-quality.md) |
 | `fitr` / `fitr advise` | Inventory and next steps |
 | `fitr advise <model> [--vram-gb N] [--ctx N] [--load] [--fit]` | Check model fit and show the next step |
@@ -540,6 +540,15 @@ requested gates or component comparison clear. See [source resolution](source-re
   valid explicit reserve. This flag is mutually exclusive with
   `--capacity-budget-gb`. Swap is excluded. Platforms without a defensible
   current-availability reading require the explicit budget form.
+- `--power-telemetry` (run) samples bounded read-only GPU/adapter power and
+  temperature telemetry (`nvidia-smi` CSV or Linux `hwmon`) alongside the run
+  window (`fitr.device.power-thermal.v1`). Absent, unsupported, or interrupted
+  sensors remain `unavailable` or `partial` (`EnergyJoules` and
+  `JoulesPerVerifiedTask` stay `nil` unless full-window power samples cover the
+  boundaries and verified passing tasks `> 0`). Adapter power counters cover
+  the GPU/device adapter only, not whole-system wall energy. `fitr view` and
+  HTML exports also surface load-time `power / thermal` and separated
+  `reasoning` accounting summaries when present.
 - `--load` (advise) loads an Ollama model and reads `/api/ps` so fit includes
   the live resident allocation, including runtime-managed memory beyond
   modeled weights and KV. It requires an explicit `--ctx`; compatibility is
