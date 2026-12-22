@@ -53,6 +53,7 @@ const experimentUsage = `usage:
   fitr experiment ab --a LABEL --b LABEL --digest-a SHA256 --digest-b SHA256 --depths 0,32768 --rounds 4 --seed 7 [--plan-out PATH]
   fitr experiment prompt-render --live --endpoint URL --artifact PATH [--thinking disabled] --out FILE
   fitr experiment decoding --live --endpoint URL --artifact PATH [-k 1] --out FILE
+  fitr experiment reasoning --live --endpoint URL --artifact PATH [--reasoning-budget 1024] --out FILE
   fitr experiment replay <report.json> [--display MODE]
   fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [--components] [-k N] [--out PATH]
 
@@ -105,6 +106,8 @@ func dispatchExperiment(ctx context.Context, sub string, rest []string) int {
 		return runExperimentPromptRender(ctx, rest)
 	case "decoding":
 		return runExperimentDecoding(ctx, rest)
+	case "reasoning":
+		return runExperimentReasoning(ctx, rest)
 	case "replay":
 		return cmdExperimentReplay(rest)
 	case "prefix":

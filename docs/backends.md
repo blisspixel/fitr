@@ -115,8 +115,9 @@ report resident bytes, and a made-up number would be worse than a gap.
 The GPU compute API (CUDA / Metal / Vulkan / ROCm) is read from `/props`
 when the build exposes it, and is part of the device fingerprint: a Vulkan
 run and a CUDA run of the same binary are not comparable. For prompt-render
-experiments (`fitr experiment prompt-render`) and paired grammar-decoding
-experiments (`fitr experiment decoding`), the adapter calls `/apply-template`,
+experiments (`fitr experiment prompt-render`), paired grammar-decoding
+experiments (`fitr experiment decoding`), and paired reasoning-toggle
+experiments (`fitr experiment reasoning`), the adapter calls `/apply-template`,
 `/tokenize`, and token-ID `/completion` (with optional `json_schema`) against
 [llama.cpp b12774](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/tools/server/README.md)
 so plain-completion and template-rendered prompts share one exact token

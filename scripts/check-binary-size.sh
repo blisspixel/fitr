@@ -229,7 +229,12 @@ set -eu
 # rendering for PowerThermal and Reasoning (#229/#232) add 46,592 bytes on
 # Windows amd64 with Go 1.27.5 (18,298,880 -> 18,345,472). No new Go modules.
 # Preserve the 424 bytes of remaining headroom.
-max_bytes=18345896
+# Wave 15 paired thinking-disabled vs bounded thinking-enabled CLI & engine
+# (#229: fitr.experiment.reasoning.{plan,report}.v1, fitr experiment reasoning
+# live/offline runner, and offline replay support) add 72,704 bytes on
+# Windows amd64 with Go 1.27.5 (18,345,472 -> 18,418,176). No new Go modules.
+# Preserve the 424 bytes of remaining headroom.
+max_bytes=18418600
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

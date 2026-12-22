@@ -187,24 +187,9 @@ func runPreparedLiveDecoding(ctx context.Context, client *llamaserver.Client, ab
 func prepareLiveDecoding(
 	ctx context.Context, client *llamaserver.Client, absArtifact string, opts decodingOptions,
 ) (experiment.DecodingPlan, []preparedDecodingTask, record.ModelIdentity, llamaserver.ProbeInfo, int) {
-	name := filepath.Base(absArtifact)
-	identity, err := record.NewModelIdentity(name, name, "llama-server", "llama-server", "", absArtifact, 0)
-	if err != nil {
-		errPrint("could not bind local artifact", err.Error(), "")
-		return experiment.DecodingPlan{}, nil, record.ModelIdentity{}, llamaserver.ProbeInfo{}, exitUnresolved
-	}
-	info, err := client.ProbeInfo(ctx)
-	if err != nil {
-		errPrint("server probe unavailable", err.Error(), "verify llama-server is reachable and serving the artifact")
-		return experiment.DecodingPlan{}, nil, record.ModelIdentity{}, llamaserver.ProbeInfo{}, exitUnresolved
-	}
-	if !filepath.IsAbs(info.ModelPath) || filepath.Clean(info.ModelPath) != absArtifact {
-		errPrint("server model path differs from --artifact", "", "point --artifact to the exact file served by llama-server")
-		return experiment.DecodingPlan{}, nil, record.ModelIdentity{}, llamaserver.ProbeInfo{}, exitUnresolved
-	}
-	if !client.AllIdle(ctx) {
-		errPrint("server slots are busy or unreadable", "", "wait until every llama-server slot is idle")
-		return experiment.DecodingPlan{}, nil, record.ModelIdentity{}, llamaserver.ProbeInfo{}, exitUnresolved
+	identity, info, code := bindIdleLlamaServerArtifact(ctx, client, absArtifact)
+	if code != exitOK {
+		return experiment.DecodingPlan{}, nil, record.ModelIdentity{}, llamaserver.ProbeInfo{}, code
 	}
 	plan, prepared, err := buildLiveDecodingPlan(ctx, client, info, identity.Value, opts)
 	if err != nil {
