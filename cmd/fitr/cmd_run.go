@@ -150,6 +150,7 @@ type runFlags struct {
 	capacityBudgetGB        *float64
 	capacityReserveGB       *float64
 	allowUnsafeExec         *bool
+	powerTelemetry          *bool
 	verbose                 *bool
 	quiet                   countFlag
 	// parsedContextTiers is filled by validateRunFlags so a malformed tier list
@@ -191,6 +192,8 @@ func newRunFlagSet(supplied render.Display) (*flag.FlagSet, *runFlags) {
 		"subtract an explicit reserve from current available memory and seal the exact formula")
 	flags.allowUnsafeExec = fs.Bool("allow-unsafe-exec", false,
 		"run unisolated built-in executable diagnostics; observations remain INCONCLUSIVE")
+	flags.powerTelemetry = fs.Bool("power-telemetry", false,
+		"sample read-only GPU/adapter power and thermal telemetry during the run (no zero coercion if absent)")
 	fs.Var(&flags.quiet, "q", "quiet level")
 	flags.verbose = fs.Bool("v", false, "verbose")
 	return fs, flags
@@ -286,6 +289,7 @@ func buildRunCommand(model string, flags *runFlags, level string, reps int) runC
 			level: level, profile: *flags.profileName, seedSet: *flags.seedSet,
 			reps: reps, checksReps: generatedCheckRepeats(level, *flags.repeats, reps),
 			numCtx: *flags.numCtx, allowUnsafeExec: *flags.allowUnsafeExec,
+			powerTelemetry:    *flags.powerTelemetry,
 			isolatedExec:      level != "checks" && len(flags.parsedContextTiers) == 0 && !*flags.allowUnsafeExec,
 			contextTiers:      flags.parsedContextTiers,
 			capacityBudgetGB:  optionalPositiveFloat(*flags.capacityBudgetGB),
@@ -587,6 +591,8 @@ func executeUnderLease(ctx context.Context, c llm.Backend, model string, opts ru
 	}
 	defer os.RemoveAll(work)
 	started := time.Now()
+	run.startPowerTelemetry()
+	defer run.abortPowerTelemetry()
 	if err := run.measureBattery(work); err != nil {
 		return nil, err
 	}
@@ -595,6 +601,7 @@ func executeUnderLease(ctx context.Context, c llm.Backend, model string, opts ru
 
 type runExecution struct {
 	listener       *listenerObservation
+	powerSampler   *device.PowerThermalSampler
 	ctx            context.Context
 	backend        llm.Backend
 	model          string
@@ -1232,6 +1239,9 @@ func (run *runExecution) complete(started time.Time) (*Result, error) {
 		}
 	}
 	run.result.Scorecard = score.Score(measure(run.result), run.profile)
+	if err := run.finishPowerTelemetry(); err != nil {
+		return nil, fmt.Errorf("seal power-thermal telemetry: %w", err)
+	}
 	if err := run.result.CompleteEvidence(run.profile); err != nil {
 		return nil, fmt.Errorf("seal completed evidence: %w", err)
 	}

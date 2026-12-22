@@ -32,6 +32,7 @@ func (d *textDisplay) resultTokenConditions(w io.Writer, report *analysis.Report
 func setHTMLTokenReceipts(d *htmlData, report *analysis.Report) {
 	d.TokenAccount = htmlTokenAccountFrom(report.TokenAccount)
 	d.TokenConditions = htmlTokenConditionsFrom(report.TokenConditions)
+	setHTMLTelemetry(d, report)
 }
 
 func htmlTokenConditionsFrom(view *analysis.TokenConditions) *htmlTokenAccount {

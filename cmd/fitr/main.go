@@ -561,6 +561,8 @@ type runOpts struct {
 	capacityBudgetGB  *float64
 	capacityReserveGB *float64
 	allowUnsafeExec   bool
+	powerTelemetry    bool
+	powerProbe        func(context.Context) (device.PowerThermalSample, bool)
 	// isolatedExec is set by fitr run. Auto, tailor, role confirmation, and
 	// the context pack leave it false and keep generated code disabled.
 	isolatedExec       bool

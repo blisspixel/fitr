@@ -213,3 +213,44 @@ func TestPowerThermalReceiptValidateRejectsTampering(t *testing.T) {
 		}
 	}
 }
+
+func TestPowerThermalSamplerImmediateStopHandlesCoarseClocks(t *testing.T) {
+	s := NewPowerThermalSampler(50*time.Millisecond, func(context.Context) (PowerThermalSample, bool) {
+		w := 55.0
+		return PowerThermalSample{
+			ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
+			Source:     "mock-smi",
+			Scope:      PowerScopeAdapter,
+			PowerWatts: &w,
+		}, true
+	})
+	s.Start(t.Context())
+	receipt, err := s.Stop(4)
+	if err != nil {
+		t.Fatalf("immediate Start+Stop failed: %v", err)
+	}
+	if err := receipt.Validate(); err != nil {
+		t.Fatalf("immediate receipt invalid: %v", err)
+	}
+}
+
+func TestBuildPowerThermalReceiptSubMillisecondWindow(t *testing.T) {
+	t0 := time.Date(2026, 12, 22, 5, 0, 0, 0, time.UTC)
+	empty, err := BuildPowerThermalReceipt(t0, t0.Add(10*time.Microsecond), nil, 0)
+	if err != nil {
+		t.Fatalf("empty sub-50us receipt build error: %v", err)
+	}
+	if err := empty.Validate(); err != nil {
+		t.Fatalf("empty sub-50us receipt failed Validate(): %v", err)
+	}
+	w := 90.0
+	pop, err := BuildPowerThermalReceipt(t0, t0.Add(10*time.Microsecond), []PowerThermalSample{
+		{ObservedAt: t0.Format(time.RFC3339Nano), Source: "mock", Scope: PowerScopeAdapter, PowerWatts: &w},
+	}, 0)
+	if err != nil {
+		t.Fatalf("populated sub-50us receipt build error: %v", err)
+	}
+	if err := pop.Validate(); err != nil {
+		t.Fatalf("populated sub-50us receipt failed Validate(): %v", err)
+	}
+}

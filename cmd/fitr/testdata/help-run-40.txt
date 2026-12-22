@@ -32,6 +32,10 @@ usage: fitr run <model>
   --html write a self-contained HTML
     artifact next to the JSON
   --k repeats per noisy task
+  --power-telemetry sample read-only
+    GPU/adapter power and thermal
+    telemetry during the run (no zero
+    coercion if absent)
   --profile device profile (default:
     auto-match)
   --pull pull the model first if it is

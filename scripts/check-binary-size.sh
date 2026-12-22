@@ -225,7 +225,11 @@ set -eu
 # Wave 9's decoding engine) adds 86,528 bytes on Windows amd64 with Go 1.27.5
 # (18,212,352 -> 18,298,880). No new Go modules. Preserve the 424 bytes of
 # remaining headroom.
-max_bytes=18299304
+# Wave 14 opt-in --power-telemetry CLI wiring (#232) and terminal/HTML summary
+# rendering for PowerThermal and Reasoning (#229/#232) add 46,592 bytes on
+# Windows amd64 with Go 1.27.5 (18,298,880 -> 18,345,472). No new Go modules.
+# Preserve the 424 bytes of remaining headroom.
+max_bytes=18345896
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
