@@ -286,3 +286,22 @@ func TestExperimentReasoningLiveUnsupportedTemplateFailsClosed(t *testing.T) {
 		t.Fatalf("unsupported replay exit=%d, want %d", replayCode, exitUnresolved)
 	}
 }
+
+func TestExperimentDecodingAndReasoningFlagHelp(t *testing.T) {
+	cases := []struct {
+		sub  string
+		want string
+	}{
+		{"decoding", "usage: fitr experiment decoding --live --endpoint URL --artifact PATH [-k 1] --out FILE"},
+		{"reasoning", "usage: fitr experiment reasoning --live --endpoint URL --artifact PATH [--reasoning-budget 1024] --out FILE"},
+	}
+	for _, tc := range cases {
+		out, stderr, code := captureCommandOutput(t, func() int {
+			return cmdExperiment(t.Context(), []string{tc.sub, "--help"})
+		})
+		norm := strings.Join(strings.Fields(out), " ")
+		if code != exitOK || stderr != "" || !strings.Contains(norm, tc.want) {
+			t.Fatalf("%s --help exit=%d stderr=%s want=%q out=%s", tc.sub, code, stderr, tc.want, out)
+		}
+	}
+}

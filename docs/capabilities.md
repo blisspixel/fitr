@@ -10,7 +10,7 @@ table links the evidence you can collect to its limits.
 |---|---|---|
 | What can I try? | Installed artifacts, evidence age, projected memory by window and a shorter context when supported. | [Inventory and advice](usage.md#advise), [hardware](choosing-hardware.md) |
 | Did it fit? | A sealed capacity policy records the resource domain, timestamped availability, explicit budget or reserve, usable budget formula and component projection. Observed headroom requires matching allocation evidence. | [Capacity policy](usage.md#capacity-policy-for-a-run) |
-| Did it work? | Separate checks for structure, instructions, refusal, tool use and degeneration. Load, first response, prefill, decode, effective context, placement and allocation depend on backend evidence. | [Tasks](tasks.md), [design](design.md) |
+| Did it work? | Separate checks across 36 specs in 30 families for structure, reasoning, instructions, tool calling and restraint, plus optional read-only `--power-telemetry` receipts (`fitr.device.power-thermal.v1`). Load, first response, prefill, decode, effective context, placement and allocation depend on backend evidence. | [Tasks](tasks.md), [design](design.md), [flags](usage.md#flags-worth-knowing) |
 | Is it eligible? | A versioned decision applies declared constraints to sealed results. Missing required evidence keeps eligibility unresolved. | [Decisions](decisions.md) |
 | Which configuration meets my needs? | Guided fitting seals requirements, tasks, context and one capacity policy. Endpoint assessment cannot adopt. Owned fitting needs fresh confirmation. | [Personal fitting](personal-fitting.md), [bounded fitting](auto-mode.md) |
 | Can I keep a selection? | Roles use quality and resource floors, fixed preferences, uncertainty, explicit adoption, expiry checks and validated rollback. | [Roles](roles.md), [confirmation](role-confirmation.md) |
@@ -47,10 +47,14 @@ table links the evidence you can collect to its limits.
   Historical plans retain six checks. The adapter does not launch Pi, and
   a Harbor reward cannot replace the verifier. The Pi process and native
   local-model trial remain open. See [workload evidence](workload-evidence.md).
-- **Serving.** [Concurrent requests](usage.md#serving-experiments) yield a
+- **Serving & `llama-server` mechanism isolation.** [Concurrent requests](usage.md#serving-experiments) yield a
   separate report outside ordinary rankings. [Model-set plans](usage.md#model-set-experiments)
   require one simultaneous observation to establish co-residency. See also
   [depth measurements and paired prefill comparisons](usage.md#depth-ladder-and-counterbalanced-ab-plans),
+  [grammar-constrained decoding checks](usage.md#unconstrained-vs-grammar-constrained-decoding-checks)
+  (`fitr experiment decoding`),
+  [bounded thinking-toggle checks](usage.md#thinking-disabled-vs-bounded-thinking-enabled-checks)
+  (`fitr experiment reasoning`),
   [saved vLLM counters](usage.md#saved-vllm-counter-windows) and
   [runtime buffer audits](usage.md#advise).
 

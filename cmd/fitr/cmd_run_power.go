@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"os/exec"
 	"path/filepath"
@@ -95,16 +96,35 @@ func defaultPowerThermalProbe(ctx context.Context) (device.PowerThermalSample, b
 	return device.PowerThermalSample{}, false
 }
 
+type cappedBuffer struct {
+	max      int
+	buf      bytes.Buffer
+	overflow bool
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	if rem := c.max - c.buf.Len(); rem > 0 {
+		if len(p) <= rem {
+			_, _ = c.buf.Write(p)
+			return len(p), nil
+		}
+		_, _ = c.buf.Write(p[:rem])
+	}
+	c.overflow = true
+	return len(p), nil
+}
+
 func probeNvidiaSMIPowerThermal(ctx context.Context) (device.PowerThermalSample, bool) {
 	// Fixed literal arguments only; nvidia-smi emits read-only CSV metrics.
 	cmd := exec.CommandContext(ctx, "nvidia-smi",
 		"--query-gpu=power.draw,power.limit,temperature.gpu,clocks_event_reasons.hw_thermal_slowdown,clocks_event_reasons.hw_power_brake_slowdown",
 		"--format=csv,noheader,nounits")
-	out, err := cmd.Output()
-	if err != nil || len(out) == 0 || len(out) > 64*1024 {
+	buf := cappedBuffer{max: 64 * 1024}
+	cmd.Stdout = &buf
+	if err := cmd.Run(); err != nil || buf.overflow || buf.buf.Len() == 0 {
 		return device.PowerThermalSample{}, false
 	}
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	lines := strings.Split(strings.TrimSpace(buf.buf.String()), "\n")
 	now := time.Now().UTC()
 	for _, line := range lines[:min(len(lines), 16)] {
 		if sample, ok := device.ParseNvidiaSMICSV(strings.TrimSpace(line), now); ok {
@@ -120,11 +140,9 @@ func probeLinuxHwmonPowerThermal() (device.PowerThermalSample, bool) {
 		return device.PowerThermalSample{}, false
 	}
 	slices.Sort(dirs)
-	now := time.Now().UTC()
-	for _, dir := range dirs[:min(len(dirs), 32)] {
-		if sample, ok := device.ReadLinuxHwmonPowerThermal(dir, now); ok {
-			return sample, true
-		}
-	}
-	return device.PowerThermalSample{}, false
+	return probeLinuxHwmonDirs(dirs[:min(len(dirs), 32)], time.Now().UTC())
+}
+
+func probeLinuxHwmonDirs(dirs []string, now time.Time) (device.PowerThermalSample, bool) {
+	return device.SelectLinuxHwmonPowerThermal(dirs, now)
 }

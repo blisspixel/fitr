@@ -178,6 +178,61 @@ func ReadLinuxHwmonPowerThermal(hwmonDir string, observedAt time.Time) (PowerThe
 	return sample, true
 }
 
+// SelectLinuxHwmonPowerThermal picks the most relevant GPU/adapter hwmon
+// directory from candidate paths, preferring GPU drivers with power counters
+// and never treating temp-only non-GPU sensors (nvme, acpitz, Wi-Fi) as GPU
+// adapter telemetry.
+func SelectLinuxHwmonPowerThermal(dirs []string, observedAt time.Time) (PowerThermalSample, bool) {
+	if observedAt.IsZero() {
+		return PowerThermalSample{}, false
+	}
+	var (
+		gpuTempOnly   PowerThermalSample
+		hasGPUTemp    bool
+		otherPower    PowerThermalSample
+		hasOtherPower bool
+	)
+	for _, dir := range dirs {
+		sample, ok := ReadLinuxHwmonPowerThermal(dir, observedAt)
+		if !ok {
+			continue
+		}
+		isGPU := isLinuxGPUHwmonName(readLinuxHwmonName(dir))
+		if isGPU && sample.PowerWatts != nil {
+			return sample, true
+		}
+		if isGPU && !hasGPUTemp {
+			gpuTempOnly, hasGPUTemp = sample, true
+		} else if !isGPU && sample.PowerWatts != nil && !hasOtherPower {
+			otherPower, hasOtherPower = sample, true
+		}
+	}
+	if hasGPUTemp {
+		return gpuTempOnly, true
+	}
+	if hasOtherPower {
+		return otherPower, true
+	}
+	return PowerThermalSample{}, false
+}
+
+func readLinuxHwmonName(dir string) string {
+	b, err := boundedio.ReadFile(filepath.Join(dir, "name"), 128)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(string(b)))
+}
+
+func isLinuxGPUHwmonName(name string) bool {
+	switch name {
+	case "amdgpu", "nouveau", "radeon", "xe", "i915":
+		return true
+	default:
+		return false
+	}
+}
+
 func readHwmonPower(dir string) *float64 {
 	b, err := boundedio.ReadFile(filepath.Join(dir, "power1_average"), maxHwmonFileBytes)
 	if err == nil {

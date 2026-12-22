@@ -48,7 +48,7 @@ See [shipped history](docs/shipped-history.md) for previous releases and
 |---|---|---|
 | Released | [0.11.33](docs/release-acceptance.md#01133-release-receipt) | Inspect Linux DRM client and adapter GTT separately and reject incomplete peak evidence. |
 | Prerelease on hold | [0.11.34](docs/release-acceptance.md#windows-release-hold-for-01134) | [Workload verification](docs/release-acceptance.md#workload-checks-for-01134) passed its code gates. Windows amd64 release acceptance is withheld after a Defender quarantine. |
-| Now | 0.11 | Rows 7 and 8 stay open for those live checks. Prompt-rendering provenance (`prompt_rendering` analysis) and the counterbalanced `fitr experiment prompt-render` experiment + offline replay ([#220](https://github.com/blisspixel/fitr/issues/220)) are merged and verified in CI, with live local-hardware runs open. The model-set simultaneous observation, spill and eviction receipt, and exact-context OTHER stay open. A derived requalification report on main names the claims a changed installation leaves stale. `fitr discover requalify` prints that report from an operator-supplied document or two sealed run records without reading the host. Source-claim extraction, an owned download, and binding a listening daemon remain open. See [discovery](docs/discovery.md). The configuration account names the reading on each present start-time knob. A listener-environment copy is not a restore source. fitr does not restore a value. |
+| Now | 0.11 | Rows 7 and 8 stay open for those live checks. Prompt-rendering provenance (`prompt_rendering` analysis) and the counterbalanced `fitr experiment prompt-render`, `fitr experiment decoding` ([#231](https://github.com/blisspixel/fitr/issues/231)), and `fitr experiment reasoning` ([#229](https://github.com/blisspixel/fitr/issues/229)) experiments + offline replay are merged and verified in CI, with live local-hardware runs open. The built-in generated check battery now spans 36 specs across 30 families ([#228](https://github.com/blisspixel/fitr/issues/228)); opt-in `--power-telemetry` receipt capture and rendering ([#232](https://github.com/blisspixel/fitr/issues/232)), ChaCha8 confirmation ordering + crossover/permutation/Holm/Mann-Kendall inference, replayable exploration curtailment + hybrid trust-bundle rotation, and the exact-rational sequential betting engine in `internal/stats` ([#230](https://github.com/blisspixel/fitr/issues/230), opt-in CLI workflow wiring open) are in place on main. The model-set simultaneous observation, spill and eviction receipt, and exact-context OTHER stay open. A derived requalification report on main names the claims a changed installation leaves stale. `fitr discover requalify` prints that report from an operator-supplied document or two sealed run records without reading the host. Source-claim extraction, an owned download, and binding a listening daemon remain open. See [discovery](docs/discovery.md). The configuration account names the reading on each present start-time knob. A listener-environment copy is not a restore source. fitr does not restore a value. |
 | Then | 1.0 | A clean-machine, evidence-backed local decision system with native acceptance |
 | Later | Trust C | Stronger confinement, release provenance, and calibrated profile provenance |
 | Later | Discovery and disk ownership | Research citations and a pull-ownership record, then a non-ranked catalog. A delete path waits on that record. Download plans, screening, and runtime profiles already ship. |
@@ -697,7 +697,7 @@ preflight is in [doctor](docs/doctor.md).
 
 | Limitation | Consequence |
 |---|---|
-| 22 generated task specs across 16 families and five needs | Uncertainty is per need and cluster-aware. Unrelated outcomes are never combined into a global quality sample or resolution claim. Thin evidence remains INCONCLUSIVE. |
+| 36 generated task specs across 30 families and five needs | Uncertainty is per need and cluster-aware. Unrelated outcomes are never combined into a global quality sample or resolution claim. Thin evidence remains INCONCLUSIVE. |
 | OpenAI-compatible timings are client-derived | Usage supplies token counts, but the generic protocol does not expose server timing receipts. |
 | Two device profiles | `lappy` is calibrated; `default` is explicitly uncalibrated. No hardware SKU gates are invented from names. |
 | Device detection is probe-derived | Vendor tools and OS inventories disagree about what a GPU is. The fingerprint is only as good as the probe, which is why device identity gets its own gate. |
@@ -1013,7 +1013,7 @@ criteria in [discovery](docs/discovery.md); the inbox alone is not auto mode.
       only after explicit confirmation. Default to a dry run with network,
       disk, wall-time, thermal, and external-cost budgets.
 - [ ] **Report only what the instrument resolves.** The default generated
-      battery spans 22 task specs, 16 families, and five independent needs.
+      battery spans 36 task specs, 30 families, and five independent needs.
       Each need has its own interval and gate; there is no defensible global
       quality denominator. Throughput is a different instrument: k=3 on one
       device measured decode at a 1.6 percent coefficient of variation. An

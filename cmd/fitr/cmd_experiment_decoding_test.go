@@ -12,6 +12,7 @@ import (
 
 	"github.com/blisspixel/fitr/internal/eval"
 	"github.com/blisspixel/fitr/internal/experiment"
+	"github.com/blisspixel/fitr/internal/llamaserver"
 )
 
 func TestDecodingTaskSchemaAndSyntaxSupersetOfSemanticPass(t *testing.T) {
@@ -361,5 +362,30 @@ func TestExperimentDecodingLiveUnsupportedGrammarFailsClosedAndReplays(t *testin
 	})
 	if replayCode != exitUnresolved || replayOut != out {
 		t.Fatalf("unsupported replay exit=%d, want %d", replayCode, exitUnresolved)
+	}
+}
+
+func TestGradeDecodingCellTreatsLimitStopAsTruncated(t *testing.T) {
+	spec, err := eval.LoadSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := buildDecodingTasks(spec, 7, 1)
+	if err != nil || len(tasks) == 0 {
+		t.Fatalf("buildDecodingTasks err=%v len=%d", err, len(tasks))
+	}
+	task := tasks[0]
+	plan := experiment.DecodingPlan{VerifierDigest: "sha256:" + strings.Repeat("a", 64)}
+	comp := llamaserver.TokenCompletion{
+		Content:        "<think>still reasoning",
+		StopType:       "limit",
+		Truncated:      false,
+		PredictedCount: 300,
+		PredictedMS:    1000,
+	}
+	obs := gradeDecodingCell(plan, task, experiment.DecodingConditionUnconstrained, 1, comp)
+	if !obs.Truncated || obs.ReasoningDisposition != eval.ReasoningUnclosedTrace {
+		t.Fatalf("stop_type=limit with Truncated=false got Truncated=%v Disposition=%q, want truncated unclosed_thinking_trace",
+			obs.Truncated, obs.ReasoningDisposition)
 	}
 }

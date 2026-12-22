@@ -80,7 +80,7 @@ func htmlPowerThermalFrom(pt *analysis.PowerThermalSummary) *htmlTelemetrySectio
 }
 
 func powerThermalRows(pt *analysis.PowerThermalSummary) []htmlKV {
-	meta := pt.Status
+	meta := SingleLine(pt.Status)
 	if src := powerThermalSourceLabel(pt); src != "" {
 		meta += fmt.Sprintf(" (%s, %.1fs, %d sample(s))", src, pt.DurationSeconds, pt.SampleCount)
 	} else {

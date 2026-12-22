@@ -85,6 +85,47 @@ func TestReadLinuxHwmonPowerThermal(t *testing.T) {
 	}
 }
 
+func TestSelectLinuxHwmonPrefersGPUOverTempOnlySensors(t *testing.T) {
+	ts := time.Date(2026, 12, 22, 6, 0, 0, 0, time.UTC)
+	root := t.TempDir()
+	mk := func(rel, name string, files map[string]string) string {
+		dir := filepath.Join(root, rel)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if name != "" {
+			if err := os.WriteFile(filepath.Join(dir, "name"), []byte(name+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for k, v := range files {
+			if err := os.WriteFile(filepath.Join(dir, k), []byte(v+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	nvme := mk("hwmon0", "nvme", map[string]string{"temp1_input": "42000"})
+	acpitz := mk("hwmon1", "acpitz", map[string]string{"temp1_input": "48000"})
+	gpuTempOnly := mk("hwmon2", "i915", map[string]string{"temp1_input": "59000"})
+	amdgpu := mk("hwmon3", "amdgpu", map[string]string{"power1_average": "180000000", "temp1_input": "68000"})
+
+	got, ok := SelectLinuxHwmonPowerThermal([]string{nvme, acpitz, gpuTempOnly, amdgpu}, ts)
+	if !ok || got.PowerWatts == nil || *got.PowerWatts != 180 || got.TemperatureC == nil || *got.TemperatureC != 68 {
+		t.Fatalf("expected amdgpu 180W/68C, got ok=%v sample=%+v", ok, got)
+	}
+	if _, ok := SelectLinuxHwmonPowerThermal([]string{nvme, acpitz}, ts); ok {
+		t.Fatal("temp-only non-GPU hwmon directories must not be accepted as adapter telemetry")
+	}
+	if gpuOnly, ok := SelectLinuxHwmonPowerThermal([]string{nvme, gpuTempOnly}, ts); !ok || gpuOnly.TemperatureC == nil || *gpuOnly.TemperatureC != 59 {
+		t.Fatalf("expected GPU temp-only fallback when no GPU power exists, got ok=%v sample=%+v", ok, gpuOnly)
+	}
+	otherPower := mk("hwmon4", "power_meter", map[string]string{"power1_input": "95000000"})
+	if pow, ok := SelectLinuxHwmonPowerThermal([]string{nvme, otherPower}, ts); !ok || pow.PowerWatts == nil || *pow.PowerWatts != 95 {
+		t.Fatalf("expected non-GPU power fallback when no GPU sensor exists, got ok=%v sample=%+v", ok, pow)
+	}
+}
+
 func TestBuildPowerThermalReceiptTrapezoidAndFailClosed(t *testing.T) {
 	t0 := time.Date(2026, 12, 22, 1, 0, 0, 0, time.UTC)
 	t1 := t0.Add(10 * time.Second)
