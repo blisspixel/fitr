@@ -357,6 +357,11 @@ changes.
   template-rendered vs. plain-completion provenance in `fitr.analysis.run.v1`,
   and `fitr experiment prompt-render` tests formatting sensitivity in its own
   sealed report on `llama-server` rather than blending raw and templated scores.
+- **Grammar constraints measure syntax, not semantic competence.** Paired
+  `fitr.experiment.decoding.{plan,report}.v1` keeps syntax validity separate
+  from semantic correctness (`syntax_repaired_but_semantically_wrong`) across
+  counterbalanced unconstrained vs. grammar-constrained runs, and fails closed
+  as `capability_unsupported` when an endpoint lacks native grammar support.
 - **Outbound HTTP and staging checks fail closed.** Production Hugging Face
   fetches reject non-public resolved IP addresses and unsafe HTTPS redirects,
   registry manifest fetches refuse redirects and responses above 1 MiB,
