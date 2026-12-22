@@ -37,7 +37,7 @@ baseline that clustered intervals are not allowed to narrow.
 
 ## 2. Uncertainty belongs to each need
 
-The current battery contains 22 generated checks across 16 families. Those
+The current battery contains 36 generated checks across 30 families. Those
 checks do not measure one exchangeable property. Structured output, exact
 instructions, reasoning, tool calling, and tool restraint are independent
 product questions with different gates and different family structures.
@@ -56,7 +56,7 @@ need.
 
 ## 2a. Need-level pooling is clustered by family
 
-The generated checks are 22 task specs across 16 families, not 22 iid draws
+The generated checks are 36 task specs across 30 families, not 36 iid draws
 of one skill.
 `json_object` and `csv_strict` both feed `structured_output`, but a model
 that emits valid objects and broken CSV is not a 15/16 Bernoulli process.
@@ -100,16 +100,18 @@ properties of family count rather than `-k`:
 
 | Target | Minimum independent families | Current shipped counts |
 |---|---|---|
-| Establish a need-level rate floor (not single-family) | 2 | `structured_output` 5, `reasoning` 4, `instruction_precision` 3, `tool_calling` 3, `tool_restraint` 1 |
-| Paired exact sign test can reach `p < 0.05` (`2^(1-n)`) | 6 (`p = 0.03125`; at 5, min `p = 0.0625`) | No shipped need yet reaches 6 |
+| Establish a need-level rate floor (not single-family) | 2 | `structured_output` 6, `reasoning` 6, `instruction_precision` 6, `tool_calling` 6, `tool_restraint` 6 |
+| Paired exact sign test can reach `p < 0.05` (`2^(1-n)`) | 6 (`p = 0.03125`; at 5, min `p = 0.0625`) | All 5 shipped needs reach 6 (`36` specs across `30` families total) |
 | Perfect need clears `0.75` gate (equal families of 10) | 12 (`Lo = 0.7575`) | None yet |
 | Perfect need clears `0.90` gate (equal families of 10) | 35 (`Lo = 0.9011`) | None yet |
 
-`tool_restraint` currently has three specs that share one declared family
-(`tool_irrelevance`), so a rate requirement on `tool_restraint` stays
-unresolved/inconclusive until additional independent restraint families exist.
-`role init`, `compare`, and `experiment quant` disclose this family ceiling
-instead of inviting long `-k` runs that cannot separate.
+All five shipped needs now declare six independent families, clearing both
+the single-family rate floor (`>= 2`) and the paired exact sign test floor
+(`>= 6`, `p = 0.03125`) without relaxing `rho = 1`. Clearing a strict absolute
+rate gate (`0.75` or `0.90`) at `alpha = 0.05` under fixed `rho = 1` still
+requires 12 or 35 equal families respectively; `role init`, `compare`, and
+`experiment quant` continue to disclose any family ceiling when a custom or
+subset check pack falls below these thresholds.
 
 A family whose own Wilson interval lies entirely below the gate cannot
 let the need PASS. Reasoning checks observed while executable coding is

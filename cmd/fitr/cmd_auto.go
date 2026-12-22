@@ -114,8 +114,8 @@ func parseAutoCommand(args []string) (autoCommand, int, bool) {
 		fs.IntVar(&c.repeats, "k", 3, "fixed repeats per noisy task and generated check")
 		fs.DurationVar(&c.wall, "max-wall", 2*time.Hour, "whole-session wall allowance, including downtime")
 		fs.DurationVar(&c.confirmationWall, "confirmation-wall", time.Hour, "time protected from exploration")
-		fs.Int64Var(&c.limits.MaxRequests, "max-requests", 600, "actual inference attempts, including retries")
-		fs.Int64Var(&c.limits.MaxRequestedOutputTokens, "max-requested-output-tokens", 250000, "sum of reserved output caps")
+		fs.Int64Var(&c.limits.MaxRequests, "max-requests", 860, "actual inference attempts, including retries")
+		fs.Int64Var(&c.limits.MaxRequestedOutputTokens, "max-requested-output-tokens", 300000, "sum of reserved output caps")
 		fs.IntVar(&c.limits.MaxPoints, "max-points", 8, "candidate point attempt ceiling")
 		fs.StringVar(&tierText, "context-tiers", "", "two to four increasing document sizes in bytes; required with a usable-context floor")
 	}

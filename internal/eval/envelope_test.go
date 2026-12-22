@@ -28,7 +28,7 @@ func TestRequestEnvelopeCurrentFullBattery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.MaxRequests != 124 || plan.MaxRequestedOutputTokens != 44941 {
+	if plan.MaxRequests != 190 || plan.MaxRequestedOutputTokens != 64141 {
 		t.Fatalf("full reservation = %d requests / %d output", plan.MaxRequests, plan.MaxRequestedOutputTokens)
 	}
 	for _, phase := range plan.Phases {

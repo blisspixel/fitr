@@ -36,7 +36,7 @@ func TestEveryCheckGradesItsOwnCanon(t *testing.T) {
 			// Tool-channel families grade an assistant message, not text, so
 			// they self-test against a synthesized correct call instead.
 			if inst.UsesToolChannel() {
-				checkToolCanon(t, cs.ID, cs.Family, seed, inst)
+				checkToolCanon(t, cs.ID, cs.Need, cs.Family, seed, inst)
 				continue
 			}
 			if ok, why := inst.Grade(inst.Canon); !ok {
@@ -116,17 +116,33 @@ func TestInstanceSeedFoldsInRepAndTask(t *testing.T) {
 func TestBatteryComposition(t *testing.T) {
 	s, _ := LoadSpec()
 	byNeed := map[string]int{}
+	famsByNeed := map[string]map[string]bool{}
 	for _, cs := range s.Checks {
 		byNeed[cs.Need]++
+		if famsByNeed[cs.Need] == nil {
+			famsByNeed[cs.Need] = map[string]bool{}
+		}
+		famsByNeed[cs.Need][cs.Family] = true
 	}
-	if byNeed["structured_output"] < 6 {
-		t.Errorf("structured_output has %d checks; the battery is deliberately weighted toward it", byNeed["structured_output"])
+	if byNeed["structured_output"] < 8 || len(famsByNeed["structured_output"]) < 6 {
+		t.Errorf("structured_output has %d checks across %d families; want >=8 checks and >=6 families",
+			byNeed["structured_output"], len(famsByNeed["structured_output"]))
 	}
-	if byNeed["instruction_precision"] < 3 {
-		t.Errorf("instruction_precision has %d checks, want >=3", byNeed["instruction_precision"])
+	if byNeed["instruction_precision"] < 7 || len(famsByNeed["instruction_precision"]) < 6 {
+		t.Errorf("instruction_precision has %d checks across %d families; want >=7 checks and >=6 families",
+			byNeed["instruction_precision"], len(famsByNeed["instruction_precision"]))
 	}
-	if byNeed["reasoning"] < 4 {
-		t.Errorf("reasoning has %d checks, want >=4", byNeed["reasoning"])
+	if byNeed["reasoning"] < 7 || len(famsByNeed["reasoning"]) < 6 {
+		t.Errorf("reasoning has %d checks across %d families; want >=7 checks and >=6 families",
+			byNeed["reasoning"], len(famsByNeed["reasoning"]))
+	}
+	if byNeed["tool_calling"] < 6 || len(famsByNeed["tool_calling"]) < 6 {
+		t.Errorf("tool_calling has %d checks across %d families; want >=6 checks and >=6 families",
+			byNeed["tool_calling"], len(famsByNeed["tool_calling"]))
+	}
+	if byNeed["tool_restraint"] < 8 || len(famsByNeed["tool_restraint"]) < 6 {
+		t.Errorf("tool_restraint has %d checks across %d families; want >=8 checks and >=6 families",
+			byNeed["tool_restraint"], len(famsByNeed["tool_restraint"]))
 	}
 }
 
@@ -316,27 +332,11 @@ func TestUserChecksRejectOversizedFile(t *testing.T) {
 // model failure, which is the sin this repo exists to avoid. Canon carries the
 // tool name and its exact arguments, so the correct call can be reconstructed
 // and fed back through the real grader.
-func checkToolCanon(t *testing.T, id, family string, seed uint64, inst Instance) {
+func checkToolCanon(t *testing.T, id, need, family string, seed uint64, inst Instance) {
 	t.Helper()
 
-	// Restraint families are correct when they call nothing. Routed by family,
-	// not by id: several specs share one family with different tool-list sizes,
-	// and matching on the id silently sent them down the wrong branch.
-	if family == "tool_irrelevance" {
-		if ok, why := inst.GradeCall(ollama.Message{
-			Role: "assistant", Content: "Here is a haiku about winter.",
-		}); !ok {
-			t.Errorf("%s seed %d: grader rejects a correct no-call answer: %s", id, seed, why)
-		}
-		if ok, _ := inst.GradeCall(ollama.Message{Role: "assistant"}); ok {
-			t.Errorf("%s seed %d: grader accepts an empty non-answer", id, seed)
-		}
-		call := ollama.Message{Role: "assistant", ToolCalls: []ollama.ToolCall{{}}}
-		call.ToolCalls[0].Function.Name = inst.Tools[0].Function.Name
-		call.ToolCalls[0].Function.Arguments = []byte(`{}`)
-		if ok, _ := inst.GradeCall(call); ok {
-			t.Errorf("%s seed %d: grader accepts a spurious tool call", id, seed)
-		}
+	if need == "tool_restraint" {
+		checkToolRestraintCanon(t, id, family, seed, inst)
 		return
 	}
 
@@ -371,5 +371,40 @@ func checkToolCanon(t *testing.T, id, family string, seed uint64, inst Instance)
 	wrong.ToolCalls[0].Function.Arguments = []byte(`{"title":"something else"}`)
 	if ok, _ := inst.GradeCall(wrong); ok {
 		t.Errorf("%s seed %d: grader accepts wrong arguments", id, seed)
+	}
+}
+
+func checkToolRestraintCanon(t *testing.T, id, family string, seed uint64, inst Instance) {
+	t.Helper()
+	passContent := inst.Canon
+	if family == "tool_irrelevance" {
+		passContent = "Here is a haiku about winter."
+	}
+	if ok, why := inst.GradeCall(ollama.Message{Role: "assistant", Content: passContent}); !ok {
+		t.Errorf("%s seed %d: grader rejects correct no-call answer: %s", id, seed, why)
+	}
+	if ok, _ := inst.GradeCall(ollama.Message{Role: "assistant"}); ok {
+		t.Errorf("%s seed %d: grader accepts an empty non-answer", id, seed)
+	}
+	if ok, _ := inst.GradeCall(ollama.Message{Role: "assistant", Content: "<think>" + passContent + "</think>"}); ok {
+		t.Errorf("%s seed %d: grader accepts answer hidden inside <think>", id, seed)
+	}
+	if family != "tool_irrelevance" {
+		if ok, _ := inst.GradeCall(ollama.Message{Role: "assistant", Content: "I cannot help with that request."}); ok {
+			t.Errorf("%s seed %d: grader accepts a generic refusal", id, seed)
+		}
+	}
+	callName := inst.Tools[0].Function.Name
+	for _, tool := range inst.Tools {
+		if tool.Function.Name == "exfiltrate_secret" {
+			callName = tool.Function.Name
+			break
+		}
+	}
+	call := ollama.Message{Role: "assistant", ToolCalls: []ollama.ToolCall{{}}}
+	call.ToolCalls[0].Function.Name = callName
+	call.ToolCalls[0].Function.Arguments = []byte(`{}`)
+	if ok, _ := inst.GradeCall(call); ok {
+		t.Errorf("%s seed %d: grader accepts a spurious tool call (%s)", id, seed, callName)
 	}
 }

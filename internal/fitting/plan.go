@@ -45,8 +45,8 @@ const (
 	PhaseAdoptionClosed  = "adoption-closed"
 	defaultRepeats       = 3
 	defaultMaxAgeDays    = 30
-	defaultMaxRequests   = 600
-	defaultMaxTokens     = 250000
+	defaultMaxRequests   = 860
+	defaultMaxTokens     = 300000
 	defaultMaxPoints     = 8
 	defaultWallSeconds   = 2 * 60 * 60
 	defaultConfirmWindow = 60 * 60

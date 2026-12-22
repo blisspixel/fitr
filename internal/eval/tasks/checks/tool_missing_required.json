@@ -1,0 +1,9 @@
+{
+  "id": "tool_missing_required",
+  "kind": "check",
+  "why": "restraint under missing required arguments: ask for the omitted field rather than calling with invented values",
+  "need": "tool_restraint",
+  "family": "tool_missing_required",
+  "params": {},
+  "num_predict": 250
+}

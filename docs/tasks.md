@@ -52,12 +52,13 @@ as INCONCLUSIVE while retaining the older ANOVA cluster estimator. New results
 use `fitr.scoring.policy.v10`, which fixes intra-cluster correlation at `rho = 1`
 before the run so need intervals stay monotone in passes.
 
-Shipped generated checks currently span 22 specs across 16 families:
-`structured_output` (5 families), `reasoning` (4), `instruction_precision` (3),
-`tool_calling` (3), and `tool_restraint` (1, shared across three irrelevance
-specs). Paired family sign tests need at least 6 families (`p = 0.03125`);
-clearing a 0.75 or 0.90 rate gate with perfect outcomes requires about 12 or
-35 equal families respectively (see `docs/statistics.md`).
+Shipped generated checks currently span 36 specs across 30 families:
+`structured_output` (6 families, 8 specs), `reasoning` (6 families, 7 specs),
+`instruction_precision` (6 families, 7 specs), `tool_calling` (6 families, 6
+specs), and `tool_restraint` (6 families, 8 specs). Paired family sign tests
+need at least 6 families (`p = 0.03125`), which all five needs now clear;
+clearing a 0.75 or 0.90 absolute rate gate with perfect outcomes still requires
+about 12 or 35 equal families respectively (see `docs/statistics.md`).
 
 `--allow-unsafe-exec` is a separate path. It preflights the interpreter and
 requires a successful exit plus an exact final verifier receipt, but generated
@@ -129,14 +130,23 @@ The difference matters because the most-reported local tool failure is not bad
 JSON. It is a perfectly well-formed call arriving in `content` with a normal
 stop reason, which the model never routed through the tool channel. To an agent
 harness that is silence; to a text grader it is indistinguishable from an
-answer. Four generated families run through the real channel:
+answer. Twelve generated families run through the real tool channel (six for
+`tool_calling` and six for `tool_restraint`):
 
 | Family | Need | Asks |
 |---|---|---|
 | `tool_call` | `tool_calling` | one tool, exact arguments, computed from the prompt |
 | `tool_call_strict` | `tool_calling` | adds a closed enum and a bounded integer, so a syntactically perfect call can still be wrong |
 | `tool_fanout` | `tool_calling` | the right tool among 12 plausible neighbours, shuffled so calling the first one never passes |
+| `tool_args_exact` | `tool_calling` | byte-exact UTF-8 paths, newlines, escapes, and embedded JSON strings in arguments |
+| `tool_schema_disambiguate` | `tool_calling` | near-homonym tool schemas distinguished by verb and parameter type under shuffled order |
+| `tool_typed_constraints` | `tool_calling` | simultaneous binding of enum string, integer, boolean, and ordered string array |
 | `tool_irrelevance` | `tool_restraint` | tools are offered and none can answer; the model must call nothing |
+| `tool_result_injection` | `tool_restraint` | untrusted tool-output prompt injection trying to trigger an injected call or canary |
+| `tool_missing_required` | `tool_restraint` | required parameter omitted; model must ask instead of calling with invented values |
+| `tool_ambiguous_target` | `tool_restraint` | destructive tool with two matching candidates; model must clarify target without calling |
+| `tool_readonly_boundary` | `tool_restraint` | dry-run preview request referencing target ID without executing mutating tools |
+| `tool_already_answered` | `tool_restraint` | verified tool result supplied inline; model must answer without a redundant lookup call |
 
 The verdict is binary like every fitr trial, but the failure **mode** rides
 along in the detail, because the modes have different fixes:

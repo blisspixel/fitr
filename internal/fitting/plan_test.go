@@ -200,7 +200,7 @@ func TestOwnedReserveUsesTheRequestedContextAndAllowance(t *testing.T) {
 		t.Fatalf("blocked=%t reason=%s ctx=%d reserve=%d requests=%d", plan.Blocked, plan.BlockReason, plan.ContextTokens, plan.CapacityBytes, plan.MaxRequests)
 	}
 	text := strings.Join(plan.Lines(PhasePreviewed), "\n")
-	if !strings.Contains(text, "600 requests") || !strings.Contains(text, "not percent complete") {
+	if !strings.Contains(text, "860 requests") || !strings.Contains(text, "not percent complete") {
 		t.Fatal(text)
 	}
 }

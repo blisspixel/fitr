@@ -329,12 +329,12 @@ column abbreviates the stored INCONCLUSIVE state to INCL. The policy hashes
 are different, so Board does not compare across those presentation-contract
 changes.
 
-- **Small, heterogeneous battery.** The default battery has 22 generated task
-  specs across 16 families and five measured needs. Each need has its own
-  count, cluster structure, gate, and interval. Thin evidence stays
-  `INCONCLUSIVE`; unrelated outcomes are never pooled into a global precision
-  claim. `-k 3` adds fresh instances within every declared family, but does
-  not make one family prove an entire need.
+- **Small, heterogeneous battery.** The default battery has 36 generated task
+  specs across 30 families and five measured needs (six independent families
+  per need). Each need has its own count, cluster structure, gate, and interval.
+  Thin evidence stays `INCONCLUSIVE`; unrelated outcomes are never pooled into a
+  global precision claim. `-k 3` adds fresh instances within every declared
+  family, but does not make one family prove an entire need.
 - **Burst, not sustained.** A thin laptop throttles under multi-hour load.
 - **Single-request regime.** The normal run deliberately avoids concurrent
   scored inference. It does not predict multi-user serving throughput.

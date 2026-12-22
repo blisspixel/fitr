@@ -1,0 +1,9 @@
+{
+  "id": "constraint_order",
+  "kind": "check",
+  "why": "exact total-order constraint propagation from shuffled pairwise clues",
+  "need": "reasoning",
+  "family": "constraint_order",
+  "params": {},
+  "num_predict": 450
+}

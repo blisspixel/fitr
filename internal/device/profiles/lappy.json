@@ -34,11 +34,11 @@
     },
     "tool_calling": {
       "pass_rate_min": 0.7,
-      "why": "screening threshold for three clustered tool families. Nine perfect trials may remain inconclusive after family clustering; a production reliability requirement must select its own evidence plan, and more repeats of the same families do not automatically provide independent evidence"
+      "why": "screening threshold across six independent tool-calling families (clearing the paired exact sign test floor at alpha=0.05). Even with six families, clearing an absolute 0.70 rate gate under rho=1 clustering requires additional independent families or a dedicated evidence plan; repeating the same families does not add independent evidence"
     },
     "tool_restraint": {
       "pass_rate_min": 0.7,
-      "why": "screening threshold for one irrelevance family today (see docs/statistics.md); three specs share the tool_irrelevance family, so this need stays inconclusive until additional independent restraint families exist"
+      "why": "screening threshold across six independent restraint families (irrelevance, untrusted result injection, missing required argument, ambiguous target, read-only boundary, and already-answered lookup). Six families establish a multi-family floor and clear the paired sign test ceiling; clearing a higher absolute rate gate under rho=1 still requires a larger family set"
     },
     "unattended_agentic": {
       "prefill_tps_min": 100.0,
