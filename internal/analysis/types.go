@@ -534,20 +534,43 @@ type ReasoningSummary struct {
 	ThinkingLoopCount         int `json:"thinking_loop_count"`
 }
 
+// PowerThermalSummary projects read-only adapter or system power/thermal
+// telemetry and Joules per verified task without ranking devices or SKUs.
+type PowerThermalSummary struct {
+	Schema                  string   `json:"schema"`
+	Scope                   string   `json:"scope,omitempty"`
+	Source                  string   `json:"source,omitempty"`
+	Status                  string   `json:"status"`
+	DurationSeconds         float64  `json:"duration_seconds"`
+	SampleCount             int      `json:"sample_count"`
+	MeanPowerWatts          *float64 `json:"mean_power_watts,omitempty"`
+	PeakPowerWatts          *float64 `json:"peak_power_watts,omitempty"`
+	PeakTempC               *float64 `json:"peak_temp_c,omitempty"`
+	DeltaTempC              *float64 `json:"delta_temp_c,omitempty"`
+	ThermalThrottleObserved bool     `json:"thermal_throttle_observed,omitempty"`
+	PowerThrottleObserved   bool     `json:"power_throttle_observed,omitempty"`
+	EnergyJoules            *float64 `json:"energy_joules,omitempty"`
+	EnergyWh                *float64 `json:"energy_wh,omitempty"`
+	VerifiedTasksCompleted  int      `json:"verified_tasks_completed,omitempty"`
+	JoulesPerVerifiedTask   *float64 `json:"joules_per_verified_task,omitempty"`
+	Reason                  string   `json:"reason,omitempty"`
+}
+
 // Report is a derived, non-persistent analysis of one validated schema-6 run.
 // Capacity may carry a sealed-policy FIT/EXCEEDED observation. The report still
 // has no limiter diagnosis, no global score, and no quality rank.
 type Report struct {
-	TaskObservations []TaskObservation `json:"task_observations,omitempty"`
-	PromptRendering  *PromptRendering  `json:"prompt_rendering,omitempty"`
-	Reasoning        *ReasoningSummary `json:"reasoning,omitempty"`
-	Schema           string            `json:"schema"`
-	Policy           string            `json:"policy"`
-	Source           Source            `json:"source"`
-	Artifact         ArtifactIdentity  `json:"artifact"`
-	Context          Context           `json:"context"`
-	Performance      Performance       `json:"performance"`
-	Capacity         Capacity          `json:"capacity"`
+	TaskObservations []TaskObservation    `json:"task_observations,omitempty"`
+	PromptRendering  *PromptRendering     `json:"prompt_rendering,omitempty"`
+	Reasoning        *ReasoningSummary    `json:"reasoning,omitempty"`
+	PowerThermal     *PowerThermalSummary `json:"power_thermal,omitempty"`
+	Schema           string               `json:"schema"`
+	Policy           string               `json:"policy"`
+	Source           Source               `json:"source"`
+	Artifact         ArtifactIdentity     `json:"artifact"`
+	Context          Context              `json:"context"`
+	Performance      Performance          `json:"performance"`
+	Capacity         Capacity             `json:"capacity"`
 	// ContextTasks is absent for every run that planned no context phase, which
 	// is every run written before the phase existed.
 	ContextTasks *ContextTasks `json:"context_tasks,omitempty"`

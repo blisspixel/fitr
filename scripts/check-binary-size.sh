@@ -203,7 +203,12 @@ set -eu
 # adds 512 bytes on Windows amd64 with Go 1.27.5
 # (18,104,832 -> 18,105,344). No new Go modules. Preserve the 424 bytes of
 # remaining headroom.
-max_bytes=18105768
+# Optional read-only power/thermal telemetry receipt (fitr.device.power-thermal.v1),
+# nvidia-smi / hwmon parsers, bounded sampler, and load-time analysis projection
+# (#232) add 5,632 bytes on Windows amd64 with Go 1.27.5
+# (18,105,344 -> 18,110,976). No new Go modules. Preserve the 424 bytes of
+# remaining headroom.
+max_bytes=18111400
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

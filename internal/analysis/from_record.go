@@ -96,6 +96,7 @@ func fromValidatedRecordWithDisplayOnly(result *record.Record, displayOnly displ
 	report.TaskObservations = taskObservations(result)
 	report.PromptRendering = promptRenderingFrom(result)
 	report.Reasoning = reasoningFrom(result)
+	report.PowerThermal = powerThermalFrom(result)
 	report.ContextTasks = contextTasksFrom(result, unclaimable)
 	report.TokenAccount = tokenAccountFrom(result, unclaimable)
 	report.TokenConditions = tokenConditionsFrom(result, unclaimable)
@@ -146,6 +147,40 @@ func reasoningFrom(result *record.Record) *ReasoningSummary {
 		return nil
 	}
 	return &summary
+}
+
+func powerThermalFrom(result *record.Record) *PowerThermalSummary {
+	if result == nil || result.PowerThermal == nil {
+		return nil
+	}
+	pt := result.PowerThermal
+	return &PowerThermalSummary{
+		Schema:                  pt.Schema,
+		Scope:                   pt.Scope,
+		Source:                  pt.Source,
+		Status:                  pt.Status,
+		DurationSeconds:         pt.DurationSeconds,
+		SampleCount:             pt.SampleCount,
+		MeanPowerWatts:          cloneFloat64(pt.MeanPowerWatts),
+		PeakPowerWatts:          cloneFloat64(pt.PeakPowerWatts),
+		PeakTempC:               cloneFloat64(pt.PeakTempC),
+		DeltaTempC:              cloneFloat64(pt.DeltaTempC),
+		ThermalThrottleObserved: pt.ThermalThrottleObserved,
+		PowerThrottleObserved:   pt.PowerThrottleObserved,
+		EnergyJoules:            cloneFloat64(pt.EnergyJoules),
+		EnergyWh:                cloneFloat64(pt.EnergyWh),
+		VerifiedTasksCompleted:  pt.VerifiedTasksCompleted,
+		JoulesPerVerifiedTask:   cloneFloat64(pt.JoulesPerVerifiedTask),
+		Reason:                  pt.Reason,
+	}
+}
+
+func cloneFloat64(value *float64) *float64 {
+	if value == nil {
+		return nil
+	}
+	v := *value
+	return &v
 }
 
 func servingLoopFrom(result *record.Record) string {
