@@ -26,6 +26,7 @@ import (
 	"github.com/blisspixel/fitr/internal/boundedio"
 	"github.com/blisspixel/fitr/internal/llm"
 	"github.com/blisspixel/fitr/internal/ollama"
+	"github.com/blisspixel/fitr/internal/score"
 	"github.com/blisspixel/fitr/internal/strictjson"
 )
 
@@ -172,6 +173,13 @@ type CheckOutcome struct {
 	FailingField    string `json:"failing_field,omitempty"`
 	Verifier        string `json:"verifier,omitempty"`
 	RawRetained     bool   `json:"raw_retained,omitempty"`
+	// Reasoning fields preserve observed reasoning-channel accounting and
+	// budget/loop failure dispositions without keeping raw model text. Empty or
+	// nil fields stay omitted so signed historical payloads keep exact bytes.
+	ReasoningDisposition string            `json:"reasoning_disposition,omitempty"`
+	ReasoningTokens      *int              `json:"reasoning_tokens,omitempty"`
+	ThinkingChars        int               `json:"thinking_chars,omitempty"`
+	ThinkingRepetition   *score.Repetition `json:"thinking_repetition,omitempty"`
 }
 
 // RunCheck generates the instance, prompts the model once, and grades the
@@ -189,12 +197,7 @@ func RunCheck(ctx context.Context, c llm.Backend, model string, cs CheckSpec, se
 		return out, failure(FailureTransport, cs.ID+".generate", err)
 	}
 	out.Pass, out.Detail = inst.Grade(text)
-	out.Outcome = outcomeFor(out.Pass)
-	out.Truncated = m.Truncated
-	if m.Truncated && !out.Pass {
-		out.Detail += " (output hit the token cap)"
-	}
-	noteCheckFailure(&out, inst.Prompt, inst.Canon, false)
+	finalizeCheckOutcome(&out, text, inst.Prompt, inst.Canon, m, false)
 	return out, nil
 }
 
@@ -225,13 +228,40 @@ func runToolChannelCheck(ctx context.Context, c llm.Backend, model string, cs Ch
 		return out, failure(FailureTransport, cs.ID+".chat", err)
 	}
 	out.Pass, out.Detail = inst.GradeCall(msg)
+	finalizeCheckOutcome(&out, msg.Content, inst.Prompt, inst.Canon, m, true)
+	return out, nil
+}
+
+func finalizeCheckOutcome(out *CheckOutcome, visible, prompt, canon string, m ollama.Metrics, toolChannel bool) {
 	out.Outcome = outcomeFor(out.Pass)
 	out.Truncated = m.Truncated
-	if m.Truncated && !out.Pass {
+	if m.ReasoningTokens != nil {
+		v := *m.ReasoningTokens
+		out.ReasoningTokens = &v
+	}
+	if m.ThinkingChars > 0 {
+		out.ThinkingChars = m.ThinkingChars
+	}
+	if out.Pass {
+		return
+	}
+	if m.Truncated {
 		out.Detail += " (output hit the token cap)"
 	}
-	noteCheckFailure(&out, inst.Prompt, inst.Canon, true)
-	return out, nil
+	diag := ClassifyReasoningFailure(visible, m.ThinkingText, m.Truncated)
+	if diag.Disposition != "" {
+		out.ReasoningDisposition = diag.Disposition
+		if diag.ThinkingChars > out.ThinkingChars {
+			out.ThinkingChars = diag.ThinkingChars
+		}
+		out.ThinkingRepetition = diag.ThinkingRepetition
+		if out.Detail == "" {
+			out.Detail = diag.Disposition
+		} else {
+			out.Detail += "; " + diag.Disposition
+		}
+	}
+	noteCheckFailure(out, prompt, canon, toolChannel)
 }
 
 // noteCheckFailure records identity for one graded miss. A skip, a transport
@@ -247,6 +277,10 @@ func noteCheckFailure(out *CheckOutcome, prompt, canon string, toolChannel bool)
 		out.CanonicalSHA256 = "sha256:" + hex.EncodeToString(csum[:])
 	}
 	out.ParserOutcome, out.FailingField = classifyFailureDetail(out.Detail, toolChannel)
+	if out.ReasoningDisposition != "" {
+		out.ParserOutcome = out.ReasoningDisposition
+		out.FailingField = ""
+	}
 	out.Verifier = "fitr.eval.grade/v1"
 	// Even a known mode can quote a returned value, tool name, unexpected
 	// field, or parser error. Retain only the mode and harness-owned field.

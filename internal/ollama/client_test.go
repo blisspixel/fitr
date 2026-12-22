@@ -511,3 +511,28 @@ func TestNewRefusesRedirects(t *testing.T) {
 		t.Fatal("New() ollama client followed HTTP redirect")
 	}
 }
+
+func TestGenerateAndChatSeparateThinkingChannel(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/generate":
+			fmt.Fprintln(w, `{"response":"","thinking":"step1 ","done":false}`)
+			fmt.Fprintln(w, `{"response":"OK","thinking":"step2","done":true,"done_reason":"stop","eval_count":5,"prompt_eval_count":3,"eval_duration":1000000}`)
+		case "/api/chat":
+			fmt.Fprint(w, `{"message":{"role":"assistant","content":"hi","thinking":"chat-trace"},"done":true,"done_reason":"stop","eval_count":4,"prompt_eval_count":2}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	c := &Client{BaseURL: srv.URL, HTTP: srv.Client()}
+	text, gm, err := c.Generate(context.Background(), "m", "hi", Deterministic(32, 8192))
+	if err != nil || text != "OK" || gm.ThinkingText != "step1 step2" || gm.ThinkingChars != len("step1 step2") {
+		t.Fatalf("Generate got text=%q gm=%+v err=%v", text, gm, err)
+	}
+	msg, cm, err := c.Chat(context.Background(), "m", []Message{{Role: "user", Content: "hi"}}, nil, Deterministic(32, 8192))
+	if err != nil || msg.Content != "hi" || msg.Thinking != "chat-trace" || cm.ThinkingChars != len("chat-trace") {
+		t.Fatalf("Chat got msg=%+v cm=%+v err=%v", msg, cm, err)
+	}
+}

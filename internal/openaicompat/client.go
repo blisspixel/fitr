@@ -245,14 +245,12 @@ type completionsChunk struct {
 		Text         string `json:"text"`
 		FinishReason string `json:"finish_reason"`
 		Delta        struct {
-			Content string `json:"content"`
-			Refusal string `json:"refusal"`
+			Content          string `json:"content"`
+			Refusal          string `json:"refusal"`
+			ReasoningContent string `json:"reasoning_content"`
 		} `json:"delta"`
 	} `json:"choices"`
-	Usage *struct {
-		PromptTokens     int `json:"prompt_tokens"`
-		CompletionTokens int `json:"completion_tokens"`
-	} `json:"usage"`
+	Usage *oai.Usage `json:"usage"`
 }
 
 // Generate streams /v1/completions (raw prompt, the honest analog of the
@@ -282,11 +280,11 @@ func (c *Client) Generate(ctx context.Context, model, prompt string, s ollama.Sa
 	if resp.StatusCode != http.StatusOK {
 		return "", ollama.Metrics{}, c.responseError(resp)
 	}
-	return c.consumeStream(resp, start, func(ch completionsChunk) (string, string) {
+	return c.consumeStream(resp, start, func(ch completionsChunk) (string, string, string) {
 		if len(ch.Choices) == 0 {
-			return "", ""
+			return "", "", ""
 		}
-		return ch.Choices[0].Text, ch.Choices[0].FinishReason
+		return ch.Choices[0].Text, "", ch.Choices[0].FinishReason
 	})
 }
 
@@ -302,11 +300,11 @@ func (c *Client) generateViaChat(ctx context.Context, model, prompt string, s ol
 	if resp.StatusCode != http.StatusOK {
 		return "", ollama.Metrics{}, c.responseError(resp)
 	}
-	return c.consumeStream(resp, start, func(ch completionsChunk) (string, string) {
+	return c.consumeStream(resp, start, func(ch completionsChunk) (string, string, string) {
 		if len(ch.Choices) == 0 {
-			return "", ""
+			return "", "", ""
 		}
-		return ch.Choices[0].Delta.Content + ch.Choices[0].Delta.Refusal, ch.Choices[0].FinishReason
+		return ch.Choices[0].Delta.Content + ch.Choices[0].Delta.Refusal, ch.Choices[0].Delta.ReasoningContent, ch.Choices[0].FinishReason
 	})
 }
 
@@ -314,7 +312,7 @@ func (c *Client) generateViaChat(ctx context.Context, model, prompt string, s ol
 // the surface does not provide: decode tok/s from wall-clock between first
 // and last token, prefill tok/s from prompt tokens over TTFT.
 func (c *Client) consumeStream(resp *http.Response, start time.Time,
-	pick func(completionsChunk) (text, finish string)) (string, ollama.Metrics, error) {
+	pick func(completionsChunk) (text, reasoning, finish string)) (string, ollama.Metrics, error) {
 	stream := streamAccumulator{client: c, header: resp.Header, start: start, pick: pick}
 	if err := stream.read(resp.Body); err != nil {
 		return stream.text.String(), ollama.Metrics{}, err
@@ -327,12 +325,14 @@ type streamAccumulator struct {
 	client                 *Client
 	header                 http.Header
 	start                  time.Time
-	pick                   func(completionsChunk) (text, finish string)
+	pick                   func(completionsChunk) (text, reasoning, finish string)
 	text                   strings.Builder
+	thinking               strings.Builder
 	ttft                   float64
 	lastTok                time.Time
 	usagePrompt            int
 	usageCompletion        int
+	reasoningTokens        *int
 	finish                 string
 	seenUsage              bool
 	seenDone               bool
@@ -411,8 +411,11 @@ func (s *streamAccumulator) dispatch() error {
 	if len(chunk.Choices) > 1 {
 		return fmt.Errorf("openai-compat: SSE chunk contains %d choices, want at most one", len(chunk.Choices))
 	}
-	text, finish := s.pick(chunk)
+	text, reasoning, finish := s.pick(chunk)
 	if err := s.addText(text); err != nil {
+		return err
+	}
+	if err := s.addReasoning(reasoning); err != nil {
 		return err
 	}
 	if err := s.addFinishReason(finish); err != nil {
@@ -425,7 +428,7 @@ func (s *streamAccumulator) addText(text string) error {
 	if text == "" {
 		return nil
 	}
-	if len(text) > maxGeneratedOutput-s.text.Len() {
+	if len(text) > maxGeneratedOutput-s.text.Len()-s.thinking.Len() {
 		return fmt.Errorf("openai-compat: generated output exceeds %d bytes", maxGeneratedOutput)
 	}
 	if s.ttft == 0 {
@@ -433,6 +436,17 @@ func (s *streamAccumulator) addText(text string) error {
 	}
 	s.lastTok = time.Now()
 	s.text.WriteString(text)
+	return nil
+}
+
+func (s *streamAccumulator) addReasoning(reasoning string) error {
+	if reasoning == "" {
+		return nil
+	}
+	if len(reasoning) > maxGeneratedOutput-s.text.Len()-s.thinking.Len() {
+		return fmt.Errorf("openai-compat: generated output exceeds %d bytes", maxGeneratedOutput)
+	}
+	s.thinking.WriteString(reasoning)
 	return nil
 }
 
@@ -447,22 +461,31 @@ func (s *streamAccumulator) addFinishReason(finish string) error {
 	return nil
 }
 
-func (s *streamAccumulator) addUsage(usage *struct {
-	PromptTokens     int `json:"prompt_tokens"`
-	CompletionTokens int `json:"completion_tokens"`
-}) error {
+func (s *streamAccumulator) addUsage(usage *oai.Usage) error {
 	if usage == nil {
 		return nil
 	}
 	if usage.PromptTokens < 0 || usage.CompletionTokens < 0 {
 		return errors.New("openai-compat: response contains negative token usage")
 	}
-	if s.seenUsage && (s.usagePrompt != usage.PromptTokens || s.usageCompletion != usage.CompletionTokens) {
+	reasoningTokens, err := oai.ParseReasoningTokens(usage.CompletionTokensDetails)
+	if err != nil {
+		return fmt.Errorf("openai-compat: %w", err)
+	}
+	if s.seenUsage && (s.usagePrompt != usage.PromptTokens || s.usageCompletion != usage.CompletionTokens || !equalOptionalInt(s.reasoningTokens, reasoningTokens)) {
 		return errors.New("openai-compat: conflicting usage receipts")
 	}
 	s.seenUsage = true
 	s.usagePrompt, s.usageCompletion = usage.PromptTokens, usage.CompletionTokens
+	s.reasoningTokens = reasoningTokens
 	return nil
+}
+
+func equalOptionalInt(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 func (s *streamAccumulator) metrics() (ollama.Metrics, error) {
@@ -478,7 +501,11 @@ func (s *streamAccumulator) metrics() (ollama.Metrics, error) {
 	m := ollama.Metrics{
 		TTFTSeconds: round(s.ttft, 3), WallSeconds: round(time.Since(s.start).Seconds(), 2),
 		EvalCount: s.usageCompletion, PromptTokens: s.usagePrompt, DoneReason: s.finish,
-		Truncated: s.finish == "length", ClientDerived: true,
+		Truncated: s.finish == "length", ReasoningTokens: s.reasoningTokens, ClientDerived: true,
+	}
+	if s.thinking.Len() > 0 {
+		m.ThinkingText = s.thinking.String()
+		m.ThinkingChars = s.thinking.Len()
 	}
 	if decode := s.lastTok.Sub(s.start).Seconds() - s.ttft; decode > 0 && s.usageCompletion > 1 {
 		m.DecodeTPS = round(float64(s.usageCompletion-1)/decode, 2)
@@ -506,10 +533,7 @@ func (c *Client) Chat(ctx context.Context, model string, msgs []ollama.Message, 
 			Message      oai.Message `json:"message"`
 			FinishReason string      `json:"finish_reason"`
 		} `json:"choices"`
-		Usage struct {
-			PromptTokens     int `json:"prompt_tokens"`
-			CompletionTokens int `json:"completion_tokens"`
-		} `json:"usage"`
+		Usage oai.Usage `json:"usage"`
 	}
 	if err := decodeOneJSON(resp.Body, &r); err != nil {
 		return ollama.Message{}, ollama.Metrics{}, err
@@ -530,6 +554,11 @@ func (c *Client) Chat(ctx context.Context, model string, msgs []ollama.Message, 
 	if r.Usage.PromptTokens < 0 || r.Usage.CompletionTokens < 0 {
 		return ollama.Message{}, ollama.Metrics{}, errors.New("openai-compat: response contains negative token usage")
 	}
+	reasoningTokens, err := oai.ParseReasoningTokens(r.Usage.CompletionTokensDetails)
+	if err != nil {
+		return ollama.Message{}, ollama.Metrics{}, fmt.Errorf("openai-compat: %w", err)
+	}
+	msg := oai.ToMessage(r.Choices[0].Message)
 	m := ollama.Metrics{
 		WallSeconds:     round(time.Since(start).Seconds(), 2),
 		EvalCount:       r.Usage.CompletionTokens,
@@ -537,9 +566,14 @@ func (c *Client) Chat(ctx context.Context, model string, msgs []ollama.Message, 
 		DoneReason:      r.Choices[0].FinishReason,
 		ExplicitRefusal: r.Choices[0].Message.Refusal != "",
 		Truncated:       r.Choices[0].FinishReason == "length",
+		ReasoningTokens: reasoningTokens,
+		ThinkingText:    msg.Thinking,
 		ClientDerived:   true,
 	}
-	return oai.ToMessage(r.Choices[0].Message), m, nil
+	if msg.Thinking != "" {
+		m.ThinkingChars = len(msg.Thinking)
+	}
+	return msg, m, nil
 }
 
 func (c *Client) post(ctx context.Context, path string, body any) (*http.Response, error) {

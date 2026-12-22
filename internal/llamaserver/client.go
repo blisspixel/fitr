@@ -551,10 +551,7 @@ func (c *Client) Chat(ctx context.Context, model string, msgs []ollama.Message, 
 			Message      oai.Message `json:"message"`
 			FinishReason string      `json:"finish_reason"`
 		} `json:"choices"`
-		Usage struct {
-			PromptTokens     int `json:"prompt_tokens"`
-			CompletionTokens int `json:"completion_tokens"`
-		} `json:"usage"`
+		Usage oai.Usage `json:"usage"`
 	}
 	if err := decodeBoundedJSON(resp.Body, &r); err != nil {
 		return ollama.Message{}, ollama.Metrics{}, err
@@ -570,14 +567,24 @@ func (c *Client) Chat(ctx context.Context, model string, msgs []ollama.Message, 
 	if r.Usage.PromptTokens < 0 || r.Usage.CompletionTokens < 0 {
 		return ollama.Message{}, ollama.Metrics{}, errors.New("llama-server: response contains negative token usage")
 	}
-	m := ollama.Metrics{
-		WallSeconds:  round(time.Since(start).Seconds(), 2),
-		EvalCount:    r.Usage.CompletionTokens,
-		PromptTokens: r.Usage.PromptTokens,
-		DoneReason:   r.Choices[0].FinishReason,
-		Truncated:    r.Choices[0].FinishReason == "length",
+	reasoningTokens, err := oai.ParseReasoningTokens(r.Usage.CompletionTokensDetails)
+	if err != nil {
+		return ollama.Message{}, ollama.Metrics{}, fmt.Errorf("llama-server: %w", err)
 	}
-	return oai.ToMessage(r.Choices[0].Message), m, nil
+	msg := oai.ToMessage(r.Choices[0].Message)
+	m := ollama.Metrics{
+		WallSeconds:     round(time.Since(start).Seconds(), 2),
+		EvalCount:       r.Usage.CompletionTokens,
+		PromptTokens:    r.Usage.PromptTokens,
+		DoneReason:      r.Choices[0].FinishReason,
+		Truncated:       r.Choices[0].FinishReason == "length",
+		ReasoningTokens: reasoningTokens,
+		ThinkingText:    msg.Thinking,
+	}
+	if msg.Thinking != "" {
+		m.ThinkingChars = len(msg.Thinking)
+	}
+	return msg, m, nil
 }
 
 // ---------------------------------------------------------------- plumbing

@@ -12,11 +12,93 @@
 package oai
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/blisspixel/fitr/internal/ollama"
 )
+
+// CompletionTokensDetails carries optional OpenAI-compatible usage breakdowns.
+type CompletionTokensDetails struct {
+	ReasoningTokens json.RawMessage `json:"reasoning_tokens,omitempty"`
+}
+
+// ParseReasoningTokens extracts an explicit non-negative reasoning-token
+// count from usage.completion_tokens_details. Absent, null, or wrong-shape JSON
+// values remain unmeasured (nil, nil), declared 0 stays non-nil (&0, nil), and
+// negative integers return an error.
+func ParseReasoningTokens(details *CompletionTokensDetails) (*int, error) {
+	if details == nil {
+		return nil, nil
+	}
+	raw := bytes.TrimSpace(details.ReasoningTokens)
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return nil, nil
+	}
+	s, ok := canonicalReasoningIntString(raw)
+	if !ok {
+		return nil, nil
+	}
+	return parseNonNegativeReasoningInt(s)
+}
+
+func canonicalReasoningIntString(raw []byte) (string, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	tok, err := dec.Token()
+	if err != nil {
+		return "", false
+	}
+	num, ok := tok.(json.Number)
+	if !ok {
+		return "", false
+	}
+	s := num.String()
+	if !isCanonicalIntegerToken(s) || s == "-0" {
+		return "", false
+	}
+	return s, true
+}
+
+func parseNonNegativeReasoningInt(s string) (*int, error) {
+	v, err := strconv.Atoi(s)
+	if err == nil {
+		if v < 0 {
+			return nil, errors.New("negative reasoning_tokens count")
+		}
+		return &v, nil
+	}
+	if strings.HasPrefix(s, "-") {
+		return nil, errors.New("negative reasoning_tokens count")
+	}
+	return nil, nil
+}
+
+func isCanonicalIntegerToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	digits := strings.TrimPrefix(s, "-")
+	if digits == "" || strings.ContainsAny(s, ".eE+") {
+		return false
+	}
+	for i := range len(digits) {
+		if digits[i] < '0' || digits[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// Usage captures OpenAI-compatible token counts with optional reasoning detail.
+type Usage struct {
+	PromptTokens            int                      `json:"prompt_tokens"`
+	CompletionTokens        int                      `json:"completion_tokens"`
+	CompletionTokensDetails *CompletionTokensDetails `json:"completion_tokens_details"`
+}
 
 type Message struct {
 	Role             string     `json:"role"`

@@ -93,6 +93,12 @@ func TestCleanProsePassesEverySignal(t *testing.T) {
 	if r.GzipRatio > 4 {
 		t.Fatalf("gzip ratio = %v, want <4", r.GzipRatio)
 	}
+	if IsDegenerateRepetition(r) {
+		t.Fatalf("clean prose flagged by IsDegenerateRepetition: %+v", r)
+	}
+	if !IsDegenerateRepetition(RepetitionMetrics(repeated(looping, 11))) {
+		t.Fatal("looping text missed by IsDegenerateRepetition")
+	}
 }
 
 func TestVisionAbsenceIsNotAFailure(t *testing.T) {

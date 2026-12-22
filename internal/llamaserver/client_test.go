@@ -674,3 +674,23 @@ func TestHardenedBoundsAndRedirects(t *testing.T) {
 		t.Fatalf("ObserveSlots did not reject oversized response: %v", err)
 	}
 }
+
+func TestChatExtractsReasoningTokensAndPreservesZeroVsWrongShape(t *testing.T) {
+	c, done := testClient(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"choices":[{"finish_reason":"length","message":{"role":"assistant","content":"","reasoning_content":"deep thoughts"}}],"usage":{"prompt_tokens":6,"completion_tokens":16,"completion_tokens_details":{"reasoning_tokens":0}}}`))
+	})
+	defer done()
+	msg, m, err := c.Chat(context.Background(), "m", []ollama.Message{{Role: "user", Content: "hi"}}, nil, ollama.Deterministic(32, 8192))
+	if err != nil || !m.Truncated || msg.Thinking != "deep thoughts" || m.ThinkingChars != len("deep thoughts") || m.ReasoningTokens == nil || *m.ReasoningTokens != 0 {
+		t.Fatalf("got msg=%+v m=%+v err=%v", msg, m, err)
+	}
+
+	c2, done2 := testClient(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"OK"}}],"usage":{"prompt_tokens":6,"completion_tokens":2,"completion_tokens_details":{"reasoning_tokens":"bad"}}}`))
+	})
+	defer done2()
+	_, m2, err := c2.Chat(context.Background(), "m", []ollama.Message{{Role: "user", Content: "hi"}}, nil, ollama.Deterministic(32, 8192))
+	if err != nil || m2.ReasoningTokens != nil {
+		t.Fatalf("wrong-shape reasoning_tokens should stay nil: m2=%+v err=%v", m2, err)
+	}
+}
