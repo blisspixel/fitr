@@ -219,7 +219,13 @@ set -eu
 # request defaults) adds 90,112 bytes on Windows amd64 with Go 1.27.5
 # (18,122,240 -> 18,212,352). No new Go modules. Preserve the 424 bytes of
 # remaining headroom.
-max_bytes=18212776
+# Wave 13 decoding CLI wiring (#231: llama-server json_schema capability probe
+# and token-ID constrained completion, cmd/fitr experiment decoding live/offline
+# plan and dual-grading runner, and fitr experiment replay integration linking
+# Wave 9's decoding engine) adds 86,528 bytes on Windows amd64 with Go 1.27.5
+# (18,212,352 -> 18,298,880). No new Go modules. Preserve the 424 bytes of
+# remaining headroom.
+max_bytes=18299304
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

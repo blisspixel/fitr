@@ -107,30 +107,7 @@ type TokenCompletion struct {
 // and cache_prompt disabled so plain and templated prompt comparisons share
 // identical server sampling and accounting paths.
 func (c *Client) CompleteTokenIDs(ctx context.Context, ids []int, s ollama.Sampling) (TokenCompletion, error) {
-	if len(ids) == 0 {
-		return TokenCompletion{}, errors.New("empty token sequence")
-	}
-	payload := map[string]any{
-		"prompt": ids, "stream": false, "cache_prompt": false,
-		"n_predict": s.NumPredict, "temperature": s.Temperature,
-		"top_k": s.TopK, "seed": s.Seed, "repeat_penalty": s.RepeatPenalty,
-	}
-	if s.IgnoreEOS {
-		payload["ignore_eos"] = true
-	}
-	resp, err := c.post(ctx, "/completion", payload)
-	if err != nil {
-		return TokenCompletion{}, errors.New("completion unavailable")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return TokenCompletion{}, errors.New("completion refused with HTTP " + strconv.Itoa(resp.StatusCode))
-	}
-	body, err := readBounded(resp.Body, maxNativeBody)
-	if err != nil {
-		return TokenCompletion{}, err
-	}
-	return parseTokenCompletionResponse(body, len(ids))
+	return c.CompleteTokenIDsWithSchema(ctx, ids, nil, s)
 }
 
 type rawTokenCompletion struct {
