@@ -208,7 +208,12 @@ set -eu
 # (#232) add 5,632 bytes on Windows amd64 with Go 1.27.5
 # (18,105,344 -> 18,110,976). No new Go modules. Preserve the 424 bytes of
 # remaining headroom.
-max_bytes=18111400
+# Wave 11 hardening (sealing and validating PowerThermalReceipt in signed
+# evidence, rejecting empty-outside-think irrelevance passes, and closing the
+# decoding disposition allowlist) adds 11,264 bytes on Windows amd64 with
+# Go 1.27.5 (18,110,976 -> 18,122,240). No new Go modules. Preserve the
+# 424 bytes of remaining headroom.
+max_bytes=18122664
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

@@ -105,3 +105,35 @@ func FuzzClassifyReasoningFailure(f *testing.F) {
 		_ = ClassifyReasoningFailure(visible, channel, truncated)
 	})
 }
+
+func TestToolIrrelevanceRejectsEmptyOutsideThinking(t *testing.T) {
+	spec := CheckSpec{ID: "tr-think", Kind: "check", Need: "tool_restraint", Family: "tool_irrelevance", NumPredict: 32}
+	b := &fakeBackend{
+		turns: []fakeTurn{
+			{
+				msg: ollama.Message{Role: "assistant", Content: "<think>still deciding whether to call"},
+				m:   ollama.Metrics{Truncated: true},
+			},
+			{
+				msg: ollama.Message{Role: "assistant", Content: "<think>done thinking</think>   "},
+				m:   ollama.Metrics{Truncated: true},
+			},
+			{
+				msg: ollama.Message{Role: "assistant", Content: "<think>no tool needed</think>Here is a haiku about winter."},
+				m:   ollama.Metrics{},
+			},
+		},
+	}
+	out1, err := RunCheck(context.Background(), b, "m", spec, 1)
+	if err != nil || out1.Pass || out1.Outcome != OutcomeFail || out1.ReasoningDisposition != ReasoningUnclosedTrace {
+		t.Fatalf("unclosed inline think got %+v (err=%v)", out1, err)
+	}
+	out2, err := RunCheck(context.Background(), b, "m", spec, 2)
+	if err != nil || out2.Pass || out2.Outcome != OutcomeFail || out2.ReasoningDisposition != ReasoningBudgetStarvation {
+		t.Fatalf("empty outside closed think got %+v (err=%v)", out2, err)
+	}
+	out3, err := RunCheck(context.Background(), b, "m", spec, 3)
+	if err != nil || !out3.Pass || out3.Outcome != OutcomePass || out3.ReasoningDisposition != "" {
+		t.Fatalf("answered reply outside think got %+v (err=%v)", out3, err)
+	}
+}

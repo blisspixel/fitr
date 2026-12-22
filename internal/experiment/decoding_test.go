@@ -187,3 +187,50 @@ func FuzzReplayDecodingReport(f *testing.F) {
 		_, _ = ReplayDecodingReport(data)
 	})
 }
+
+func TestDecodingObservationRejectsArbitraryDispositionAndUnsafeReason(t *testing.T) {
+	plan := sampleDecodingPlan(t, 2, GrammarSupportSupported, 9)
+	validObs := func() []DecodingObservation {
+		out := make([]DecodingObservation, 0, 4)
+		idx := 1
+		for _, task := range plan.Tasks {
+			for slot := range 2 {
+				out = append(out, DecodingObservation{
+					TaskID: task.TaskID, Condition: expectedDecodingCondition(task.Order, slot),
+					OrderIndex: idx, SyntaxValid: true, SemanticPass: false, DecodeTPS: 40,
+					Outcome: "fail", VerifierDigest: plan.VerifierDigest,
+				})
+				idx++
+			}
+		}
+		return out
+	}
+
+	obsBadDisp := validObs()
+	obsBadDisp[0].ReasoningDisposition = "arbitrary_tag"
+	if _, err := NewDecodingReport(plan, obsBadDisp); err == nil {
+		t.Fatal("accepted arbitrary reasoning_disposition")
+	}
+	obsBadReason := validObs()
+	obsBadReason[0].Reason = "line1\nline2"
+	if _, err := NewDecodingReport(plan, obsBadReason); err == nil {
+		t.Fatal("accepted multiline reason")
+	}
+	obsLongReason := validObs()
+	obsLongReason[0].Reason = strings.Repeat("x", 257)
+	if _, err := NewDecodingReport(plan, obsLongReason); err == nil {
+		t.Fatal("accepted oversized reason")
+	}
+
+	obsGood := validObs()
+	obsGood[0].ReasoningDisposition = "thinking_budget_starvation"
+	obsGood[0].Reason = "starved inside reasoning"
+	rep, err := NewDecodingReport(plan, obsGood)
+	if err != nil {
+		t.Fatalf("valid allowlisted observation rejected: %v", err)
+	}
+	raw, _ := json.Marshal(rep)
+	if _, err := ReplayDecodingReport(raw); err != nil {
+		t.Fatalf("ReplayDecodingReport failed on allowlisted disposition: %v", err)
+	}
+}

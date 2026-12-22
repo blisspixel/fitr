@@ -485,3 +485,139 @@ func (s *PowerThermalSampler) Stop(verifiedTasks int) (PowerThermalReceipt, erro
 	s.mu.Unlock()
 	return BuildPowerThermalReceipt(windowStart, windowEnd, samples, verifiedTasks)
 }
+
+// Validate checks internal consistency, finite sensor bounds, window timestamps,
+// and status-specific energy invariants of a PowerThermalReceipt.
+func (r PowerThermalReceipt) Validate() error {
+	if r.Schema != PowerThermalReceiptSchema {
+		return fmt.Errorf("unsupported power-thermal schema %q", r.Schema)
+	}
+	if err := r.validateWindowAndCounts(); err != nil {
+		return err
+	}
+	if err := r.validateStatusInvariants(); err != nil {
+		return err
+	}
+	return r.validateNumericPointers()
+}
+
+func (r PowerThermalReceipt) validateWindowAndCounts() error {
+	start, err := time.Parse(time.RFC3339Nano, r.WindowStart)
+	if err != nil {
+		return fmt.Errorf("power-thermal window_start: %w", err)
+	}
+	end, err := time.Parse(time.RFC3339Nano, r.WindowEnd)
+	if err != nil {
+		return fmt.Errorf("power-thermal window_end: %w", err)
+	}
+	if !end.After(start) {
+		return errors.New("power-thermal window_end must follow window_start")
+	}
+	if math.IsNaN(r.DurationSeconds) || math.IsInf(r.DurationSeconds, 0) || r.DurationSeconds <= 0 {
+		return errors.New("power-thermal duration_seconds must be positive and finite")
+	}
+	if r.SampleCount < 0 || r.SampleCount > maxPowerThermalSamples ||
+		r.PowerSampleCount < 0 || r.PowerSampleCount > r.SampleCount ||
+		r.TemperatureSampleCount < 0 || r.TemperatureSampleCount > r.SampleCount ||
+		r.VerifiedTasksCompleted < 0 {
+		return errors.New("power-thermal receipt counts are out of bounds")
+	}
+	if r.SampleCount > 0 && (r.Scope != PowerScopeAdapter && r.Scope != PowerScopeSystem || strings.TrimSpace(r.Source) == "") {
+		return errors.New("power-thermal receipt with samples requires valid scope and source")
+	}
+	return nil
+}
+
+func (r PowerThermalReceipt) validateStatusInvariants() error {
+	switch r.Status {
+	case TelemetryStatusUnavailable:
+		if err := r.validateUnavailableState(); err != nil {
+			return err
+		}
+	case TelemetryStatusPartial:
+		if r.SampleCount < 1 || anyPowerEnergySet(r.MeanPowerWatts, r.EnergyJoules, r.EnergyWh, r.JoulesPerVerifiedTask) {
+			return errors.New("partial power-thermal receipt cannot claim complete energy metrics")
+		}
+	case TelemetryStatusComplete:
+		if r.SampleCount < 2 || r.PowerSampleCount != r.SampleCount ||
+			r.MeanPowerWatts == nil || r.EnergyJoules == nil || r.EnergyWh == nil {
+			return errors.New("complete power-thermal receipt requires full power sample coverage and integrated energy")
+		}
+	default:
+		return fmt.Errorf("unsupported power-thermal status %q", r.Status)
+	}
+	return r.validateTemperatureAndTaskCounts()
+}
+
+func (r PowerThermalReceipt) validateUnavailableState() error {
+	hasMetrics := r.SampleCount != 0 || r.PowerSampleCount != 0 || r.TemperatureSampleCount != 0 ||
+		r.ThermalThrottleObserved || r.PowerThrottleObserved || r.PeakPowerWatts != nil ||
+		anyPowerEnergySet(r.MeanPowerWatts, r.EnergyJoules, r.EnergyWh, r.JoulesPerVerifiedTask) ||
+		anyFloatSet(r.StartTempC, r.PeakTempC, r.EndTempC, r.DeltaTempC)
+	if hasMetrics {
+		return errors.New("unavailable power-thermal receipt cannot carry sample metrics")
+	}
+	return nil
+}
+
+func (r PowerThermalReceipt) validateTemperatureAndTaskCounts() error {
+	if r.PowerSampleCount == 0 && r.PeakPowerWatts != nil {
+		return errors.New("peak_power_watts set with zero power samples")
+	}
+	allTempsNil := !anyFloatSet(r.StartTempC, r.PeakTempC, r.EndTempC, r.DeltaTempC)
+	allTempsSet := r.StartTempC != nil && r.PeakTempC != nil && r.EndTempC != nil && r.DeltaTempC != nil
+	if (r.TemperatureSampleCount == 0 && !allTempsNil) || (r.TemperatureSampleCount > 0 && !allTempsSet) {
+		return errors.New("temperature summary disagrees with temperature_sample_count")
+	}
+	if r.VerifiedTasksCompleted == 0 && r.JoulesPerVerifiedTask != nil {
+		return errors.New("joules_per_verified_task requires verified_tasks_completed > 0")
+	}
+	return nil
+}
+
+func anyPowerEnergySet(meanW, eJ, eWh, perTask *float64) bool {
+	return anyFloatSet(meanW, eJ, eWh, perTask)
+}
+
+func anyFloatSet(vals ...*float64) bool {
+	for _, v := range vals {
+		if v != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (r PowerThermalReceipt) validateNumericPointers() error {
+	maxSpan := maxPlausibleTempC - minPlausibleTempC
+	checks := []struct {
+		name     string
+		val      *float64
+		min, max float64
+	}{
+		{"mean_power_watts", r.MeanPowerWatts, 0, maxPlausibleWatts},
+		{"peak_power_watts", r.PeakPowerWatts, 0, maxPlausibleWatts},
+		{"start_temp_c", r.StartTempC, minPlausibleTempC, maxPlausibleTempC},
+		{"peak_temp_c", r.PeakTempC, minPlausibleTempC, maxPlausibleTempC},
+		{"end_temp_c", r.EndTempC, minPlausibleTempC, maxPlausibleTempC},
+		{"delta_temp_c", r.DeltaTempC, -maxSpan, maxSpan},
+	}
+	for _, c := range checks {
+		if c.val != nil && (math.IsNaN(*c.val) || math.IsInf(*c.val, 0) || *c.val < c.min || *c.val > c.max) {
+			return fmt.Errorf("power-thermal %s out of range", c.name)
+		}
+	}
+	for _, pair := range []struct {
+		name string
+		val  *float64
+	}{
+		{"energy_joules", r.EnergyJoules},
+		{"energy_wh", r.EnergyWh},
+		{"joules_per_verified_task", r.JoulesPerVerifiedTask},
+	} {
+		if pair.val != nil && (math.IsNaN(*pair.val) || math.IsInf(*pair.val, 0) || *pair.val < 0) {
+			return fmt.Errorf("power-thermal %s must be non-negative and finite", pair.name)
+		}
+	}
+	return nil
+}

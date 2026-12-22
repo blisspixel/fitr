@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/eval"
@@ -336,5 +337,35 @@ func TestFrozenV098SchemaFiveSignatureStillVerifies(t *testing.T) {
 	}
 	if !ed25519.Verify(ed25519.PublicKey(publicKey), replayed, signature) {
 		t.Fatal("schema-6 reader changed the signed schema-5 wire payload emitted by v0.9.8")
+	}
+}
+
+func TestPowerThermalSealedAndValidatedInEvidenceContract(t *testing.T) {
+	t0 := time.Date(2026, 12, 22, 1, 0, 0, 0, time.UTC)
+	t1 := t0.Add(10 * time.Second)
+	p0, p1 := 100.0, 200.0
+	valid, err := device.BuildPowerThermalReceipt(t0, t1, []device.PowerThermalSample{
+		{ObservedAt: t0.Format(time.RFC3339Nano), Source: "nvidia-smi", Scope: device.PowerScopeAdapter, PowerWatts: &p0},
+		{ObservedAt: t1.Format(time.RFC3339Nano), Source: "nvidia-smi", Scope: device.PowerScopeAdapter, PowerWatts: &p1},
+	}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := completedEvidenceRecord(t, nil, []eval.CheckOutcome{{TaskID: "check", Pass: true, Outcome: eval.OutcomePass}},
+		func(rec *Record) { rec.PowerThermal = &valid })
+	if err := r.ValidateEvidenceContract(); err != nil {
+		t.Fatalf("sealed valid power_thermal rejected: %v", err)
+	}
+
+	*r.PowerThermal.EnergyJoules = 999
+	if err := r.ValidateEvidenceContract(); err == nil || !strings.Contains(err.Error(), "receipt") && !strings.Contains(err.Error(), "signature") {
+		t.Fatalf("tampered power_thermal passed signature check: %v", err)
+	}
+
+	invalid := completedEvidenceRecord(t, nil, []eval.CheckOutcome{{TaskID: "check", Pass: true, Outcome: eval.OutcomePass}})
+	invalid.PowerThermal = &device.PowerThermalReceipt{Schema: device.PowerThermalReceiptSchema, Status: device.TelemetryStatusPartial}
+	if err := invalid.ValidateEvidenceContract(); err == nil {
+		t.Fatal("accepted invalid unsealed power_thermal receipt")
 	}
 }

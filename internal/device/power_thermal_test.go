@@ -168,3 +168,48 @@ func FuzzParsePowerThermalInputs(f *testing.F) {
 		_, _ = ParseLinuxHwmonMicroValue([]byte(hwmonText), scale)
 	})
 }
+
+func TestPowerThermalReceiptValidateRejectsTampering(t *testing.T) {
+	t0 := time.Date(2026, 12, 22, 1, 0, 0, 0, time.UTC)
+	t1 := t0.Add(10 * time.Second)
+	p0, p1 := 100.0, 200.0
+	valid, err := BuildPowerThermalReceipt(t0, t1, []PowerThermalSample{
+		{ObservedAt: t0.Format(time.RFC3339Nano), Source: "nvidia-smi", Scope: PowerScopeAdapter, PowerWatts: &p0},
+		{ObservedAt: t1.Format(time.RFC3339Nano), Source: "nvidia-smi", Scope: PowerScopeAdapter, PowerWatts: &p1},
+	}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("valid receipt failed Validate(): %v", err)
+	}
+
+	e := 150.0
+	perTask := 75.0
+	cases := []struct {
+		name   string
+		mutate func(*PowerThermalReceipt)
+	}{
+		{"wrong_schema", func(r *PowerThermalReceipt) { r.Schema = "wrong" }},
+		{"partial_with_energy", func(r *PowerThermalReceipt) { r.Status = TelemetryStatusPartial }},
+		{"zero_tasks_with_joules_per_task", func(r *PowerThermalReceipt) { r.VerifiedTasksCompleted = 0 }},
+		{"unavailable_with_samples", func(r *PowerThermalReceipt) { r.Status = TelemetryStatusUnavailable; r.EnergyJoules = &e }},
+		{"nan_joules", func(r *PowerThermalReceipt) { bad := math.NaN(); r.EnergyJoules = &bad }},
+		{"bad_scope", func(r *PowerThermalReceipt) { r.Scope = "other" }},
+		{"mismatched_temp_counts", func(r *PowerThermalReceipt) { r.TemperatureSampleCount = 1 }},
+		{"unavail_per_task", func(r *PowerThermalReceipt) {
+			r.Status = TelemetryStatusPartial
+			r.EnergyJoules = nil
+			r.EnergyWh = nil
+			r.MeanPowerWatts = nil
+			r.JoulesPerVerifiedTask = &perTask
+		}},
+	}
+	for _, tc := range cases {
+		c := valid
+		tc.mutate(&c)
+		if err := c.Validate(); err == nil {
+			t.Fatalf("%s: Validate() accepted invalid receipt", tc.name)
+		}
+	}
+}

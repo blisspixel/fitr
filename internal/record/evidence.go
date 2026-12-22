@@ -73,8 +73,11 @@ type completedEvidencePayload struct {
 	// attached a condition receipt signs the same bytes it signed before the
 	// field existed.
 	ContextTokenConditions *ContextTokenConditions `json:"context_token_conditions,omitempty"`
-	Scorecard              score.Scorecard         `json:"scorecard"`
-	Profile                device.Profile          `json:"profile"`
+	// PowerThermal carries omitempty so runs without telemetry sign exact
+	// historical bytes.
+	PowerThermal *device.PowerThermalReceipt `json:"power_thermal,omitempty"`
+	Scorecard    score.Scorecard             `json:"scorecard"`
+	Profile      device.Profile              `json:"profile"`
 }
 
 // CompleteEvidence seals a finished current-schema run. It must be called exactly
@@ -258,8 +261,36 @@ func (r *Record) completedEvidenceJSON(profile device.Profile) ([]byte, error) {
 		AdaptiveDecisions: r.AdaptiveDecisions, ContextQuality: cloneContextQuality(r.ContextQuality),
 		ContextTokenAccount:    cloneContextTokenAccount(r.ContextTokenAccount),
 		ContextTokenConditions: cloneContextTokenConditions(r.ContextTokenConditions),
+		PowerThermal:           clonePowerThermal(r.PowerThermal),
 		Scorecard:              r.Scorecard, Profile: profile,
 	})
+}
+
+func clonePowerThermal(pt *device.PowerThermalReceipt) *device.PowerThermalReceipt {
+	if pt == nil {
+		return nil
+	}
+	out := *pt
+	for _, pair := range []struct {
+		src *float64
+		dst **float64
+	}{
+		{pt.MeanPowerWatts, &out.MeanPowerWatts},
+		{pt.PeakPowerWatts, &out.PeakPowerWatts},
+		{pt.StartTempC, &out.StartTempC},
+		{pt.PeakTempC, &out.PeakTempC},
+		{pt.EndTempC, &out.EndTempC},
+		{pt.DeltaTempC, &out.DeltaTempC},
+		{pt.EnergyJoules, &out.EnergyJoules},
+		{pt.EnergyWh, &out.EnergyWh},
+		{pt.JoulesPerVerifiedTask, &out.JoulesPerVerifiedTask},
+	} {
+		if pair.src != nil {
+			v := *pair.src
+			*pair.dst = &v
+		}
+	}
+	return &out
 }
 
 func (r *Record) validateDerivedEvidence() error {
@@ -285,6 +316,9 @@ func (r *Record) validateDerivedEvidence() error {
 		return err
 	}
 	if err := r.validateContextTokenConditions(); err != nil {
+		return err
+	}
+	if err := r.validatePowerThermal(); err != nil {
 		return err
 	}
 	if err := r.validateEvidenceCounts(); err != nil {
@@ -331,6 +365,13 @@ func (r *Record) validatePlannedObservations() error {
 		}
 	}
 	return nil
+}
+
+func (r *Record) validatePowerThermal() error {
+	if r.PowerThermal == nil {
+		return nil
+	}
+	return r.PowerThermal.Validate()
 }
 
 func (r *Record) validateEvidenceCounts() error {
