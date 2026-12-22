@@ -488,6 +488,13 @@ A soak experiment reports throughput and validated-outcome drift over time.
 Without temperature, clock, or power evidence it may say sustained performance
 declined. It may not call the cause thermal throttling.
 
+When optional read-only power and thermal telemetry
+(`fitr.device.power-thermal.v1` in `internal/device`) is recorded over the run
+window, fitr keeps sensor scope explicit: `nvidia-smi` and Linux `hwmon`
+counters report `adapter` power/thermal state rather than whole-system wall
+energy (which requires a `system`-scoped meter). Absent, `[N/A]`, or
+permission-blocked sensors stay `unavailable` rather than coercing to zero.
+
 ### Concurrent serving
 
 Concurrency intentionally changes the single-flight protocol. It needs a

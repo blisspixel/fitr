@@ -83,6 +83,9 @@ type Record struct {
 	// when no receipt was attached, so records written before it stay
 	// byte-identical. A v1 token account does not fill this field.
 	ContextTokenConditions *ContextTokenConditions `json:"context_token_conditions,omitempty"`
+	// PowerThermal is an optional read-only power/thermal receipt. It stays
+	// omitted unless explicitly recorded, preserving signed payload bytes.
+	PowerThermal *device.PowerThermalReceipt `json:"power_thermal,omitempty"`
 
 	Scorecard score.Scorecard `json:"scorecard"`
 

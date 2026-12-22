@@ -453,6 +453,23 @@ Rejected alternative: ordinary least-squares linear regression against sample
 index, which breaks down under single cold-start spikes and non-Gaussian tail
 latencies.
 
+## 12. Optional power/thermal integration and Joules per verified task
+
+When read-only power/thermal sampling is explicitly enabled over a measurement
+window (`fitr.device.power-thermal.v1`), `EnergyJoules` and `MeanPowerWatts` are
+integrated via the trapezoidal rule across monotonic timestamped readings only
+when power coverage is complete (at least two valid power samples covering both
+window ends without dropouts or coerced zeros). Missing or partial coverage
+keeps the receipt `partial` or `unavailable` with `EnergyJoules` and `EnergyWh`
+omitted.
+
+`JoulesPerVerifiedTask` (`EnergyJoules / VerifiedTasksCompleted`) is reported
+only when energy coverage is `complete` and independently verified tasks
+completed (`VerifiedTasksCompleted > 0`), preventing degenerate, skipped, or
+unverified outputs from producing misleading efficiency numbers. Sensor scope
+(`adapter` vs `system`) remains explicit, and telemetry alone never ranks hardware
+SKUs or vendors.
+
 ## References
 
 - Brown, L.D., Cai, T.T., DasGupta, A. (2001). Interval estimation for a

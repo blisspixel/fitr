@@ -1160,3 +1160,38 @@ func TestReasoningSummaryDerivedAndOmittedWhenAbsent(t *testing.T) {
 		t.Fatalf("Reasoning = %+v, want %+v", report.Reasoning, want)
 	}
 }
+
+func TestPowerThermalSummaryDerivedAndOmittedWhenAbsent(t *testing.T) {
+	base := handRecord(validUncachedSamples(3))
+	absent := fromValidatedRecord(base)
+	if absent.PowerThermal != nil {
+		t.Fatalf("expected nil PowerThermal when absent, got %+v", absent.PowerThermal)
+	}
+
+	meanW, peakW, peakT, deltaT := 150.0, 200.0, 74.0, 14.0
+	energyJ, energyWh, perTask := 1500.0, 0.416667, 500.0
+	withPower := handRecord(validUncachedSamples(3))
+	withPower.PowerThermal = &device.PowerThermalReceipt{
+		Schema:                  device.PowerThermalReceiptSchema,
+		Scope:                   device.PowerScopeAdapter,
+		Source:                  "nvidia-smi",
+		Status:                  device.TelemetryStatusComplete,
+		DurationSeconds:         10,
+		SampleCount:             4,
+		MeanPowerWatts:          &meanW,
+		PeakPowerWatts:          &peakW,
+		PeakTempC:               &peakT,
+		DeltaTempC:              &deltaT,
+		ThermalThrottleObserved: true,
+		EnergyJoules:            &energyJ,
+		EnergyWh:                &energyWh,
+		VerifiedTasksCompleted:  3,
+		JoulesPerVerifiedTask:   &perTask,
+	}
+	report := fromValidatedRecord(withPower)
+	if report.PowerThermal == nil || report.PowerThermal.Scope != device.PowerScopeAdapter ||
+		*report.PowerThermal.EnergyJoules != 1500 || *report.PowerThermal.JoulesPerVerifiedTask != 500 ||
+		!report.PowerThermal.ThermalThrottleObserved {
+		t.Fatalf("unexpected PowerThermal projection: %+v", report.PowerThermal)
+	}
+}
