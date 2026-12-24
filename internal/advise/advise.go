@@ -58,7 +58,9 @@ type Input struct {
 	// HostAvailableBytes is an observed host-memory availability reading in
 	// bytes, when measured separately from GPU FreeGB. Nil means unobserved.
 	HostAvailableBytes *int64
-	Ctx                int // requested context; 0 -> architecture max
+	// Host is set when system memory is the pool being asked about.
+	Host *HostMemory
+	Ctx  int // requested context; 0 -> architecture max
 	// KVBytes is bytes per KV element. 0 means f16 (2) was assumed.
 	KVBytes float64
 	KVSrc   string // "f16 (assumed)" / "OLLAMA_KV_CACHE_TYPE=q8_0"
@@ -76,7 +78,10 @@ type Input struct {
 	// not substituted for it.
 	ResidentB   int64
 	ResidentSrc string
-	ResidentCtx int // nonzero only when fitr loaded the model at this exact context
+	// ResidentRejected explains an allocation the runtime reported that cannot
+	// be this model. The value itself is not kept.
+	ResidentRejected string
+	ResidentCtx      int // nonzero only when fitr loaded the model at this exact context
 	// FitB is the final device-memory projection printed by llama-fit-params.
 	// Zero means the binary was not run. The current adapter does not seal the
 	// fitter's effective context or placement, so this remains descriptive and
@@ -189,6 +194,9 @@ type Report struct {
 	// buffers and component-level reconciliation beside the projection (#145).
 	RuntimeBuffers       *RuntimeBuffersReceipt `json:"runtime_buffers,omitempty"`
 	BufferReconciliation *BufferReconciliation  `json:"buffer_reconciliation,omitempty"`
+	// MemoryBudgets answers the dedicated and everyday questions separately
+	// when system memory is the pool (#252).
+	MemoryBudgets []MemoryBudget `json:"memory_budgets,omitempty"`
 }
 
 func (r Report) ExitCode() int {
@@ -271,7 +279,7 @@ func kvCacheRemedy(in Input, elem float64, ctx, fitCtx int, haveB float64) strin
 	}
 	// The recurrent state is fp32 and a cache dtype does not shrink it, so it
 	// comes off the room a smaller KV element could buy back.
-	fixedB := in.Arch.cacheFixedBytes()
+	fixedB := in.Arch.cacheFixedBytes(q8Elem)
 	room := haveB - float64(in.WeightsB) - fixedB
 	if room <= 0 {
 		return ""
@@ -379,6 +387,7 @@ func Evaluate(in Input) Report {
 	r.Fit = contextFit(in, r.FlagValue)
 	r.Configuration = configurationFrom(in)
 	r.Residency = residencyFrom(in)
+	r.MemoryBudgets = memoryBudgets(in)
 	if r.Residency != nil && r.Residency.State == ResidencyPaged && r.Residency.Consequence != "" {
 		r.Gaps = append(r.Gaps, "residency=paged: "+r.Residency.Consequence)
 	}
@@ -487,7 +496,13 @@ func newCoreReport(in Input) Report {
 	if in.WeightsB > 0 {
 		r.WeightsGB = round1(float64(in.WeightsB) / GiB)
 	}
-	if automaticSharedMemoryCapacity(in) && in.FreeGB <= 0 {
+	if in.ResidentRejected != "" {
+		r.Gaps = append(r.Gaps, in.ResidentRejected)
+	}
+	if in.Host != nil && in.Host.PlacementAssumed {
+		r.Gaps = append(r.Gaps, hostAssumedGap)
+	}
+	if automaticSharedMemoryCapacity(in) && in.FreeGB <= 0 && in.HostAvailableBytes == nil {
 		r.Gaps = append(r.Gaps,
 			"shared pool includes the operating system and other processes; whole-pool available memory was not measured")
 	}
@@ -614,11 +629,11 @@ func automaticSharedMemoryCapacity(in Input) bool {
 func evaluateAutomaticSharedMemoryCapacity(in Input, haveB float64, r Report) Report {
 	r.Gaps = append(r.Gaps,
 		"automatic shared-memory capacity is not a safe planning budget after the operating system, other processes, and runtime reserve")
-	if in.Arch.Hybrid {
+	if in.Arch.Hybrid && (in.Host == nil || !in.Arch.intervalHybridProjectable()) {
 		return evaluateAutomaticSharedMemoryHybrid(in, haveB, r)
 	}
 	lower := evaluateWeightsAndKV(in, haveB, r)
-	constrainAutomaticSharedMemoryClaim(&lower, in.Backend)
+	constrainAutomaticSharedMemoryClaim(&lower, in.Backend, in.Host != nil && in.HostAvailableBytes != nil)
 	return lower
 }
 
@@ -649,12 +664,16 @@ func evaluateAutomaticSharedMemoryHybrid(in Input, haveB float64, r Report) Repo
 	return r
 }
 
-func constrainAutomaticSharedMemoryClaim(r *Report, backend string) {
+func constrainAutomaticSharedMemoryClaim(r *Report, backend string, hostMeasured bool) {
 	switch r.Tier {
 	case Compatible:
 		r.Tier = Skip
 		r.Why = fmt.Sprintf("%d ctx has a %s GiB weights-plus-KV projection within the %s GiB addressable pool, but safe available shared memory was not measured",
 			r.Ctx, trim1(r.NeedGB), trim1(r.HaveGB))
+		if hostMeasured {
+			r.Why = fmt.Sprintf("%d ctx projects %s GiB of weights plus KV within %s GiB of physical memory; that is not a measured fit",
+				r.Ctx, trim1(r.NeedGB), trim1(r.HaveGB))
+		}
 		r.Hint = allocationHint(backend)
 	case LowMemory:
 		r.Tier = Skip
@@ -786,12 +805,15 @@ func evaluateKVContext(in Input, haveB float64, prepared weightsAndKVEstimate) R
 	// A hybrid's recurrent state is part of the cache and does not scale with
 	// context, so it is added once here and subtracted from the room available
 	// to the scaling half below.
-	fixedB := in.Arch.cacheFixedBytes()
+	fixedB := in.Arch.cacheFixedBytes(elem)
 	kvB := perTok*float64(ctx) + fixedB
 	r.KVGB = round1(kvB / GiB)
 	needB := float64(in.WeightsB) + kvB
 	r.NeedGB = round1(needB / GiB)
 	r.Gaps = append(r.Gaps, "weights + KV only; other runtime allocation not included")
+	if in.Arch.slidingProjectable() {
+		r.Gaps = append(r.Gaps, slidingAssumption)
+	}
 
 	flag := ContextFlag(in.Backend)
 	if needB <= haveB {
@@ -858,7 +880,7 @@ func round1(v float64) float64 {
 	if math.IsNaN(v) || math.IsInf(v, 0) || v > lim || v < -lim {
 		return v
 	}
-	return float64(int64(v*10+0.5)) / 10
+	return math.Floor(v*10+0.5) / 10
 }
 
 func trim1(v float64) string {
@@ -922,6 +944,7 @@ func Write(w io.Writer, r Report) {
 		render.Field(w, "  source", adviseLabelWidth, r.Source, width)
 	}
 	writeAdviseMemory(w, &r, width)
+	writeMemoryBudgets(w, r.MemoryBudgets, width)
 	if r.RuntimeBuffers != nil {
 		WriteRuntimeBuffers(w, r.RuntimeBuffers, r.BufferReconciliation, width)
 	}

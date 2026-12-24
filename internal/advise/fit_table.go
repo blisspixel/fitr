@@ -91,7 +91,7 @@ func conventionalFit(in Input, t *FitTable, remedy int) *FitTable {
 		t.HaveSemantics = "addressable_capacity"
 	}
 	for _, ctx := range fitCtxPoints(in.Arch.MaxCtx, in.Ctx, remedy) {
-		t.Points = append(t.Points, makeFitPoint(in, ctx, weightsB, perTok, haveB))
+		t.Points = append(t.Points, makeFitPoint(in, ctx, weightsB, elem, perTok, haveB))
 	}
 	markSuggested(t, remedy)
 	if automaticSharedMemoryCapacity(in) {
@@ -102,10 +102,10 @@ func conventionalFit(in Input, t *FitTable, remedy int) *FitTable {
 	return t
 }
 
-func makeFitPoint(in Input, ctx int, weightsB, perTok, haveB float64) FitPoint {
+func makeFitPoint(in Input, ctx int, weightsB, elem, perTok, haveB float64) FitPoint {
 	// The fixed recurrent state of an interval hybrid is part of the cache at
 	// every point, so the curve starts above zero rather than at the origin.
-	kvB := perTok*float64(ctx) + in.Arch.cacheFixedBytes()
+	kvB := perTok*float64(ctx) + in.Arch.cacheFixedBytes(elem)
 	p := FitPoint{
 		Ctx: ctx, WeightsGB: round1(weightsB / GiB), KVGB: round1(kvB / GiB),
 		Requested: in.Ctx > 0 && ctx == in.Ctx, AllocationEvidence: allocationProjection,

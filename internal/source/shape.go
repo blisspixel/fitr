@@ -22,6 +22,8 @@ type ArchitectureShape struct {
 	NextNPredictLayers    int    `json:"nextn_predict_layers,omitempty"`
 	SlidingWindow         int    `json:"sliding_window,omitempty"`
 	SlidingWindowPattern  int    `json:"sliding_window_pattern,omitempty"`
+	SlidingLayers         int    `json:"sliding_layers,omitempty"`
+	SharedKVLayers        int    `json:"shared_kv_layers,omitempty"`
 	KeyLengthSWA          int    `json:"key_length_swa,omitempty"`
 	ValLengthSWA          int    `json:"value_length_swa,omitempty"`
 	SSMInnerSize          int    `json:"ssm_inner_size,omitempty"`
@@ -61,7 +63,7 @@ func (s *ArchitectureShape) validate() error {
 		s.KeyLength < 0 || s.ValLength < 0 || s.MaxCtx < 0 || s.Experts < 0 ||
 		s.ExpertUsed < 0 || s.FullAttentionInterval < 0 || s.FullAttentionLayers < 0 ||
 		s.RecurrentLayers < 0 || s.NextNPredictLayers < 0 || s.SlidingWindow < 0 ||
-		s.SlidingWindowPattern < 0 || s.KeyLengthSWA < 0 || s.ValLengthSWA < 0 ||
+		s.SlidingWindowPattern < 0 || s.SlidingLayers < 0 || s.SharedKVLayers < 0 || s.KeyLengthSWA < 0 || s.ValLengthSWA < 0 ||
 		s.SSMInnerSize < 0 || s.SSMStateSize < 0 || s.SSMConvKernel < 0 ||
 		s.KVBytesPerToken < 0 || s.FixedCacheBytes < 0 {
 		return errors.New("architecture shape contains negative dimensions")

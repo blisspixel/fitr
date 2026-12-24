@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -168,6 +169,7 @@ func initialAdviseInput(ctx context.Context, command adviseCommand) (advise.Inpu
 	} else {
 		selected := device.SelectMemoryCapacity(currentFP)
 		in.HaveGB, in.HaveSrc = selected.GB, selected.Source
+		applyHostMemory(ctx, &in, currentFP, runtime.GOOS)
 	}
 	setAdviseKV(&in, os.Getenv("OLLAMA_KV_CACHE_TYPE"))
 	return in, currentFP
@@ -235,6 +237,7 @@ func readBackendAdviseSource(ctx context.Context, command adviseCommand,
 	}
 	if command.vram < 0 {
 		in.HaveGB, in.HaveSrc = selected.GB, selected.Source
+		applyHostMemory(ctx, in, fp, runtime.GOOS)
 	}
 	setAdviseKV(in, fp.Config["OLLAMA_KV_CACHE_TYPE"])
 	ggufPath, err := readShownAdviseSource(ctx, c, command.model, in)
@@ -300,13 +303,20 @@ func readResidentAdviseSource(ctx context.Context, c llm.Backend, model string,
 	in.ResidentB = 0
 	in.ResidentSrc = ""
 	in.ResidentCtx = 0
+	in.ResidentRejected = ""
 	running, err := c.PS(ctx)
 	if err != nil {
 		return
 	}
+	noteLoadedModels(in, running, model)
 	var matched *ollama.RunningModel
 	for _, runningModel := range running {
 		if !modelref.SameServed(model, runningModel.Name) || runningModel.Size <= 0 {
+			continue
+		}
+		if runningModel.ContradictsArtifact(in.WeightsB) {
+			in.ResidentRejected = fmt.Sprintf("runtime reported %d resident bytes for a CPU-placed artifact of %d bytes; that allocation is unmeasured",
+				runningModel.Size, in.WeightsB)
 			continue
 		}
 		if matched == nil {

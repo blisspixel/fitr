@@ -943,6 +943,14 @@ type RunningModel struct {
 	ExpiresAt     string `json:"expires_at"`
 }
 
+// ContradictsArtifact reports a CPU-only allocation smaller than the artifact
+// it is said to hold. Ollama 0.35.0 returned such sizes for a model whose
+// serving process held more than its artifact. Unknown sizes and any offload
+// stay outside this check, because host mapping can lower those totals.
+func (m RunningModel) ContradictsArtifact(artifactBytes int64) bool {
+	return artifactBytes > 0 && m.Size > 0 && m.SizeVRAM == 0 && m.Size < artifactBytes
+}
+
 func (c *Client) PS(ctx context.Context) ([]RunningModel, error) {
 	cctx, cancel := context.WithTimeout(ctx, controlPlaneTimeout)
 	defer cancel()

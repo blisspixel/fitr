@@ -459,12 +459,12 @@ func RunMemory(ctx context.Context, c llm.Backend, model string, numCtx int) (Me
 		r.UnavailableReason = "llama-server does not report resident allocation bytes"
 		return r, nil
 	}
-	diskGB, err := memoryDiskGB(ctx, c, model)
+	diskBytes, err := memoryDiskBytes(ctx, c, model)
 	if err != nil {
 		r.Outcome = OutcomeError
 		return r, err
 	}
-	r.DiskGB = diskGB
+	r.DiskGB = round2(float64(diskBytes) / (1024 * 1024 * 1024))
 	// Leftovers are recorded by the caller as a contamination warning; a model
 	// that will not unload must not abort the whole run.
 	if _, err := c.StopAll(ctx); err != nil {
@@ -494,6 +494,13 @@ func RunMemory(ctx context.Context, c llm.Backend, model string, numCtx int) (Me
 		if m.Name != model {
 			continue
 		}
+		if m.ContradictsArtifact(diskBytes) {
+			// A CPU-placed model cannot occupy less than the artifact it
+			// loaded. Passing the figure would clear the resident gate with
+			// bytes that are not this allocation (#251).
+			r.UnavailableReason = fmt.Sprintf("runtime reported %d resident bytes for a CPU-placed artifact of %d bytes", m.Size, diskBytes)
+			continue
+		}
 		r.ResidentGB = round2(float64(m.Size) / (1024 * 1024 * 1024))
 		r.ResidentBytes = m.Size
 		r.AcceleratorBytes = m.SizeVRAM
@@ -519,7 +526,7 @@ func memoryInferenceElapsed(start time.Time, metrics ollama.Metrics) time.Durati
 	return time.Since(start)
 }
 
-func memoryDiskGB(ctx context.Context, c llm.Backend, model string) (float64, error) {
+func memoryDiskBytes(ctx context.Context, c llm.Backend, model string) (int64, error) {
 	tags, err := c.Tags(ctx)
 	if ollama.IsLocalityError(err) {
 		return 0, err
@@ -527,13 +534,13 @@ func memoryDiskGB(ctx context.Context, c llm.Backend, model string) (float64, er
 	if err != nil {
 		return 0, nil //nolint:nilerr // ordinary unavailable weight metadata remains optional
 	}
-	var size float64
+	var size int64
 	for _, tag := range tags {
 		if modelref.SameServed(tag.Name, model) && tag.IsRemote() {
 			return 0, ollama.ErrRemoteExecution
 		}
 		if tag.Name == model {
-			size = round2(float64(tag.Size) / (1024 * 1024 * 1024))
+			size = tag.Size
 		}
 	}
 	return size, nil
