@@ -65,7 +65,7 @@ func cpuName(ctx context.Context) string {
 	if m := regexp.MustCompile(`model name\s*:\s*(.+)`).FindStringSubmatch(string(b)); len(m) > 1 {
 		return strings.TrimSpace(m[1])
 	}
-	return runtime.GOARCH
+	return socCPUName("/sys/devices/soc0/family", runtime.GOARCH)
 }
 
 func vramInfo(ctx context.Context) (float64, string) {

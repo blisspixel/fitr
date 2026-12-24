@@ -61,8 +61,12 @@ type Arch struct {
 	// only on that argument. See kvClassifiable.
 	SlidingWindow        int
 	SlidingWindowPattern int
-	KeyLengthSWA         int
-	ValLengthSWA         int
+	// SlidingLayers is the explicit array form, one entry per block. It is
+	// evidence the integer form cannot supply. See sliding.go.
+	SlidingLayers  []bool
+	SharedKVLayers int
+	KeyLengthSWA   int
+	ValLengthSWA   int
 	// NextNPredictLayers is a multi-token-prediction head counted inside
 	// block_count. It is not an attention layer, so the cache arithmetic works
 	// from the remainder.
@@ -184,7 +188,10 @@ func (a Arch) UnsizableReason() (note, hint string) {
 	case a.Blocks <= 0 || a.headDimK() <= 0 || a.headDimV() <= 0:
 		return "architecture metadata is missing or not believable",
 			"pass a GGUF whose layer count, KV heads and head dimensions are readable"
-	case a.slidingWindowPresent():
+	case len(a.SlidingLayers) > 0 && !a.slidingProjectable():
+		return "the artifact names its sliding-window layers, but this layout's per-layer cache is not projected",
+			"observe the real allocation instead: fitr advise <model> --load"
+	case a.slidingWindowPresent() && !a.slidingProjectable():
 		// The cache length is not uniform across layers and the artifact does
 		// not say which layers slide. That is a property of the format, not a
 		// gap in this file, so there is nothing to supply.
@@ -269,7 +276,7 @@ func (a Arch) intervalHybridProjectable() bool {
 // slidingWindowPresent reports an artifact whose cache length is not uniform
 // across layers.
 func (a Arch) slidingWindowPresent() bool {
-	return a.SlidingWindow > 0 || a.SlidingWindowPattern > 0 ||
+	return a.SlidingWindow > 0 || a.SlidingWindowPattern > 0 || len(a.SlidingLayers) > 0 ||
 		a.KeyLengthSWA > 0 || a.ValLengthSWA > 0
 }
 
@@ -278,13 +285,17 @@ func (a Arch) slidingWindowPresent() bool {
 // artifact does not say which layers those are, so a projection would be
 // either an overstatement or an invention.
 func (a Arch) kvClassifiable() bool {
-	return !a.slidingWindowPresent() && !a.LatentAttention && !a.AttentionIndexer
+	return (!a.slidingWindowPresent() || a.slidingProjectable()) && !a.LatentAttention && !a.AttentionIndexer
 }
 
 // totalKVHeads is the KV head count summed across layers. It is the one place
 // the per-layer and uniform cases converge, so the projection does not grow a
 // second formula.
 func (a Arch) totalKVHeads() int {
+	if a.slidingProjectable() {
+		full, _ := a.slidingKVHeads()
+		return full
+	}
 	if len(a.KVHeadsPerLayer) > 0 {
 		total := 0
 		for _, heads := range a.KVHeadsPerLayer {
@@ -344,6 +355,9 @@ func (a Arch) kvRowAlignedForBlockQuant(elem float64) bool {
 		return true
 	}
 	dimK, dimV := a.headDimK(), a.headDimV()
+	if a.slidingProjectable() && (a.KeyLengthSWA%ggmlQuantBlockSize != 0 || a.ValLengthSWA%ggmlQuantBlockSize != 0) {
+		return false
+	}
 	if len(a.KVHeadsPerLayer) > 0 {
 		for _, h := range a.KVHeadsPerLayer {
 			if (h*dimK)%ggmlQuantBlockSize != 0 || (h*dimV)%ggmlQuantBlockSize != 0 {
@@ -375,9 +389,13 @@ func (a Arch) kvBytesPerToken(elem float64) float64 {
 
 // cacheFixedBytes is the part of the cache that does not grow with the
 // requested context. It is zero for conventional attention and the recurrent
-// state for an interval hybrid. Every caller that sizes a cache adds it, so a
+// state for an interval hybrid, or the bounded cache of an explicit
+// sliding-window pattern. Only the latter follows elem. Every caller that sizes a cache adds it, so a
 // projection is the complete allocation rather than only its scaling half.
-func (a Arch) cacheFixedBytes() float64 {
+func (a Arch) cacheFixedBytes(elem float64) float64 {
+	if a.slidingProjectable() {
+		return a.slidingCacheBytes(elem)
+	}
 	if a.FullAttentionInterval <= 0 && a.RecurrentLayers <= 0 {
 		return 0
 	}
@@ -399,7 +417,7 @@ func ProjectKVBytes(arch Arch, contextTokens int, elementBytes float64) (int64, 
 		return 0, false
 	}
 	perToken := arch.kvBytesPerToken(elementBytes)
-	projected := perToken*float64(contextTokens) + arch.cacheFixedBytes()
+	projected := perToken*float64(contextTokens) + arch.cacheFixedBytes(elementBytes)
 	// MaxInt64 rounds to 2^63 in float64, so equality is already outside the
 	// signed byte range and must be refused before conversion.
 	if projected <= 0 || math.IsNaN(projected) || math.IsInf(projected, 0) || projected >= float64(math.MaxInt64) {
@@ -501,6 +519,7 @@ func (a Arch) Shape() *ArchShape {
 		RecurrentLayers:       a.RecurrentLayers, NextNPredictLayers: a.NextNPredictLayers,
 		SlidingWindow: a.SlidingWindow, SlidingWindowPattern: a.SlidingWindowPattern,
 		KeyLengthSWA: a.KeyLengthSWA, ValLengthSWA: a.ValLengthSWA,
+		SlidingLayers: countTrue(a.SlidingLayers), SharedKVLayers: a.SharedKVLayers,
 		SSMInnerSize: a.SSMInnerSize, SSMStateSize: a.SSMStateSize,
 		SSMConvKernel: a.SSMConvKernel, Hybrid: a.Hybrid,
 		KVSizable:                 a.KVReady(),
@@ -521,7 +540,7 @@ func (a Arch) Shape() *ArchShape {
 	}
 	if s.KVSizable {
 		s.KVBytesPerToken = int64(a.kvBytesPerToken(2))
-		s.FixedCacheBytes = int64(a.cacheFixedBytes())
+		s.FixedCacheBytes = int64(a.cacheFixedBytes(2))
 		return s
 	}
 	s.UnsizableReason, _ = a.UnsizableReason()
@@ -571,7 +590,7 @@ func ArchFromKVs(kvs map[string]any) Arch {
 	a.SSMGroupCount = a.dimension(kvs, p+"ssm.group_count")
 	_, a.SSMGroupCountKnown = kvs[p+"ssm.group_count"]
 	a.SlidingWindow = a.dimension(kvs, p+"attention.sliding_window")
-	a.SlidingWindowPattern = a.dimension(kvs, p+"attention.sliding_window_pattern")
+	a.readSlidingPattern(kvs, p)
 	a.KeyLengthSWA = a.dimension(kvs, p+"attention.key_length_swa")
 	a.ValLengthSWA = a.dimension(kvs, p+"attention.value_length_swa")
 	a.FullAttentionInterval = a.dimension(kvs, p+"full_attention_interval")
@@ -820,6 +839,9 @@ func (a Arch) KVStrategy() string {
 		return "hybrid-linear"
 	}
 	if a.KVReady() {
+		if a.slidingProjectable() {
+			return "sliding-window"
+		}
 		return "full-kv"
 	}
 	return ""

@@ -432,7 +432,7 @@ func reconcileReportBuffers(in Input, r Report) *BufferReconciliation {
 	elem, _, _ := kvElemBytes(in)
 	if ctx > 0 && in.Arch.KVReady() {
 		if perTok := in.Arch.kvBytesPerToken(elem); perTok > 0 {
-			kvB := perTok*float64(ctx) + in.Arch.cacheFixedBytes()
+			kvB := perTok*float64(ctx) + in.Arch.cacheFixedBytes(elem)
 			if kvB > 0 && kvB < float64(math.MaxInt64) {
 				projected["kv"] = int64(math.Round(kvB))
 			}

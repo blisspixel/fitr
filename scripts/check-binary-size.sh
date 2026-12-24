@@ -239,7 +239,12 @@ set -eu
 # truncation, telemetry status sanitization, and flagExamples help entries)
 # adds 1,536 bytes on Windows amd64 with Go 1.27.5 (18,418,176 -> 18,419,712).
 # No new Go modules. Preserve the 424 bytes of remaining headroom.
-max_bytes=18420136
+# CPU-only memory budgets, contradictory allocation checks, Gemma 4 sliding
+# patterns, Show thinking controls, SoC names and the busy-host note
+# (#251, #252, #253, #246, #245, #255) add 27,136 bytes on Windows amd64
+# with Go 1.27.5 (18,419,712 -> 18,446,848). No new Go modules. Preserve the
+# 424 bytes of remaining headroom.
+max_bytes=18447272
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

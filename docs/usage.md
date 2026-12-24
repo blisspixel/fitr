@@ -388,6 +388,27 @@ execution or a host-memory budget. A run refuses to seal a memory capacity plan
 until its resource domain is observed; an explicit byte budget alone does not
 identify that domain.
 
+`fitr advise <model>` still answers before a load on Linux when no accelerator
+budget was measured. It projects against system memory, says that CPU placement
+is assumed, and keeps the verdict at SKIP. Host-memory reports answer two
+questions from that projection:
+
+| Line | Question | Budget |
+|---|---|---|
+| `dedicated` | What fits if this machine does nothing else? | total physical memory |
+| `everyday` | What fits beside what is open now? | current available memory |
+
+Each line prints the projected need, what it leaves or how far it is over, and
+the largest projected context. JSON carries them as `memory_budgets`. Runtime
+buffers are not included, so leave room and confirm the chosen context with
+`--load`. A model that is already loaded makes the `everyday` reading
+unmeasured, because free memory already excludes it. `--vram-gb` replaces both
+lines with your budget.
+
+Ollama can report a CPU allocation smaller than the model file. That cannot be
+the allocation, so `run` and `advise` record it as unmeasured with both byte
+counts instead of passing a resident-memory gate.
+
 Apple Silicon shares one pool, but the GPU cannot wire all of it. Reporting
 installed RAM as GPU-available memory is the unified-memory version of grading
 against total instead of the active kernel policy: it can certify a model that

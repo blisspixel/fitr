@@ -406,8 +406,11 @@ changes.
   every shard. An artifact
   whose `head_count_kv` is a per-layer array is projected by summing the
   layers, so a layer that does not attend costs nothing; the array is used only
-  when it carries exactly one believable entry per block. An artifact declaring
-  a sliding window is not projected at all, because which layers slide is
+  when it carries exactly one believable entry per block. A Gemma 4 artifact
+  that names its sliding layers in a boolean array is projected: full-context
+  layers follow the context, bounded layers use a declared 2048-token physical
+  batch, and shared layers cost nothing. Any other artifact declaring
+  a sliding window is not projected, because which layers slide is
   decided by llama.cpp's per-architecture `dense_first` argument rather than by
   any GGUF key, and at pattern 1 the same metadata means either every layer is
   dense or every layer slides. A file that declares `{arch}.num_loops`,

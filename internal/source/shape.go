@@ -22,6 +22,8 @@ type ArchitectureShape struct {
 	NextNPredictLayers    int    `json:"nextn_predict_layers,omitempty"`
 	SlidingWindow         int    `json:"sliding_window,omitempty"`
 	SlidingWindowPattern  int    `json:"sliding_window_pattern,omitempty"`
+	SlidingLayers         int    `json:"sliding_layers,omitempty"`
+	SharedKVLayers        int    `json:"shared_kv_layers,omitempty"`
 	KeyLengthSWA          int    `json:"key_length_swa,omitempty"`
 	ValLengthSWA          int    `json:"value_length_swa,omitempty"`
 	SSMInnerSize          int    `json:"ssm_inner_size,omitempty"`
@@ -66,6 +68,19 @@ func (s *ArchitectureShape) validate() error {
 		s.KVBytesPerToken < 0 || s.FixedCacheBytes < 0 {
 		return errors.New("architecture shape contains negative dimensions")
 	}
+	if err := s.validateLayers(); err != nil {
+		return err
+	}
+	if s.SSMGroupCount != nil && *s.SSMGroupCount < 0 {
+		return errors.New("SSM group count cannot be negative")
+	}
+	return s.validateLoop()
+}
+
+func (s *ArchitectureShape) validateLayers() error {
+	if min(s.SlidingLayers, s.SharedKVLayers) < 0 {
+		return errors.New("architecture shape contains negative sliding-window layer counts")
+	}
 	if len(s.KVHeadsPerLayer) > 1024 {
 		return errors.New("per-layer KV heads array exceeds 1024 entries")
 	}
@@ -74,10 +89,7 @@ func (s *ArchitectureShape) validate() error {
 			return errors.New("per-layer KV head count cannot be negative")
 		}
 	}
-	if s.SSMGroupCount != nil && *s.SSMGroupCount < 0 {
-		return errors.New("SSM group count cannot be negative")
-	}
-	return s.validateLoop()
+	return nil
 }
 
 // maxLoopCount matches advise maxArchDim. A larger declared count is not a

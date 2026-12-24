@@ -216,6 +216,8 @@ func validateShowField(key string, value any) error {
 		}
 	case "serving_context_length":
 		return validateShowServingContext(value)
+	case "thinking":
+		return validateShowThinking(value)
 	default:
 		return fmt.Errorf("unsupported model Show field %q requires explicit review", key)
 	}

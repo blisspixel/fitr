@@ -617,6 +617,8 @@ type runExecution struct {
 	// contextPlan is the exact plan sealed into the task plan before the
 	// manifest. The measurement submits this one, never a regenerated copy.
 	contextPlan *contextquality.Plan
+	// hostCPUBusy is sampled after unload and before the candidate loads.
+	hostCPUBusy float64
 }
 
 func (run *runExecution) prepare() error {
@@ -860,6 +862,7 @@ func (run *runExecution) verifyContextAndSeal() error {
 	if err := run.stopAll(); err != nil {
 		return fmt.Errorf("establish clean runtime state: %w", err)
 	}
+	run.hostCPUBusy, _ = device.HostCPUBusy(run.ctx)
 	if err := run.prepareCapacityPlan(); err != nil {
 		return fmt.Errorf("seal capacity plan: %w", err)
 	}
@@ -991,6 +994,9 @@ func (run *runExecution) writeConfigurationNotes() {
 	// runtime reported without turning placement into an unsupported causal
 	// diagnosis.
 	if note := placementWarning(run.result.Device.InferenceDevice); note != "" {
+		run.display.Note(note, "warn")
+	}
+	if note := device.CPUContentionNote(run.result.Device.InferenceDevice, run.hostCPUBusy, runtime.NumCPU()); note != "" {
 		run.display.Note(note, "warn")
 	}
 	if run.profile.Name == "default" {
