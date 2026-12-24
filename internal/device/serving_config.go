@@ -112,3 +112,26 @@ func readListenerEnviron(endpoint string) (map[string]string, error) {
 	}
 	return MergeListenerArgvAndEnv(argv, env).Values, nil
 }
+
+var readOllamaServiceLog = listen.OllamaServiceLog
+
+// observeOllamaServiceLog covers the packaged Linux service, whose environment
+// belongs to another user (#256). The journal is that daemon's own log, and
+// listen binds it to the live process and the socket owner. It reports the
+// values Ollama resolved, including defaults the environment never names.
+func observeOllamaServiceLog(endpoint string, cfg map[string]string) (map[string]string, string) {
+	ep, err := listen.ParseEndpoint(endpoint)
+	if err != nil || !ep.Local {
+		return cfg, ConfigSourceUnobserved
+	}
+	service, err := readOllamaServiceLog(ep)
+	if err != nil {
+		return cfg, ConfigSourceUnobserved
+	}
+	for _, key := range configKeys {
+		if value, ok := service.ConfigValue(key); ok {
+			cfg[key] = value
+		}
+	}
+	return cfg, ConfigSourceServerLog
+}

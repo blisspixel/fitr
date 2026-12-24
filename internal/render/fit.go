@@ -11,7 +11,7 @@ import (
 // rows it labels. Both compose to exactly DefaultWidth.
 const (
 	fitHeaderFmt = "  %-12s %7s %6s %5s %7s %5s %5s %6s %7s  %s"
-	fitRowFmt    = "  %s %7s %6.1f %5.1f %7s %5.1f %5.1f %6s %7s  %s\n"
+	fitRowFmt    = "  %s %7s %6.1f %5s %7s %5.1f %5.1f %6s %7s  %s\n"
 )
 
 // ContextFit is the presentation model for advise's multi-window table.
@@ -28,6 +28,7 @@ type ContextFitPoint struct {
 	Tier       string
 	WeightsGB  float64
 	KVGB       float64
+	KVUnknown  bool // the total was observed without a component breakdown
 	OtherGB    float64
 	OtherKnown bool
 	NeedGB     float64
@@ -113,6 +114,10 @@ func writeContextFitPoint(w io.Writer, point ContextFitPoint, maxNeed float64,
 	} else if point.Requested {
 		mark = ">"
 	}
+	kv := fmt.Sprintf("%.1f", point.KVGB)
+	if point.KVUnknown {
+		kv = "n/a"
+	}
 	other := "n/a"
 	if point.OtherKnown {
 		other = fmt.Sprintf("%.1f", point.OtherGB)
@@ -122,7 +127,7 @@ func writeContextFitPoint(w io.Writer, point ContextFitPoint, maxNeed float64,
 	fmt.Fprintf(w, fitRowFmt,
 		p.wrap(fitTierColor(p, point.Tier), pad(point.Tier, 12, g.Ell)),
 		fmt.Sprintf("%s%d", mark, point.Ctx),
-		point.WeightsGB, point.KVGB, other, point.NeedGB, point.MarginGB,
+		point.WeightsGB, kv, other, point.NeedGB, point.MarginGB,
 		decode, prefill, p.wrap(p.Accent, bar))
 	if point.Note != "" && !strings.Contains(strings.ToLower(point.Note), "other allocation n/a") {
 		fmt.Fprintf(w, "          %s\n", p.wrap(p.Muted, SingleLine(point.Note)))

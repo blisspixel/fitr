@@ -74,3 +74,39 @@ func TestHostMemorySizesADeterminedHybrid(t *testing.T) {
 		t.Fatalf("determined hybrid was not sized: %+v", r)
 	}
 }
+
+func TestContextAboveTheDeclaredMaximumIsNamed(t *testing.T) {
+	in := hostInput(new(int64(9 * GiB)))
+	in.Ctx = in.Arch.MaxCtx + 1
+	r := Evaluate(in)
+	if r.Tier != Skip || !strings.Contains(r.Why, "the model declares") || r.NeedGB != 0 {
+		t.Fatalf("report = %+v", r)
+	}
+	if !strings.Contains(r.MemoryBudgets[0].Reason, "declares at most") {
+		t.Fatalf("budget = %+v", r.MemoryBudgets[0])
+	}
+}
+
+func TestAcceleratorDoesNotCallAnUndeclaredContextCompatible(t *testing.T) {
+	in := Input{WeightsB: 5 * GiB, HaveGB: 96, HaveSrc: "nvidia-smi", Arch: llama8B()}
+	in.Ctx = in.Arch.MaxCtx * 2
+	if r := Evaluate(in); r.Tier != Skip || !strings.Contains(r.Why, "the model declares") {
+		t.Fatalf("report = %+v", r)
+	}
+}
+
+func TestOtherLoadedModelsAreNamedBesideTheEverydayAnswer(t *testing.T) {
+	for _, other := range []bool{false, true} {
+		in := hostInput(new(int64(9 * GiB)))
+		in.Ctx, in.Host.OtherModels = 8192, other
+		r := Evaluate(in)
+		var out strings.Builder
+		Write(&out, r)
+		if got := strings.Contains(out.String(), "other models are loaded now"); got != other {
+			t.Fatalf("other=%v printed=%v:\n%s", other, got, out.String())
+		}
+		if r.MemoryBudgets[0].OtherModels || r.MemoryBudgets[1].OtherModels != other {
+			t.Fatalf("budgets = %+v", r.MemoryBudgets)
+		}
+	}
+}

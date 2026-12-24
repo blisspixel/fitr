@@ -1102,7 +1102,10 @@ func (c *Client) Accel(ctx context.Context) string {
 		return ""
 	}
 	paths, err := openLogsForAccel(c.BaseURL)
-	if err != nil || len(paths) == 0 {
+	if err != nil {
+		return serviceLibrary(c.BaseURL)
+	}
+	if len(paths) == 0 {
 		return ""
 	}
 	return libraryFromOpenLogs(paths)

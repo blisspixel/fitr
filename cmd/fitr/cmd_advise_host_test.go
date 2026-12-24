@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/blisspixel/fitr/internal/advise"
@@ -50,5 +51,24 @@ func TestHostMemoryAssumptionIsLimitedToUnmeasuredLinuxAccelerators(t *testing.T
 				t.Fatal("a loaded model was charged twice")
 			}
 		})
+	}
+}
+
+func TestSuggestSeparatesEverydayFromWholeMachine(t *testing.T) {
+	previous := systemMemoryAvailable
+	systemMemoryAvailable = func(context.Context) (int64, string, bool) { return 6 << 30, "test", true }
+	t.Cleanup(func() { systemMemoryAvailable = previous })
+	fp := device.Fingerprint{GPU: "unknown", RAMGb: 15}
+	plan := hostSuggestion(t.Context(), planSuggestion(fp, 0), fp, "linux")
+	if plan.Kind != "host" || plan.Budget != 6 || plan.Total != 15 || !strings.Contains(plan.budgetLine(), "6.0 GiB available now of 15.0 GiB") {
+		t.Fatalf("plan = %+v (%s)", plan, plan.budgetLine())
+	}
+	for size, want := range map[int64]string{3 << 30: "", 8 << 30: "closing applications may help", 17 << 30: "also exceed"} {
+		if got := plan.wholeMachineNote(size); (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Fatalf("%d bytes = %q, want %q", size, got, want)
+		}
+	}
+	if got := hostSuggestion(t.Context(), planSuggestion(fp, 4), fp, "linux"); got.Kind != "ceiling" || got.wholeMachineNote(8<<30) != "" {
+		t.Fatalf("operator ceiling changed: %+v", got)
 	}
 }

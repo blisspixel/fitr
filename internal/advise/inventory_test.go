@@ -668,3 +668,23 @@ func TestJoinCapsAtOneHundred(t *testing.T) {
 		t.Fatalf("hidden = %d", table.Hidden)
 	}
 }
+
+func TestEvidenceSurvivesUnloadingTheModel(t *testing.T) {
+	saved := device.Fingerprint{
+		Host: "box", GPU: "gpu", GPUDriver: "driver", GPUBackend: "cuda",
+		Runtime: "runtime", InferenceDevice: "GPU 100%", Config: map[string]string{},
+	}
+	tag := InstalledModel{Name: "model", ArtifactDigest: inventoryTestDigest}
+	evidence := InventoryEvidence{Model: "model", ArtifactDigest: inventoryTestDigest, Device: saved, DeviceKey: saved.Key()}
+	for placement, want := range map[string]bool{"unknown": true, "": true, "GPU 100%": true, "CPU": false} {
+		current := saved
+		current.InferenceDevice = placement
+		query := InventoryQuery{Tags: []InstalledModel{tag}, Evidence: []InventoryEvidence{evidence}, Current: current, CurrentKey: current.Key()}
+		if got := EvidenceReusable(tag, evidence, query); got != want {
+			t.Errorf("placement %q reusable = %v, want %v", placement, got, want)
+		}
+		if note := staleNote(tag, evidence, query); !want && !strings.Contains(note, "inference device changed") {
+			t.Errorf("placement %q note = %q", placement, note)
+		}
+	}
+}

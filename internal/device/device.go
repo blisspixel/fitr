@@ -793,7 +793,7 @@ func observeOllamaConfig(endpoint string) (map[string]string, string) {
 	}
 	env, err := readListenerConfig(endpoint)
 	if err != nil {
-		return cfg, ConfigSourceUnobserved
+		return observeOllamaServiceLog(endpoint, cfg)
 	}
 	for _, k := range configKeys {
 		if v, ok := env[k]; ok {

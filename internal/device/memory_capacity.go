@@ -24,7 +24,7 @@ type MemoryCapacity struct {
 // SelectMemoryCapacity is the common routing decision for advice, inventory
 // and sealed capacity plans. An empty accelerator reading is not CPU evidence.
 func SelectMemoryCapacity(fp Fingerprint) MemoryCapacity {
-	if strings.EqualFold(strings.TrimSpace(fp.InferenceDevice), "CPU") {
+	if strings.EqualFold(strings.TrimSpace(fp.InferenceDevice), "CPU") || cpuBackendObserved(fp) {
 		return MemoryCapacity{Domain: capacity.DomainHost, GB: fp.RAMGb,
 			Source: "system physical memory", Shared: fp.RAMGb > 0}
 	}
@@ -41,6 +41,14 @@ func SelectMemoryCapacity(fp Fingerprint) MemoryCapacity {
 		}
 	}
 	return selected
+}
+
+// cpuBackendObserved is positive evidence before a model loads: the runtime
+// named the CPU as its only compute library. An empty reading is not that, and
+// a runtime that placed a model on a GPU overrides it.
+func cpuBackendObserved(fp Fingerprint) bool {
+	return fp.AccelSource == AccelSourceRuntime && fp.GPUBackend == "cpu" &&
+		!strings.HasPrefix(strings.TrimSpace(fp.InferenceDevice), "GPU")
 }
 
 func amdGPUName(name string) bool {

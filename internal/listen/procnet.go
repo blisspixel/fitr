@@ -46,8 +46,12 @@ func ParseProcNet(text string, family string) ([]procRow, error) {
 		if _, err := strconv.ParseUint(inode, 10, 64); err != nil {
 			return nil, errors.New("proc net inode is not numeric")
 		}
+		uid, err := strconv.Atoi(fields[7])
+		if err != nil || uid < 0 {
+			uid = -1 // only the service-log fallback needs the owner
+		}
 		wildcard := ip.IsUnspecified()
-		rows = append(rows, procRow{Row: Row{Family: family, IP: ip, Port: port, Wildcard: wildcard}, Inode: inode})
+		rows = append(rows, procRow{Row: Row{Family: family, IP: ip, Port: port, Wildcard: wildcard}, Inode: inode, UID: uid})
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
@@ -58,6 +62,7 @@ func ParseProcNet(text string, family string) ([]procRow, error) {
 type procRow struct {
 	Row   Row
 	Inode string
+	UID   int
 }
 
 func parseProcAddress(field, family string) (net.IP, int, error) {

@@ -785,7 +785,30 @@ func prepareWeightsAndKV(in Input, haveB float64, r Report) (weightsAndKVEstimat
 		return weightsAndKVEstimate{report: r}, false
 	}
 	r.Ctx = ctx
+	if automaticSharedMemoryCapacity(in) && aboveDeclaredContext(in.Arch, ctx) {
+		skipAboveDeclaredContext(&r, in.Arch, ctx)
+		return weightsAndKVEstimate{report: r}, false
+	}
 	return weightsAndKVEstimate{report: r, elem: elem, ctx: ctx}, true
+}
+
+func aboveDeclaredContext(a Arch, ctx int) bool { return a.MaxCtx > 0 && ctx > a.MaxCtx }
+
+// Memory for a window the model does not declare is not a fit for it.
+func skipAboveDeclaredContext(r *Report, a Arch, ctx int) {
+	r.Tier = Skip
+	r.Why = fmt.Sprintf("%d ctx is above the %d the model declares", ctx, a.MaxCtx)
+	r.Hint = fmt.Sprintf("pass --ctx %d or less", a.MaxCtx)
+}
+
+func fittingContext(r Report, a Arch, ctx int) Report {
+	if aboveDeclaredContext(a, ctx) {
+		skipAboveDeclaredContext(&r, a, ctx)
+		return r
+	}
+	r.Tier = Compatible
+	r.Why = fmt.Sprintf("%d ctx needs %s GiB; %s GiB available", ctx, trim1(r.NeedGB), trim1(r.HaveGB))
+	return r
 }
 
 func evaluateKVContext(in Input, haveB float64, prepared weightsAndKVEstimate) Report {
@@ -814,9 +837,7 @@ func evaluateKVContext(in Input, haveB float64, prepared weightsAndKVEstimate) R
 
 	flag := ContextFlag(in.Backend)
 	if needB <= haveB {
-		r.Tier = Compatible
-		r.Why = fmt.Sprintf("%d ctx needs %s GiB; %s GiB available", ctx, trim1(r.NeedGB), trim1(r.HaveGB))
-		return r
+		return fittingContext(r, in.Arch, ctx)
 	}
 
 	// Largest context that still fits, aligned down to 256. Below 512 is not
@@ -912,6 +933,7 @@ func Write(w io.Writer, r Report) {
 		render.Field(w, "  artifact", adviseLabelWidth, "sha256:"+digest+"  (quant string is a recipe label, not identity)", width)
 	}
 	render.Field(w, "  ["+render.SingleLine(r.Label())+"]", adviseLabelWidth, r.Why, width)
+	writeMemoryBudgets(w, r.MemoryBudgets, width)
 	if r.Residency != nil && r.Residency.State == ResidencyPaged {
 		render.Field(w, "  residency", adviseLabelWidth, formatResidencyCliff(*r.Residency), width)
 	}
@@ -941,7 +963,6 @@ func Write(w io.Writer, r Report) {
 		render.Field(w, "  source", adviseLabelWidth, r.Source, width)
 	}
 	writeAdviseMemory(w, &r, width)
-	writeMemoryBudgets(w, r.MemoryBudgets, width)
 	if r.RuntimeBuffers != nil {
 		WriteRuntimeBuffers(w, r.RuntimeBuffers, r.BufferReconciliation, width)
 	}
@@ -979,7 +1000,7 @@ func fitPresentation(t FitTable) render.ContextFit {
 			marginGB = *p.CapacityDeltaGB
 		}
 		out.Points = append(out.Points, render.ContextFitPoint{
-			Ctx: p.Ctx, Tier: p.Tier, WeightsGB: p.WeightsGB, KVGB: p.KVGB,
+			Ctx: p.Ctx, Tier: p.Tier, WeightsGB: p.WeightsGB, KVGB: p.KVGB, KVUnknown: p.KVUnknown,
 			OtherGB: p.OtherGB, OtherKnown: p.OtherKnown,
 			NeedGB: p.NeedGB, MarginGB: marginGB,
 			DecodeTPS: p.DecodeTPS, PrefillTPS: p.PrefillTPS,
