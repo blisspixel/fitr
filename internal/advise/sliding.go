@@ -101,3 +101,13 @@ func countTrue(values []bool) int {
 	}
 	return n
 }
+
+// projectionScope names what a weights-plus-KV projection leaves out and any
+// start-time input it had to assume.
+func projectionScope(a Arch) []string {
+	scope := []string{"weights + KV only; other runtime allocation not included"}
+	if a.slidingProjectable() {
+		scope = append(scope, slidingAssumption)
+	}
+	return scope
+}

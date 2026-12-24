@@ -810,10 +810,7 @@ func evaluateKVContext(in Input, haveB float64, prepared weightsAndKVEstimate) R
 	r.KVGB = round1(kvB / GiB)
 	needB := float64(in.WeightsB) + kvB
 	r.NeedGB = round1(needB / GiB)
-	r.Gaps = append(r.Gaps, "weights + KV only; other runtime allocation not included")
-	if in.Arch.slidingProjectable() {
-		r.Gaps = append(r.Gaps, slidingAssumption)
-	}
+	r.Gaps = append(r.Gaps, projectionScope(in.Arch)...)
 
 	flag := ContextFlag(in.Backend)
 	if needB <= haveB {

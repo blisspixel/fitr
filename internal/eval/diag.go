@@ -494,27 +494,31 @@ func RunMemory(ctx context.Context, c llm.Backend, model string, numCtx int) (Me
 		if m.Name != model {
 			continue
 		}
-		if m.ContradictsArtifact(diskBytes) {
-			// A CPU-placed model cannot occupy less than the artifact it
-			// loaded. Passing the figure would clear the resident gate with
-			// bytes that are not this allocation (#251).
-			r.UnavailableReason = fmt.Sprintf("runtime reported %d resident bytes for a CPU-placed artifact of %d bytes", m.Size, diskBytes)
-			continue
-		}
-		r.ResidentGB = round2(float64(m.Size) / (1024 * 1024 * 1024))
-		r.ResidentBytes = m.Size
-		r.AcceleratorBytes = m.SizeVRAM
-		if m.ContextLength > 0 {
-			effective := m.ContextLength
-			r.EffectiveCtx = &effective
-		}
-		if m.Size > 0 {
-			r.PctOnGPU = int(100 * (float64(m.SizeVRAM) / float64(m.Size)))
-			r.Outcome = OutcomePass
-			r.UnavailableReason = ""
-		}
+		r.recordAllocation(m, diskBytes)
 	}
 	return r, nil
+}
+
+func (r *MemoryResult) recordAllocation(m ollama.RunningModel, diskBytes int64) {
+	if m.ContradictsArtifact(diskBytes) {
+		// A CPU-placed model cannot occupy less than the artifact it loaded.
+		// Passing the figure would clear the resident gate with bytes that
+		// are not this allocation (#251).
+		r.UnavailableReason = fmt.Sprintf("runtime reported %d resident bytes for a CPU-placed artifact of %d bytes", m.Size, diskBytes)
+		return
+	}
+	r.ResidentGB = round2(float64(m.Size) / (1024 * 1024 * 1024))
+	r.ResidentBytes = m.Size
+	r.AcceleratorBytes = m.SizeVRAM
+	if m.ContextLength > 0 {
+		effective := m.ContextLength
+		r.EffectiveCtx = &effective
+	}
+	if m.Size > 0 {
+		r.PctOnGPU = int(100 * (float64(m.SizeVRAM) / float64(m.Size)))
+		r.Outcome = OutcomePass
+		r.UnavailableReason = ""
+	}
 }
 
 func memoryInferenceElapsed(start time.Time, metrics ollama.Metrics) time.Duration {

@@ -63,10 +63,23 @@ func (s *ArchitectureShape) validate() error {
 		s.KeyLength < 0 || s.ValLength < 0 || s.MaxCtx < 0 || s.Experts < 0 ||
 		s.ExpertUsed < 0 || s.FullAttentionInterval < 0 || s.FullAttentionLayers < 0 ||
 		s.RecurrentLayers < 0 || s.NextNPredictLayers < 0 || s.SlidingWindow < 0 ||
-		s.SlidingWindowPattern < 0 || s.SlidingLayers < 0 || s.SharedKVLayers < 0 || s.KeyLengthSWA < 0 || s.ValLengthSWA < 0 ||
+		s.SlidingWindowPattern < 0 || s.KeyLengthSWA < 0 || s.ValLengthSWA < 0 ||
 		s.SSMInnerSize < 0 || s.SSMStateSize < 0 || s.SSMConvKernel < 0 ||
 		s.KVBytesPerToken < 0 || s.FixedCacheBytes < 0 {
 		return errors.New("architecture shape contains negative dimensions")
+	}
+	if err := s.validateLayers(); err != nil {
+		return err
+	}
+	if s.SSMGroupCount != nil && *s.SSMGroupCount < 0 {
+		return errors.New("SSM group count cannot be negative")
+	}
+	return s.validateLoop()
+}
+
+func (s *ArchitectureShape) validateLayers() error {
+	if min(s.SlidingLayers, s.SharedKVLayers) < 0 {
+		return errors.New("architecture shape contains negative sliding-window layer counts")
 	}
 	if len(s.KVHeadsPerLayer) > 1024 {
 		return errors.New("per-layer KV heads array exceeds 1024 entries")
@@ -76,10 +89,7 @@ func (s *ArchitectureShape) validate() error {
 			return errors.New("per-layer KV head count cannot be negative")
 		}
 	}
-	if s.SSMGroupCount != nil && *s.SSMGroupCount < 0 {
-		return errors.New("SSM group count cannot be negative")
-	}
-	return s.validateLoop()
+	return nil
 }
 
 // maxLoopCount matches advise maxArchDim. A larger declared count is not a
