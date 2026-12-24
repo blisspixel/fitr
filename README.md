@@ -10,7 +10,7 @@ checks your hardware and serving runtime, estimates memory at the context you
 need, then tests the exact configuration you choose. Each result keeps the
 evidence behind it -- including what remains unmeasured.
 
-<img src="docs/assets/inventory.svg?v=0.11.37" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
+<img src="docs/assets/inventory.svg?v=0.11.38" alt="fitr inventory fixture with local evidence, memory limits and a remote model excluded from local measurement" width="820">
 
 ## Install
 

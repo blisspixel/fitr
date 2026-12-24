@@ -248,7 +248,11 @@ set -eu
 # limits, and evidence that survives an unload (#256, #257, #258, #259) add
 # 11,264 bytes on Windows amd64 with Go 1.27.5 (18,446,848 -> 18,458,112).
 # No new Go modules. Preserve the 424 bytes of remaining headroom.
-max_bytes=18458536
+# Measure the commit with its release tag in place. Go embeds the version, and
+# a tag can move the Windows file by one 512-byte block. The v0.11.37 tag did,
+# passed the untagged limit by 88 bytes and stopped that release. The tagged
+# build is 18,458,624 bytes. Preserve the 424 bytes of remaining headroom.
+max_bytes=18459048
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
