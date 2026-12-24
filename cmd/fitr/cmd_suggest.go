@@ -37,7 +37,7 @@ func cmdSuggest(ctx context.Context, args []string) int {
 		return code
 	}
 	fp := device.Detect(ctx, nil)
-	plan := planSuggestion(fp, *ceilingGB)
+	plan := hostSuggestion(ctx, planSuggestion(fp, *ceilingGB), fp, runtime.GOOS)
 	runtime := observedLibraryRuntime(ctx)
 	if fs.NArg() == 1 {
 		return suggestOne(ctx, fs.Arg(0), *sizeGB, plan, runtime)
@@ -111,6 +111,8 @@ func (plan suggestionPlan) budgetLine() string {
 			return line + "; " + plan.Note
 		}
 		return line
+	case "host":
+		return fmt.Sprintf("budget %.1f GiB available now of %.1f GiB system memory (%s); assumes CPU placement", plan.Budget, plan.Total, plan.Source)
 	case "ceiling":
 		return fmt.Sprintf("budget %.1f GiB (%s)", plan.Budget, plan.Source)
 	default:
@@ -120,6 +122,7 @@ func (plan suggestionPlan) budgetLine() string {
 
 type suggestionPlan struct {
 	Budget float64
+	Total  float64 // physical memory, for the host kind
 	Source string
 	Kind   string
 	Note   string
@@ -162,7 +165,7 @@ func suggestOne(ctx context.Context, name string, sizeGB float64, plan suggestio
 	fmt.Printf("%s\n", name)
 	fmt.Printf("  size source  %s\n", sizeSource)
 	fmt.Printf("  %s\n", plan.budgetLine())
-	fmt.Printf("  %s\n", project.Note)
+	fmt.Printf("  %s%s\n", project.Note, plan.wholeMachineNote(bytes))
 	if recipe := libraryRecipe(name, runtime, project.Known && project.WeightsFit); recipe != "" {
 		fmt.Printf("  %s\n", recipe)
 	}
@@ -210,7 +213,8 @@ func suggestReportLines(items []suggest.Candidate, observed []observedWeight, we
 			lines = append(lines, label)
 		}
 		for _, item := range group.Items {
-			lines = append(lines, formatSuggestCandidate(item, observed[index[item.Name]], plan.Budget, group.Class, runtime))
+			seen := observed[index[item.Name]]
+			lines = append(lines, formatSuggestCandidate(item, seen, plan.Budget, group.Class, runtime)+plan.wholeMachineNote(seen.bytes))
 		}
 	}
 	return lines

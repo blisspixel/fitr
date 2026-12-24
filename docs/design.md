@@ -61,7 +61,11 @@ readings a later restore may cite. `listener-environ` is a copy of the
 listening process environment, and a later restore must not cite it. Linux
 checks the listener ownership and process start ticks on both sides of the
 read. A changed owner, recycled PID or unavailable identity leaves the
-configuration unobserved. An
+configuration unobserved. When that process belongs to another user, the
+startup records of a packaged Ollama are read from the system journal as
+`server-log`. journald supplies the PID and UID, the UID must own the listening
+socket, and the newest process that announced the address must still be alive.
+The compute backend comes from the same records. An
 absent key does not inherit the map's reading. An unread runtime, a
 historical record, and this process's environment stay distinct. fitr
 does not fill a sampler default, does not restore a value, and the

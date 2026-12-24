@@ -25,6 +25,7 @@ type FitPoint struct {
 	Tier            string   `json:"tier"`
 	WeightsGB       float64  `json:"weights_gb"`
 	KVGB            float64  `json:"kv_gb"`
+	KVUnknown       bool     `json:"kv_unknown,omitempty"`
 	OtherGB         float64  `json:"other_resident_gb,omitempty"`
 	OtherKnown      bool     `json:"other_resident_known"`
 	NeedGB          float64  `json:"need_gb"`
@@ -68,7 +69,7 @@ func contextFit(in Input, remedy int) *FitTable {
 		t.Note = "model weights were not measured; no context table"
 		return t
 	}
-	if in.Arch.Hybrid {
+	if in.Arch.Hybrid && !in.Arch.intervalHybridProjectable() {
 		return hybridFit(in, t)
 	}
 	return conventionalFit(in, t, remedy)
@@ -147,6 +148,7 @@ func hybridFit(in Input, t *FitTable) *FitTable {
 		p := FitPoint{
 			Ctx:                ctx,
 			WeightsGB:          round1(float64(in.WeightsB) / GiB),
+			KVUnknown:          true,
 			NeedGB:             round1(need / GiB),
 			Requested:          in.Ctx > 0 && ctx == in.Ctx,
 			AllocationEvidence: allocationObservedTotal,

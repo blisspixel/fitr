@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strings"
 
@@ -53,4 +54,35 @@ func noteLoadedModels(in *advise.Input, running []ollama.RunningModel, model str
 			return
 		}
 	}
+	in.Host.OtherModels = len(running) > 0
+}
+
+// hostSuggestion classifies against what is available now on a machine that
+// has no accelerator budget, and names the total beside it. The shortlist then
+// answers for everyday use, and a name that needs the whole machine says so.
+func hostSuggestion(ctx context.Context, plan suggestionPlan, fp device.Fingerprint, goos string) suggestionPlan {
+	if plan.Kind != "unmeasured" {
+		return plan
+	}
+	var in advise.Input
+	applyHostMemory(ctx, &in, fp, goos)
+	if in.Host == nil || in.HostAvailableBytes == nil {
+		return plan
+	}
+	return suggestionPlan{
+		Kind: "host", Source: in.Host.AvailableSource,
+		Budget: float64(*in.HostAvailableBytes) / advise.GiB, Total: fp.RAMGb,
+	}
+}
+
+// wholeMachineNote separates "too big" from "too big beside what is open".
+func (plan suggestionPlan) wholeMachineNote(weightBytes int64) string {
+	gib := float64(weightBytes) / advise.GiB
+	if plan.Kind != "host" || weightBytes <= 0 || gib <= plan.Budget {
+		return ""
+	}
+	if gib < plan.Total {
+		return fmt.Sprintf("; its weights are under the %.1f GiB this machine has in total, so closing applications may help", plan.Total)
+	}
+	return fmt.Sprintf("; its weights also exceed the %.1f GiB this machine has in total", plan.Total)
 }

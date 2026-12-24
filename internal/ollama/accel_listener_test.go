@@ -50,6 +50,9 @@ func TestAccelReadsOnlyLogsTheListenerHoldsOpen(t *testing.T) {
 	prev := openLogsForAccel
 	t.Cleanup(func() { openLogsForAccel = prev })
 	openLogsForAccel = func(string) ([]string, error) { return []string{path}, nil }
+	previousService := ollamaServiceLog
+	t.Cleanup(func() { ollamaServiceLog = previousService })
+	ollamaServiceLog = func(listen.Endpoint) (listen.ServiceLog, error) { return listen.ServiceLog{}, listen.ErrUnobserved }
 	c := &Client{BaseURL: "http://127.0.0.1:11434"}
 	if got := c.Accel(context.Background()); got != "rocm" {
 		t.Fatalf("listener log library = %q", got)
@@ -57,6 +60,31 @@ func TestAccelReadsOnlyLogsTheListenerHoldsOpen(t *testing.T) {
 	openLogsForAccel = func(string) ([]string, error) { return nil, listen.ErrUnobserved }
 	if got := c.Accel(context.Background()); got != "" {
 		t.Fatalf("unobserved listener produced %q", got)
+	}
+	for name, tc := range map[string]struct {
+		compute []string
+		want    string
+	}{
+		"one library":  {[]string{`msg="inference compute" id=cpu library=cpu compute=""`}, "cpu"},
+		"disagreement": {[]string{"library=cuda", "library=vulkan"}, ""},
+		"no library":   {[]string{`msg="inference compute" id=cpu`}, ""},
+		"no devices":   {nil, ""},
+	} {
+		ollamaServiceLog = func(listen.Endpoint) (listen.ServiceLog, error) {
+			return listen.ServiceLog{Compute: tc.compute}, nil
+		}
+		if got := c.Accel(context.Background()); got != tc.want {
+			t.Fatalf("%s = %q, want %q", name, got, tc.want)
+		}
+	}
+	// A listener that was inspected and holds no log is not a reason to look
+	// for a service.
+	openLogsForAccel = func(string) ([]string, error) { return nil, nil }
+	ollamaServiceLog = func(listen.Endpoint) (listen.ServiceLog, error) {
+		return listen.ServiceLog{Compute: []string{"library=cuda"}}, nil
+	}
+	if got := c.Accel(context.Background()); got != "" {
+		t.Fatalf("inspected listener borrowed service evidence %q", got)
 	}
 }
 

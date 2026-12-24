@@ -43,10 +43,13 @@ const ReviewStaleAfter = 45
 // Qwen/Qwen3-Coder-30B-A3B-Instruct (about 3.3B activated), and
 // google/gemma-4-26B-A4B-it. CatalogMoE follows those mixture-of-experts
 // statements. Gemma 4 E4B is the effective-parameter edge model, so it is
-// not marked. Cloud-only tags are absent.
+// not marked. Cloud-only tags are absent. qwen3.5:4b was added on 2026-12-24
+// after its registry manifest and the Qwen/Qwen3.5-4B card were read; the
+// other names keep the earlier review date.
 func Shortlist() []Candidate {
 	return []Candidate{
 		{Name: "qwen3.5:2b", Use: "general"},
+		{Name: "qwen3.5:4b", Use: "general"},
 		{Name: "qwen3:8b", Use: "general"},
 		{Name: "qwen3.5:9b", Use: "general"},
 		{Name: "gemma4:e4b", Use: "general"},

@@ -103,6 +103,7 @@ func TestShortlistDropsTheOctoberFamilies(t *testing.T) {
 func TestShortlistIsTheNovemberReview(t *testing.T) {
 	want := []Candidate{
 		{Name: "qwen3.5:2b", Use: "general"},
+		{Name: "qwen3.5:4b", Use: "general"},
 		{Name: "qwen3:8b", Use: "general"},
 		{Name: "qwen3.5:9b", Use: "general"},
 		{Name: "gemma4:e4b", Use: "general"},

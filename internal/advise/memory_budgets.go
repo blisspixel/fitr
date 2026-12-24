@@ -21,6 +21,8 @@ type MemoryBudget struct {
 	MarginGB   *float64 `json:"margin_gb,omitempty"`
 	LargestCtx int      `json:"largest_ctx,omitempty"`
 	Reason     string   `json:"reason,omitempty"`
+	// OtherModels is a reason the available reading may be low.
+	OtherModels bool `json:"other_models_loaded,omitempty"`
 }
 
 const (
@@ -42,6 +44,9 @@ const (
 type HostMemory struct {
 	TotalBytes      int64
 	AvailableSource string
+	// OtherModels means other loaded models were holding memory when the
+	// available reading was taken.
+	OtherModels bool
 	// AvailableReason says why current availability cannot answer for this
 	// model. It takes precedence over a reading.
 	AvailableReason string
@@ -54,7 +59,7 @@ func memoryBudgets(in Input) []MemoryBudget {
 		return nil
 	}
 	dedicated := MemoryBudget{Name: BudgetDedicated, Question: "if this machine does nothing else", Source: HostMemorySource}
-	everyday := MemoryBudget{Name: BudgetEveryday, Question: "beside what is open now", Source: in.Host.AvailableSource}
+	everyday := MemoryBudget{Name: BudgetEveryday, Question: "beside what is open now", Source: in.Host.AvailableSource, OtherModels: in.Host.OtherModels}
 	sizeBudget(in, &dedicated, in.Host.TotalBytes)
 	switch {
 	case in.Host.AvailableReason != "":
@@ -74,8 +79,12 @@ func sizeBudget(in Input, b *MemoryBudget, budget int64) {
 	if ctx <= 0 {
 		ctx = in.Arch.MaxCtx
 	}
+	if in.Arch.MaxCtx > 0 && ctx > in.Arch.MaxCtx {
+		b.State, b.Reason = BudgetUnmeasured, fmt.Sprintf("the model declares at most %d ctx", in.Arch.MaxCtx)
+		return
+	}
 	kv, ok := ProjectKVBytes(in.Arch, ctx, elem)
-	if in.WeightsB <= 0 || !ok || (in.Arch.MaxCtx > 0 && ctx > in.Arch.MaxCtx) {
+	if in.WeightsB <= 0 || !ok {
 		b.State, b.Reason = BudgetUnmeasured, "weights plus KV could not be sized at this context"
 		return
 	}
@@ -112,6 +121,15 @@ func (b MemoryBudget) line() string {
 	return text + "; no useful context fits"
 }
 
+// promptCacheNote covers memory no load receipt shows, because it grows with
+// use (#257). llama.cpp 3f463db4e79139350ce5ab235de63bcc4bb5efdd defaults
+// cache_ram_mib to 8192 in common/common.h. Ollama 0.35.0 logged that limit
+// and 5303 MiB in use after 42 prompts.
+const promptCacheNote = "llama.cpp can also keep past prompts in system memory, up to 8 GiB by default; " +
+	"that grows with use and appears in neither line"
+
+const otherModelsNote = "other models are loaded now, so everyday room is smaller than after they unload"
+
 func writeMemoryBudgets(w io.Writer, budgets []MemoryBudget, width int) {
 	for _, b := range budgets {
 		render.Field(w, "  "+b.Name, adviseLabelWidth, b.line(), width)
@@ -120,6 +138,12 @@ func writeMemoryBudgets(w io.Writer, budgets []MemoryBudget, width int) {
 		if b.State != BudgetUnmeasured {
 			render.Field(w, "  note", adviseLabelWidth,
 				"projections exclude runtime buffers; confirm the chosen context with --load", width)
+			render.Field(w, "  note", adviseLabelWidth, promptCacheNote, width)
+			for _, other := range budgets {
+				if other.OtherModels {
+					render.Field(w, "  note", adviseLabelWidth, otherModelsNote, width)
+				}
+			}
 			return
 		}
 	}

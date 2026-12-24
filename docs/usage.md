@@ -402,8 +402,16 @@ Each line prints the projected need, what it leaves or how far it is over, and
 the largest projected context. JSON carries them as `memory_budgets`. Runtime
 buffers are not included, so leave room and confirm the chosen context with
 `--load`. A model that is already loaded makes the `everyday` reading
-unmeasured, because free memory already excludes it. `--vram-gb` replaces both
-lines with your budget.
+unmeasured, because free memory already excludes it. When other models are
+loaded, a note says so. `--vram-gb` replaces both lines with your budget.
+
+llama.cpp, including the copy inside Ollama, can keep past prompts in system
+memory. The default limit is 8 GiB (`LLAMA_ARG_CACHE_RAM`, in MiB). That memory
+grows with use, so a receipt taken just after loading does not show it, and
+neither line includes it.
+
+A context above the maximum the model declares is refused by name instead of
+being projected.
 
 Ollama can report a CPU allocation smaller than the model file. That cannot be
 the allocation, so `run` and `advise` record it as unmeasured with both byte
@@ -667,7 +675,10 @@ runtime sampler default. A dtype read from this process is not a measurement
 of the server. A measured start-time value names its reading. `server-log`
 and `owned-launch` are readings a later restore may cite. `listener-environ`
 is a copy of the listening process environment, and a later restore must not
-cite it. An absent key does not inherit the map's reading. fitr does not
+cite it. A packaged Linux Ollama runs as its own user, so fitr reads that
+daemon's startup records from the system journal instead. The records must come
+from the live process that announced the endpoint and carry the UID that owns
+the socket. An account without journal access leaves them unobserved. An absent key does not inherit the map's reading. fitr does not
 restore a value.
 
 For a local Linux `llama-server` on a literal loopback address, the device
@@ -764,7 +775,10 @@ the set is not a search. When that date is more than 45 days before the
 local date, the command also prints the age and says newer families may
 exist. That note is a clock comparison. It does not contact a registry.
 The budget is the same memory selection advise and
-inventory use. A shared, empty, or zero selection classifies nothing: those
+inventory use. On Linux with no accelerator budget, the names are classified
+against memory available now, and a larger name says whether its weights are
+under the machine total. That assumes CPU placement and is not a resident fit.
+Any other shared, empty, or zero selection classifies nothing: those
 names stay unmeasured, resident fit stays unmeasured, and no pull line is
 printed. `--ceiling-gb` is the only way to project weights in that case, and
 the output calls it an operator ceiling, not a measured resident budget. On

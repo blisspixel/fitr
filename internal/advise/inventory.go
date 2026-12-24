@@ -352,6 +352,9 @@ func staleNote(tag InstalledModel, ev InventoryEvidence, q InventoryQuery) strin
 		}
 		return "device or runtime changed since the last measurement"
 	default:
+		if fields := fingerprintChanges(ev.Device, q.Current); fields != "" {
+			return fields + " changed since the last measurement"
+		}
 		return "saved evidence cannot be used"
 	}
 }
@@ -424,12 +427,20 @@ func performanceRelevantDiff(saved, current device.Fingerprint) [][3]string {
 	diffs := saved.Diff(current)
 	out := diffs[:0]
 	for _, diff := range diffs {
-		if diff[0] == "inference_device" && equivalentPlacement(diff[1], diff[2]) {
+		if diff[0] == "inference_device" && (equivalentPlacement(diff[1], diff[2]) || placementNotObserved(diff[2])) {
 			continue
 		}
 		out = append(out, diff)
 	}
 	return out
+}
+
+// placementNotObserved is the reading while no model is loaded. Placement
+// belongs to a load, so its absence now is not a change since the measurement.
+// A loaded model that reports a different placement still is.
+func placementNotObserved(current string) bool {
+	current = strings.TrimSpace(current)
+	return current == "" || strings.EqualFold(current, "unknown")
 }
 
 func equivalentPlacement(a, b string) bool {

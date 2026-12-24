@@ -244,7 +244,11 @@ set -eu
 # (#251, #252, #253, #246, #245, #255) add 27,136 bytes on Windows amd64
 # with Go 1.27.5 (18,419,712 -> 18,446,848). No new Go modules. Preserve the
 # 424 bytes of remaining headroom.
-max_bytes=18447272
+# Service journal evidence, CPU-only suggestions, prompt cache and context
+# limits, and evidence that survives an unload (#256, #257, #258, #259) add
+# 11,264 bytes on Windows amd64 with Go 1.27.5 (18,446,848 -> 18,458,112).
+# No new Go modules. Preserve the 424 bytes of remaining headroom.
+max_bytes=18458536
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
