@@ -33,7 +33,8 @@ func TestHostMemoryAnswersDedicatedAndEverydaySeparately(t *testing.T) {
 	Write(&out, r)
 	text := strings.Join(strings.Fields(out.String()), " ")
 	for _, want := range []string{"dedicated if this machine does nothing else: needs 6.0 of 16.0 GiB, leaves 10.0 GiB",
-		"everyday beside what is open now: needs 6.0 of 5.0 GiB, over by 1.0 GiB", "assumes CPU placement", "exclude runtime buffers"} {
+		"everyday beside what is open now: needs 6.0 of 5.0 GiB, over by 1.0 GiB", "assumes CPU placement", "exclude runtime buffers",
+		"past prompts in system memory, up to 8 GiB by default", "grows with use and appears in neither line"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("output lacks %q:\n%s", want, out.String())
 		}
