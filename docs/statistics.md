@@ -339,8 +339,9 @@ This requires result schema 7, a new manifest and completion payload, an
 adaptive-specific scorer, exact golden vectors, mutation tests, and calibrated
 false-crossing and power simulations. Fixed `ClusteredWilson` and its
 fixed-sample dead-family check are invalid after optional stopping and must not
-be reused. A need with only one family, including current `tool_restraint`, can
-establish only within-family behavior under the existing product policy.
+be reused. A need with only one family can establish only within-family
+behavior under the existing product policy. The built-in `tool_restraint`
+battery now spans six families.
 
 The design follows anytime-valid confidence-sequence and bounded-mean betting
 results from [Howard et al. (2021)](https://doi.org/10.1214/20-AOS1991) and
@@ -350,6 +351,49 @@ filtration barrier, and offline replay verifier now live in `internal/stats`
 (`BettingProcess`, `SealSequentialSchedule`, `FiltrationController`,
 `VerifySequentialReplay`); until schema 7 and the opt-in CLI workflow land,
 fixed sampling remains the only evidence-bearing CLI path.
+
+### Family guard experiment
+
+A pooled crossing can hide a family that fails every time. To reproduce
+[#247](https://github.com/blisspixel/fitr/issues/247), run
+`go test ./internal/stats -run FamilyGuard -count=1`. These tests compare
+the pooled engine with a proposed guard using the built-in spec weights.
+Each row holds all other families at a perfect pass rate.
+
+| Need | Always failing family | Gate | Pooled ABOVE round | Family flag round |
+| --- | --- | --- | ---: | ---: |
+| tool_restraint | tool_result_injection | 0.70 | 30 | 7 |
+| tool_calling | tool_args_exact | 0.70 | 38 | 7 |
+| structured_output | tool_args | 0.75 | 44 | 6 |
+| instruction_precision | delimited_fields | 0.70 | 33 | 7 |
+
+The guard uses the lower mixture for each family alone. With gate `g`
+and bet fraction `c`, a pass multiplies wealth by `1-c` and a failure
+by `1+c*g/(1-g)`. A flag at average wealth `40*K` across bets for any
+of the `K` families would withhold a verdict. It would not establish
+BELOW for the whole need. Under the conditional null for each family
+the lower mixture is a nonnegative supermartingale starting at one.
+Ville's inequality bounds each crossing probability by `1/(40*K)`.
+A union bound gives at most 2.5% for any flag without assuming independent
+families.
+
+For a more specific control, assume independent Bernoulli rounds with a
+constant pass probability within each family. The test propagates the
+exact probability of each surviving pass count, removing paths on first
+crossing. Multiplying one family's probability by six bounds the chance
+of any flag through 400 rounds, even if the pool would have stopped
+earlier. Values below are rounded up to the next 0.001 percentage point.
+
+| Gate | Every family at gate | Every family 0.05 above gate |
+| --- | ---: | ---: |
+| 0.70 | 1.452% | 0.122% |
+| 0.75 | 1.623% | 0.146% |
+
+All-pass controls cross at the usual pooled round without a flag. A weak
+family can still escape detection. These are synthetic checks, with no
+claim about model behavior or median stopping times. The guard remains
+test-only. A product decision still needs a declared floor, rules for
+simultaneous crossings, sealed parameters and replay of family evidence.
 
 ## 7. Zero failures observed: the exact bound behind "deterministic"
 
