@@ -172,3 +172,24 @@ func TestBoardsExcludeSealedChecksOnlyResultWithoutDecodeEvidence(t *testing.T) 
 		t.Fatalf("TUI board admitted a result without decode evidence: %+v", snapshot)
 	}
 }
+
+func TestCompareRejectsReusedRun(t *testing.T) {
+	t.Setenv("FITR_RESULTS", t.TempDir())
+	a := golden(t)
+	a.Model, a.Scorecard.Model = "first", "first"
+	sealCurrentResult(t, a)
+	saveCurrentResults(t, a)
+	for _, name := range []string{"first", "first:latest", "first:LATEST"} {
+		out, code := captureTopStdout(t, func() int {
+			return cmdCompare(context.Background(), []string{"first", name})
+		})
+		if code != exitError || !strings.Contains(out, "same run ID") || strings.Contains(out, "tok/s") || strings.Contains(out, "paired") {
+			t.Errorf("compare first %s exit=%d\n%s", name, code, out)
+		}
+	}
+	copyOfA := *a
+	out, code := captureTopStdout(t, func() int { return validateComparison(a, &copyOfA) })
+	if code != exitError || !strings.Contains(out, "same run ID") {
+		t.Errorf("copied receipt exit=%d\n%s", code, out)
+	}
+}

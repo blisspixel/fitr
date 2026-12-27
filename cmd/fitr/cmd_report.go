@@ -740,6 +740,11 @@ func validateComparison(a, b *Result) int {
 	if issueA, issueB := a.EvidenceIntegrityIssue(), b.EvidenceIntegrityIssue(); issueA != "" || issueB != "" {
 		return rejectUnverifiedComparison(a, b, issueA, issueB)
 	}
+	if a.RunID == b.RunID {
+		fmt.Println("  INCONCLUSIVE  both results have the same run ID")
+		fmt.Println("  remedy       choose two models with distinct saved runs")
+		return exitError
+	}
 	if err := record.ProvenanceCompatibilityError(a, b); err != nil {
 		return rejectIncompatibleProvenance(a, b, err)
 	}

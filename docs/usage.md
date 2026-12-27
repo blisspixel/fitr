@@ -531,9 +531,20 @@ requested gates or component comparison clear. See [source resolution](source-re
   repeats but one complete generated-check round; quick uses one, and
   checks-only uses five. A single observation is not a measurement: identical
   configs vary 10-20 pp.
-- `--seedset NAME` pins the generated-instance set. Two runs sharing a
-  seedset face identical instances, which upgrades `fitr compare` to a
-  paired test. Fresh instances per run remain the default.
+- `--seedset NAME` pins the generated-instance set. With compatible provenance
+  and matching complete plans, this enables a paired test in `fitr compare`.
+  Fresh instances per run remain the default. Both `compare` and `calibrate`
+  select the latest result for each name. For example, `model` and
+  `model:latest` select the same result. A repeated run ID stops the command
+  before it reports a comparison or writes a calibration pair.
+
+  **Limit for repeated tool checks.** Distinct IDs rule out reuse of the
+  same receipt but cannot independently prove fresh execution. The plan
+  identifies the assigned tasks and seeds. A passing check lacks an input
+  digest, and a graded miss hashes the prompt without the tool definitions.
+  Neither proves the effective rendered request and sampling settings for
+  every attempt. Until that evidence exists, keep a four-run tool reliability
+  diagnosis unresolved, even if all four scores and seedsets match.
 - `--checks-only` is the efficient battery-calibration level. It requires a
   seedset and uses five fixed repeats by default. Both sides of a pair see
   every declared instance. See [calibration.md](calibration.md).

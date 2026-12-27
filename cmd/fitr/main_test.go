@@ -2399,3 +2399,13 @@ func TestBriefViewOnlyProjectsTaskCounts(t *testing.T) {
 		t.Fatalf("exit %d, projected rows %+v", code, card.Rows)
 	}
 }
+
+func TestCalibrateRejectsReusedRun(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FITR_RESULTS", dir)
+	_, path := writeNeverFlippedCalibrationFixture(t, dir)
+	code := cmdCalibrate(context.Background(), []string{"m-q8", "m-q8:latest", "--out", path})
+	if _, err := os.Stat(path); code != exitUsage || !os.IsNotExist(err) {
+		t.Fatalf("calibration exit=%d, output stat=%v", code, err)
+	}
+}

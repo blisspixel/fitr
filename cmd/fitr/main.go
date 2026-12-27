@@ -1310,6 +1310,9 @@ func validateCalibrationResults(a, b *Result) error {
 			return fmt.Errorf("%s result is unverified: %s", label, issue)
 		}
 	}
+	if a.RunID == b.RunID {
+		return errors.New("reference and candidate have the same run ID")
+	}
 	if err := record.ProvenanceCompatibilityError(a, b); err != nil {
 		return fmt.Errorf("run provenance differs: %w", err)
 	}
