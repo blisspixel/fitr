@@ -691,6 +691,10 @@ func (excluded *boardExclusions) addComparisonError(err error) {
 }
 
 // ---------------------------------------------------------------- compare
+func printComparisonHeader(a, b *Result) {
+	fmt.Printf("  %s  vs  %s\n\n", terminalText(a.Model), terminalText(b.Model))
+}
+
 func cmdCompare(ctx context.Context, args []string) int {
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
 		writeAskedHelp(os.Stdout, "usage: fitr compare <model-a> <model-b>")
@@ -708,7 +712,7 @@ func cmdCompare(ctx context.Context, args []string) int {
 		return code
 	}
 
-	fmt.Printf("  %s  vs  %s\n\n", terminalText(a.Model), terminalText(b.Model))
+	printComparisonHeader(a, b)
 	writeThroughputComparison(a, b)
 	writeBehaviorComparison(a, b)
 	fmt.Println("\n  note  throughput uses 95% intervals. Behavior differences require")
@@ -741,8 +745,7 @@ func validateComparison(a, b *Result) int {
 		return rejectUnverifiedComparison(a, b, issueA, issueB)
 	}
 	if a.RunID == b.RunID {
-		fmt.Println("  INCONCLUSIVE  both results have the same run ID")
-		fmt.Println("  remedy       choose two models with distinct saved runs")
+		fmt.Println("  INCONCLUSIVE  both results have the same run ID\n  remedy       choose two models with distinct saved runs")
 		return exitError
 	}
 	if err := record.ProvenanceCompatibilityError(a, b); err != nil {
@@ -752,7 +755,7 @@ func validateComparison(a, b *Result) int {
 }
 
 func rejectContaminatedComparison(a, b *Result) int {
-	fmt.Printf("  %s  vs  %s\n\n", terminalText(a.Model), terminalText(b.Model))
+	printComparisonHeader(a, b)
 	fmt.Println("  INCONCLUSIVE  resident model contamination invalidates this comparison")
 	for _, result := range []*Result{a, b} {
 		if len(result.Contamination) == 0 {
@@ -766,7 +769,7 @@ func rejectContaminatedComparison(a, b *Result) int {
 }
 
 func rejectUnverifiedComparison(a, b *Result, issueA, issueB string) int {
-	fmt.Printf("  %s  vs  %s\n\n", terminalText(a.Model), terminalText(b.Model))
+	printComparisonHeader(a, b)
 	fmt.Println("  INCONCLUSIVE  a valid sealed evidence contract is required for comparison")
 	for i, issue := range []string{issueA, issueB} {
 		if issue == "" {
@@ -780,7 +783,7 @@ func rejectUnverifiedComparison(a, b *Result, issueA, issueB string) int {
 }
 
 func rejectIncompatibleProvenance(a, b *Result, err error) int {
-	fmt.Printf("  %s  vs  %s\n\n", terminalText(a.Model), terminalText(b.Model))
+	printComparisonHeader(a, b)
 	fmt.Println("  INCONCLUSIVE  the runs used different task, profile, specification, scoring, or protocol provenance")
 	fmt.Printf("  detail       %s\n", terminalText(err.Error()))
 	fmt.Println("  remedy       compare runs produced by the same fitr battery and effective profile")
@@ -811,7 +814,7 @@ func validateComparisonKeys(a, b *Result) int {
 }
 
 func rejectUnverifiedComparisonKey(a, b *Result, aErr, bErr error) int {
-	fmt.Printf("  %s  vs  %s\n\n", terminalText(a.Model), terminalText(b.Model))
+	printComparisonHeader(a, b)
 	requirement, remedy := comparisonGapMessage(aErr, bErr)
 	fmt.Printf("  INCONCLUSIVE  %s is required for comparison\n", requirement)
 	for i, keyErr := range []error{aErr, bErr} {
