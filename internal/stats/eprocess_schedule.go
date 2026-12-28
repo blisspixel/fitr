@@ -52,15 +52,16 @@ type ScheduledRound struct {
 
 // SequentialSchedule is the pre-inference commitment for bounded sequential runs.
 type SequentialSchedule struct {
-	Schema           string           `json:"schema"`
-	MaxRounds        int              `json:"max_rounds"`
-	ProfileDigest    string           `json:"profile_digest"`
-	PolicyDigest     string           `json:"policy_digest"`
-	SeedSource       SeedSource       `json:"seed_source"`
-	SelectorSeedHex  string           `json:"selector_seed_hex"`
-	Needs            []NeedDesign     `json:"needs"`
-	Rounds           []ScheduledRound `json:"rounds"`
-	CommitmentSHA256 string           `json:"commitment_sha256"`
+	Schema           string            `json:"schema"`
+	MaxRounds        int               `json:"max_rounds"`
+	ProfileDigest    string            `json:"profile_digest"`
+	PolicyDigest     string            `json:"policy_digest"`
+	SeedSource       SeedSource        `json:"seed_source"`
+	SelectorSeedHex  string            `json:"selector_seed_hex"`
+	Needs            []NeedDesign      `json:"needs"`
+	FamilyGuards     []FamilyGuardSpec `json:"family_guards,omitempty"`
+	Rounds           []ScheduledRound  `json:"rounds"`
+	CommitmentSHA256 string            `json:"commitment_sha256"`
 }
 
 // SequentialObservation records the observed outcome of one scheduled slot.
@@ -76,15 +77,17 @@ type SequentialObservation struct {
 
 // NeedCompletion summarizes sequential outcomes and stopping state for one need.
 type NeedCompletion struct {
-	Need               string             `json:"need"`
-	Scope              SequentialScope    `json:"scope"`
-	Decision           SequentialDecision `json:"decision"`
-	StopReason         string             `json:"stop_reason"`
-	FirstCrossingRound int                `json:"first_crossing_round"`
-	RoundsExecuted     int                `json:"rounds_executed"`
-	OutcomeCounts      OutcomeCounts      `json:"outcome_counts"`
-	FinalEPlus         string             `json:"final_e_plus"`
-	FinalEMinus        string             `json:"final_e_minus"`
+	Need               string              `json:"need"`
+	Scope              SequentialScope     `json:"scope"`
+	Decision           SequentialDecision  `json:"decision"`
+	StopReason         string              `json:"stop_reason"`
+	FirstCrossingRound int                 `json:"first_crossing_round"`
+	RoundsExecuted     int                 `json:"rounds_executed"`
+	OutcomeCounts      OutcomeCounts       `json:"outcome_counts"`
+	FinalEPlus         string              `json:"final_e_plus"`
+	FinalEMinus        string              `json:"final_e_minus"`
+	FlaggedFamilies    []string            `json:"flagged_families,omitempty"`
+	FamilyGuards       []FamilyGuardResult `json:"family_guards,omitempty"`
 }
 
 // SequentialCompletion preserves raw observations and recomputable need summaries.
@@ -106,6 +109,10 @@ func SealSequentialSchedule(in SequentialScheduleInput) (SequentialSchedule, err
 		return SequentialSchedule{}, err
 	}
 	needs := cloneNeedDesigns(in.Needs)
+	familyGuards, err := BuildFamilyGuardSpecs(needs)
+	if err != nil {
+		return SequentialSchedule{}, err
+	}
 	rounds, err := buildScheduledRounds(in.MaxRounds, needs, seed)
 	if err != nil {
 		return SequentialSchedule{}, err
@@ -118,6 +125,7 @@ func SealSequentialSchedule(in SequentialScheduleInput) (SequentialSchedule, err
 		SeedSource:      seedSource,
 		SelectorSeedHex: hex.EncodeToString(seed[:]),
 		Needs:           needs,
+		FamilyGuards:    familyGuards,
 		Rounds:          rounds,
 	}
 	commitment, err := computeScheduleCommitment(sched)
@@ -142,6 +150,9 @@ func (s SequentialSchedule) Validate() error {
 		return err
 	}
 	if err := validateScheduleMetadata(s.MaxRounds, s.ProfileDigest, s.PolicyDigest, s.Needs); err != nil {
+		return err
+	}
+	if err := verifyFamilyGuardSpecs(s.Needs, s.FamilyGuards); err != nil {
 		return err
 	}
 	if err := verifyScheduledRounds(s.MaxRounds, s.Needs, s.Rounds, seed); err != nil {
@@ -213,7 +224,12 @@ func cloneNeedDesigns(needs []NeedDesign) []NeedDesign {
 		for j, f := range n.Families {
 			families[j] = FamilyDesign{Family: f.Family, TaskIDs: slices.Clone(f.TaskIDs)}
 		}
-		out[i] = NeedDesign{Need: n.Need, Gate: n.Gate, Families: families}
+		out[i] = NeedDesign{
+			Need:             n.Need,
+			Gate:             n.Gate,
+			FamilyGuardFloor: n.FamilyGuardFloor,
+			Families:         families,
+		}
 	}
 	return out
 }
@@ -308,7 +324,7 @@ func computeScheduleCommitment(sched SequentialSchedule) (string, error) {
 
 type filtrationNeedState struct {
 	design         NeedDesign
-	process        *BettingProcess
+	process        *SequentialNeedProcess
 	counts         OutcomeCounts
 	completedRound int
 	pendingRound   int
@@ -355,17 +371,13 @@ func NewFiltrationController(schedule SequentialSchedule) (*FiltrationController
 }
 
 func newFiltrationNeedState(need NeedDesign, maxRounds int) (*filtrationNeedState, error) {
-	gate, err := ParseGateRat(need.Gate)
-	if err != nil {
-		return nil, err
-	}
-	bp, err := NewBettingProcess(gate)
+	proc, err := NewSequentialNeedProcess(need)
 	if err != nil {
 		return nil, err
 	}
 	return &filtrationNeedState{
 		design:       need,
-		process:      bp,
+		process:      proc,
 		roundEntries: make([][]ScheduledEntry, maxRounds),
 	}, nil
 }
@@ -381,7 +393,7 @@ func (c *FiltrationController) NextRound(need string) ([]ScheduledEntry, int, bo
 	if !ok {
 		return nil, 0, false, fmt.Errorf("unknown sequential need %q", need)
 	}
-	if state.process.stopped || state.completedRound >= c.schedule.MaxRounds {
+	if state.process.Stopped() || state.completedRound >= c.schedule.MaxRounds {
 		return nil, 0, false, nil
 	}
 	if state.pendingRound != 0 {
@@ -402,7 +414,7 @@ func (c *FiltrationController) RecordRound(need string, round int, observations 
 	if !ok {
 		return EProcessSnapshot{}, fmt.Errorf("unknown sequential need %q", need)
 	}
-	if state.process.stopped || state.pendingRound == 0 || round != state.pendingRound {
+	if state.process.Stopped() || state.pendingRound == 0 || round != state.pendingRound {
 		return EProcessSnapshot{}, fmt.Errorf("need %q cannot record round %d while pending round is %d", need, round, state.pendingRound)
 	}
 	expected := state.roundEntries[round-1]
@@ -433,7 +445,7 @@ func (c *FiltrationController) Complete() (SequentialCompletion, error) {
 		if state.pendingRound != 0 {
 			return SequentialCompletion{}, fmt.Errorf("need %q has unrecorded pending round %d", name, state.pendingRound)
 		}
-		if !state.process.stopped {
+		if !state.process.Stopped() {
 			reason := "max_rounds_reached"
 			if state.completedRound < c.schedule.MaxRounds {
 				reason = "terminated_before_cap"
@@ -481,14 +493,7 @@ func observationMatchesEntry(obs SequentialObservation, exp ScheduledEntry) bool
 }
 
 func applyNeedRound(state *filtrationNeedState, outcomes map[string]TrialOutcome) (EProcessSnapshot, error) {
-	score, unscorable, err := RoundScore(state.design, outcomes)
-	if err != nil {
-		return EProcessSnapshot{}, err
-	}
-	if unscorable {
-		return state.process.MarkUnscorable()
-	}
-	return state.process.Step(score)
+	return state.process.Step(outcomes)
 }
 
 func addOutcomeCounts(counts *OutcomeCounts, outcomes map[string]TrialOutcome) {
@@ -520,6 +525,8 @@ func buildNeedCompletion(state *filtrationNeedState) NeedCompletion {
 		OutcomeCounts:      state.counts,
 		FinalEPlus:         snap.EPlus,
 		FinalEMinus:        snap.EMinus,
+		FlaggedFamilies:    snap.FlaggedFamilies,
+		FamilyGuards:       snap.FamilyGuards,
 	}
 }
 
@@ -616,11 +623,7 @@ func recordReplayObservation(
 }
 
 func verifyNeedReplay(design NeedDesign, maxRounds int, byRound map[int][]SequentialObservation, stored NeedCompletion) error {
-	gate, err := ParseGateRat(design.Gate)
-	if err != nil {
-		return err
-	}
-	bp, err := NewBettingProcess(gate)
+	proc, err := NewSequentialNeedProcess(design)
 	if err != nil {
 		return err
 	}
@@ -630,22 +633,22 @@ func verifyNeedReplay(design NeedDesign, maxRounds int, byRound map[int][]Sequen
 	}
 	var counts OutcomeCounts
 	for r := 1; r <= maxRound; r++ {
-		if bp.stopped {
+		if proc.Stopped() {
 			return fmt.Errorf("need %q contains observation in round %d after stopping", design.Need, r)
 		}
-		if err := replayOneNeedRound(design, bp, &counts, byRound[r]); err != nil {
+		if err := replayOneNeedRound(design, proc, &counts, byRound[r]); err != nil {
 			return err
 		}
 	}
-	expected := finalizeReplayedNeed(design, bp, counts, maxRound, maxRounds)
-	if err := expectedFinalizeCheck(bp); err != nil {
+	expected := finalizeReplayedNeed(design, proc, counts, maxRound, maxRounds)
+	if err := expectedFinalizeCheck(proc); err != nil {
 		return err
 	}
 	return compareNeedCompletion(expected, stored)
 }
 
-func expectedFinalizeCheck(bp *BettingProcess) error {
-	if !bp.stopped {
+func expectedFinalizeCheck(proc *SequentialNeedProcess) error {
+	if !proc.Stopped() {
 		return errors.New("replayed process did not finalize")
 	}
 	return nil
@@ -664,7 +667,7 @@ func validateContiguousRounds(need string, byRound map[int][]SequentialObservati
 	return maxRound, nil
 }
 
-func replayOneNeedRound(design NeedDesign, bp *BettingProcess, counts *OutcomeCounts, obsList []SequentialObservation) error {
+func replayOneNeedRound(design NeedDesign, proc *SequentialNeedProcess, counts *OutcomeCounts, obsList []SequentialObservation) error {
 	if len(obsList) != len(design.Families) {
 		return fmt.Errorf("need %q incomplete round: got %d entries, want %d", design.Need, len(obsList), len(design.Families))
 	}
@@ -677,27 +680,19 @@ func replayOneNeedRound(design NeedDesign, bp *BettingProcess, counts *OutcomeCo
 		outcomes[obs.Family] = obs.Outcome
 	}
 	addOutcomeCounts(counts, outcomes)
-	score, unscorable, err := RoundScore(design, outcomes)
-	if err != nil {
-		return err
-	}
-	if unscorable {
-		_, err = bp.MarkUnscorable()
-		return err
-	}
-	_, err = bp.Step(score)
+	_, err := proc.Step(outcomes)
 	return err
 }
 
-func finalizeReplayedNeed(design NeedDesign, bp *BettingProcess, counts OutcomeCounts, executedRounds, maxRounds int) NeedCompletion {
-	if !bp.stopped {
+func finalizeReplayedNeed(design NeedDesign, proc *SequentialNeedProcess, counts OutcomeCounts, executedRounds, maxRounds int) NeedCompletion {
+	if !proc.Stopped() {
 		reason := "max_rounds_reached"
 		if executedRounds < maxRounds {
 			reason = "terminated_before_cap"
 		}
-		_, _ = bp.FinalizeAtCap(reason)
+		_, _ = proc.FinalizeAtCap(reason)
 	}
-	snap := bp.Snapshot()
+	snap := proc.Snapshot()
 	return NeedCompletion{
 		Need:               design.Need,
 		Scope:              design.Scope(),
@@ -708,11 +703,23 @@ func finalizeReplayedNeed(design NeedDesign, bp *BettingProcess, counts OutcomeC
 		OutcomeCounts:      counts,
 		FinalEPlus:         snap.EPlus,
 		FinalEMinus:        snap.EMinus,
+		FlaggedFamilies:    snap.FlaggedFamilies,
+		FamilyGuards:       snap.FamilyGuards,
 	}
 }
 
 func compareNeedCompletion(expected, stored NeedCompletion) error {
-	if expected != stored {
+	if expected.Need != stored.Need ||
+		expected.Scope != stored.Scope ||
+		expected.Decision != stored.Decision ||
+		expected.StopReason != stored.StopReason ||
+		expected.FirstCrossingRound != stored.FirstCrossingRound ||
+		expected.RoundsExecuted != stored.RoundsExecuted ||
+		expected.OutcomeCounts != stored.OutcomeCounts ||
+		expected.FinalEPlus != stored.FinalEPlus ||
+		expected.FinalEMinus != stored.FinalEMinus ||
+		!slices.Equal(expected.FlaggedFamilies, stored.FlaggedFamilies) ||
+		!slices.Equal(expected.FamilyGuards, stored.FamilyGuards) {
 		return fmt.Errorf("need %q completion mismatch: stored %+v, replayed %+v", expected.Need, stored, expected)
 	}
 	return nil
