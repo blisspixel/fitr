@@ -122,6 +122,17 @@ func reasoningFrom(result *record.Record) *ReasoningSummary {
 	}
 	var summary ReasoningSummary
 	hasAny := false
+	if tm := result.ThinkingMode; tm != nil {
+		summary.RequestedMode = tm.Requested
+		summary.ModeStatus = tm.Status
+		summary.ResolvedMode = tm.Resolved
+		summary.CannotDisable = tm.CannotDisable
+		if tm.Advertised != nil {
+			summary.AdvertisedValues = tm.Advertised.ValueLabels()
+			summary.AdvertisedDefault = tm.Advertised.Default.Label()
+		}
+		hasAny = true
+	}
 	for _, check := range result.Checks {
 		if check.ReasoningTokens != nil {
 			summary.ChecksWithReasoningTokens++

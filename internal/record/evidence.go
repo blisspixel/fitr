@@ -76,8 +76,11 @@ type completedEvidencePayload struct {
 	// PowerThermal carries omitempty so runs without telemetry sign exact
 	// historical bytes.
 	PowerThermal *device.PowerThermalReceipt `json:"power_thermal,omitempty"`
-	Scorecard    score.Scorecard             `json:"scorecard"`
-	Profile      device.Profile              `json:"profile"`
+	// ThinkingMode carries omitempty so runs without a thinking-mode receipt
+	// sign exact historical bytes.
+	ThinkingMode *ThinkingModeReceipt `json:"thinking_mode,omitempty"`
+	Scorecard    score.Scorecard      `json:"scorecard"`
+	Profile      device.Profile       `json:"profile"`
 }
 
 // CompleteEvidence seals a finished current-schema run. It must be called exactly
@@ -262,6 +265,7 @@ func (r *Record) completedEvidenceJSON(profile device.Profile) ([]byte, error) {
 		ContextTokenAccount:    cloneContextTokenAccount(r.ContextTokenAccount),
 		ContextTokenConditions: cloneContextTokenConditions(r.ContextTokenConditions),
 		PowerThermal:           clonePowerThermal(r.PowerThermal),
+		ThinkingMode:           r.ThinkingMode.Clone(),
 		Scorecard:              r.Scorecard, Profile: profile,
 	})
 }
@@ -319,6 +323,9 @@ func (r *Record) validateDerivedEvidence() error {
 		return err
 	}
 	if err := r.validatePowerThermal(); err != nil {
+		return err
+	}
+	if err := r.validateThinkingMode(); err != nil {
 		return err
 	}
 	if err := r.validateEvidenceCounts(); err != nil {
@@ -830,7 +837,10 @@ func ProvenanceCompatibilityError(a, b *Record) error {
 	if err := b.ValidateEvidenceContract(); err != nil {
 		return fmt.Errorf("second record: %w", err)
 	}
-	return a.Manifest.Provenance.CompatibilityError(*b.Manifest.Provenance)
+	if err := a.Manifest.Provenance.CompatibilityError(*b.Manifest.Provenance); err != nil {
+		return err
+	}
+	return ThinkingModeCompatibilityError(a.ThinkingMode, b.ThinkingMode)
 }
 
 func digestBytes(domain string, payload []byte) string {

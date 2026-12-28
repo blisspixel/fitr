@@ -784,8 +784,12 @@ type ModelInfo struct {
 	// Info is GGUF metadata from Ollama /api/show (architecture, expert
 	// counts, context length). Absent fields stay missing; callers must not
 	// invent them.
-	Info    map[string]any `json:"model_info,omitempty"`
-	Details struct {
+	Info map[string]any `json:"model_info,omitempty"`
+	// Thinking holds the reasoning controls advertised by Ollama /api/show
+	// (added in Ollama v0.34.3). Nil means the field was omitted; callers
+	// must not treat absence as "off".
+	Thinking *ThinkingControls `json:"thinking,omitempty"`
+	Details  struct {
 		ParameterSize     string `json:"parameter_size"`
 		QuantizationLevel string `json:"quantization_level"`
 		Family            string `json:"family"`
