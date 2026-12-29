@@ -146,6 +146,11 @@ type TaskPlan struct {
 	// account does not fill these fields.
 	TokenConditionCases      int    `json:"token_condition_cases,omitempty"`
 	TokenConditionPlanSHA256 string `json:"token_condition_plan_sha256,omitempty"`
+	// SequentialMaxRounds and SequentialScheduleSHA256 seal an opt-in schema-7
+	// exact-rational sequential schedule before inference. Both stay omitted on
+	// fixed schema-6 runs so historical manifest bytes stay unchanged.
+	SequentialMaxRounds      int    `json:"sequential_max_rounds,omitempty"`
+	SequentialScheduleSHA256 string `json:"sequential_schedule_sha256,omitempty"`
 }
 
 // RunProvenance identifies every mutable definition that can alter a verdict
@@ -241,8 +246,12 @@ func (p TaskPlan) Validate() error {
 		return errors.New("unsupported listener observation policy")
 	}
 	if p.SpeedSamples < 0 || p.CodeTrials < 0 || p.CheckTrialsLimit < 0 ||
-		p.ToolTrials < 0 || p.RefusalTrials < 0 || p.AgenticTrials < 0 || p.ContextCells < 0 || p.TokenAccountCases < 0 || p.TokenConditionCases < 0 {
+		p.ToolTrials < 0 || p.RefusalTrials < 0 || p.AgenticTrials < 0 || p.ContextCells < 0 ||
+		p.TokenAccountCases < 0 || p.TokenConditionCases < 0 || p.SequentialMaxRounds < 0 {
 		return errors.New("task plan counts cannot be negative")
+	}
+	if p.SequentialMaxRounds > 0 && p.CheckTrialsLimit < 1 {
+		return errors.New("sequential checks require a positive trial limit")
 	}
 	if p.AdaptiveChecks && p.CheckTrialsLimit < 1 {
 		return errors.New("adaptive checks require a positive trial limit")
@@ -261,11 +270,8 @@ func (p TaskPlan) Validate() error {
 // existed, so putting this rule in RunManifest.validateFields would make those
 // signed records unreadable.
 func (p TaskPlan) validateCurrentSeals() error {
-	if p.CheckTrialsLimit > 0 && !sha256Digest.MatchString(p.CheckPlanSHA256) {
-		return errors.New("current run manifest fixed checks require a sealed check plan")
-	}
-	if p.CheckTrialsLimit == 0 && p.CheckPlanSHA256 != "" {
-		return errors.New("current run manifest empty check plan cannot carry a check-plan digest")
+	if err := p.validateCheckSeals(); err != nil {
+		return err
 	}
 	if p.RefusalTrials > 0 && !sha256Digest.MatchString(p.RefusalPlanSHA256) {
 		return errors.New("current run manifest refusal battery requires a sealed refusal plan")
@@ -290,6 +296,25 @@ func (p TaskPlan) validateCurrentSeals() error {
 	}
 	if p.TokenConditionCases == 0 && p.TokenConditionPlanSHA256 != "" {
 		return errors.New("current run manifest empty token conditions cannot carry a condition-plan digest")
+	}
+	return nil
+}
+
+func (p TaskPlan) validateCheckSeals() error {
+	if p.SequentialMaxRounds > 0 || p.SequentialScheduleSHA256 != "" {
+		if p.SequentialMaxRounds < 1 || !sha256Digest.MatchString(p.SequentialScheduleSHA256) || p.CheckTrialsLimit < 1 {
+			return errors.New("current run manifest sequential checks require a sealed sequential schedule")
+		}
+		if p.CheckPlanSHA256 != "" {
+			return errors.New("current run manifest sequential checks cannot carry a fixed check-plan digest")
+		}
+		return nil
+	}
+	if p.CheckTrialsLimit > 0 && !sha256Digest.MatchString(p.CheckPlanSHA256) {
+		return errors.New("current run manifest fixed checks require a sealed check plan")
+	}
+	if p.CheckTrialsLimit == 0 && p.CheckPlanSHA256 != "" {
+		return errors.New("current run manifest empty check plan cannot carry a check-plan digest")
 	}
 	return nil
 }
@@ -772,6 +797,9 @@ func (r *Record) attachManifest(identity ModelIdentity, executor *eval.ExecutorR
 	var receipt *RunProvenance
 	if len(provenance) == 1 {
 		schema = RunManifestSchema
+		if r.IsSequentialEvidence() {
+			schema = SequentialRunManifestSchema
+		}
 		dup := provenance[0]
 		receipt = &dup
 	}
@@ -795,17 +823,21 @@ func (r *Record) attachManifest(identity ModelIdentity, executor *eval.ExecutorR
 	return nil
 }
 
+func isReproducibleManifestSchema(schema string) bool {
+	return schema == RunManifestSchema || schema == SequentialRunManifestSchema
+}
+
 // finishManifest adds the v2 fingerprint, completion key, and any staged
 // serving-loop observation. Those receipts are absent from a legacy manifest.
 func (r *Record) finishManifest(m *RunManifest) error {
-	if m.Schema == RunManifestSchema && r.DeviceV2 != nil {
+	if isReproducibleManifestSchema(m.Schema) && r.DeviceV2 != nil {
 		key, err := r.DeviceV2.EvidenceKey()
 		if err != nil {
 			return fmt.Errorf("fingerprint v2: %w", err)
 		}
 		m.DeviceFingerprintSHA256 = key
 	}
-	if m.Schema == RunManifestSchema {
+	if isReproducibleManifestSchema(m.Schema) {
 		publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			return fmt.Errorf("generate completion signing key: %w", err)
@@ -871,18 +903,19 @@ func (m RunManifest) validateFields() error {
 }
 
 func (m RunManifest) validateSchemaFields() error {
+	repro := isReproducibleManifestSchema(m.Schema)
 	switch {
-	case m.Schema != LegacyRunManifestSchema && m.Schema != RunManifestSchema:
+	case m.Schema != LegacyRunManifestSchema && !repro:
 		return fmt.Errorf("unsupported run manifest schema %q", m.Schema)
 	case m.Schema == LegacyRunManifestSchema && m.Provenance != nil:
 		return errors.New("legacy run manifest cannot contain release-B provenance")
-	case m.Schema == RunManifestSchema && m.Provenance == nil:
+	case repro && m.Provenance == nil:
 		return errors.New("run manifest is missing reproducibility provenance")
-	case m.Schema == RunManifestSchema && !sha256Digest.MatchString(m.DeviceFingerprintSHA256):
+	case repro && !sha256Digest.MatchString(m.DeviceFingerprintSHA256):
 		return errors.New("run manifest is missing a sealed fingerprint v2")
-	case m.Schema == RunManifestSchema && !validCompletionPublicKey(m.CompletionPublicKey):
+	case repro && !validCompletionPublicKey(m.CompletionPublicKey):
 		return errors.New("run manifest is missing a valid completion public key")
-	case m.Schema == RunManifestSchema && m.Model.Binding == "":
+	case repro && m.Model.Binding == "":
 		return errors.New("run manifest model identity is missing runtime binding provenance")
 	case m.Schema == LegacyRunManifestSchema && m.CompletionPublicKey != "":
 		return errors.New("legacy run manifest cannot contain a completion public key")
@@ -912,7 +945,7 @@ func (m RunManifest) validateExecutionFields() error {
 	switch {
 	case m.ExecutionPolicy != ExecutionDisabled && m.ExecutionPolicy != ExecutionUnsafe && m.ExecutionPolicy != ExecutionIsolated:
 		return fmt.Errorf("unknown execution policy %q", m.ExecutionPolicy)
-	case m.Schema == RunManifestSchema && m.ExecutionPolicy == ExecutionUnsafe && m.Executor == nil:
+	case isReproducibleManifestSchema(m.Schema) && m.ExecutionPolicy == ExecutionUnsafe && m.Executor == nil:
 		return errors.New("unsafe run manifest is missing its executor receipt")
 	case m.ExecutionPolicy == ExecutionDisabled && m.Executor != nil:
 		return errors.New("disabled execution manifest cannot contain an executor receipt")
@@ -942,7 +975,7 @@ func (m RunManifest) validatePlanFields() error {
 
 func (m RunManifest) validateOptionalReceipts() error {
 	if m.RuntimeBinding != nil {
-		if m.Schema != RunManifestSchema {
+		if !isReproducibleManifestSchema(m.Schema) {
 			return errors.New("legacy manifest cannot contain owned runtime binding")
 		}
 		if err := m.RuntimeBinding.ValidateFor(m.Model); err != nil {
@@ -1113,7 +1146,7 @@ func (r *Record) validateManifestRecordFields() error {
 }
 
 func (r *Record) validateManifestFingerprint() error {
-	if r.Manifest.Schema != RunManifestSchema {
+	if !isReproducibleManifestSchema(r.Manifest.Schema) {
 		return nil
 	}
 	if r.DeviceV2 == nil {

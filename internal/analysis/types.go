@@ -562,14 +562,45 @@ type PowerThermalSummary struct {
 	Reason                  string   `json:"reason,omitempty"`
 }
 
-// Report is a derived, non-persistent analysis of one validated schema-6 run.
-// Capacity may carry a sealed-policy FIT/EXCEEDED observation. The report still
-// has no limiter diagnosis, no global score, and no quality rank.
+// SequentialNeedSummary projects one sequentially stopped need's verified
+// exact-rational e-process outcome from a schema-7 record.
+type SequentialNeedSummary struct {
+	Need               string                   `json:"need"`
+	Gate               string                   `json:"gate"`
+	Scope              stats.SequentialScope    `json:"scope"`
+	Decision           stats.SequentialDecision `json:"decision"`
+	StopReason         string                   `json:"stop_reason"`
+	FirstCrossingRound int                      `json:"first_crossing_round"`
+	RoundsExecuted     int                      `json:"rounds_executed"`
+	Pass               int                      `json:"pass"`
+	Fail               int                      `json:"fail"`
+	Skip               int                      `json:"skip,omitempty"`
+	Error              int                      `json:"error,omitempty"`
+	Inconclusive       int                      `json:"inconclusive,omitempty"`
+	FinalEPlus         string                   `json:"final_e_plus"`
+	FinalEMinus        string                   `json:"final_e_minus"`
+	FlaggedFamilies    []string                 `json:"flagged_families,omitempty"`
+}
+
+// SequentialSummary projects the verified schema-7 sequential stopping state.
+// Omitted on fixed schema-6 runs so historical reports keep exact bytes.
+type SequentialSummary struct {
+	ScheduleCommitmentSHA256 string                  `json:"schedule_commitment_sha256"`
+	MaxRounds                int                     `json:"max_rounds"`
+	ObservationsExecuted     int                     `json:"observations_executed"`
+	Needs                    []SequentialNeedSummary `json:"needs"`
+}
+
+// Report is a derived, non-persistent analysis of one validated schema-6 or
+// schema-7 run. Capacity may carry a sealed-policy FIT/EXCEEDED observation.
+// The report still has no limiter diagnosis, no global score, and no quality
+// rank.
 type Report struct {
 	TaskObservations []TaskObservation    `json:"task_observations,omitempty"`
 	PromptRendering  *PromptRendering     `json:"prompt_rendering,omitempty"`
 	Reasoning        *ReasoningSummary    `json:"reasoning,omitempty"`
 	PowerThermal     *PowerThermalSummary `json:"power_thermal,omitempty"`
+	Sequential       *SequentialSummary   `json:"sequential,omitempty"`
 	Schema           string               `json:"schema"`
 	Policy           string               `json:"policy"`
 	Source           Source               `json:"source"`

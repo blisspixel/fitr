@@ -460,7 +460,7 @@ func outcomesForChecks(values []eval.CheckOutcome) []eval.Outcome {
 
 func TestEvidenceContractRejectsUnknownFutureSchema(t *testing.T) {
 	r := manifestRecord("model", "2026-08-21T12:00:00Z")
-	r.SchemaVersion = EvidenceSchemaVersion + 1
+	r.SchemaVersion = SequentialEvidenceSchemaVersion + 1
 	if err := r.ValidateEvidenceContract(); err == nil || !strings.Contains(err.Error(), "unsupported result schema") {
 		t.Fatalf("future schema error = %v", err)
 	}

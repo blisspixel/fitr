@@ -78,6 +78,12 @@ func buildCalibrationPair(command calibrateCommand) (
 		errPrint("need two saved results", "", "fitr board lists what is on disk")
 		return nil, nil, nil, calibration.PairReport{}, exitUsage, false
 	}
+	if a.IsSequentialEvidence() || b.IsSequentialEvidence() {
+		errPrint("sequential stopping is ineligible for paired calibration",
+			"paired calibration requires fixed-plan results on a shared seedset",
+			"re-run both models with --checks-only and a shared --seedset")
+		return nil, nil, nil, calibration.PairReport{}, exitUsage, false
+	}
 	if a.SeedSet == "" || a.SeedSet != b.SeedSet {
 		errPrint("runs did not share a seedset",
 			fmt.Sprintf("%s seedset=%q, %s seedset=%q", a.Model, a.SeedSet, b.Model, b.SeedSet),

@@ -151,6 +151,8 @@ type runFlags struct {
 	capacityReserveGB       *float64
 	allowUnsafeExec         *bool
 	powerTelemetry          *bool
+	sequential              *bool
+	maxRounds               *int
 	verbose                 *bool
 	quiet                   countFlag
 	// parsedContextTiers is filled by validateRunFlags so a malformed tier list
@@ -194,6 +196,10 @@ func newRunFlagSet(supplied render.Display) (*flag.FlagSet, *runFlags) {
 		"run unisolated built-in executable diagnostics; observations remain INCONCLUSIVE")
 	flags.powerTelemetry = fs.Bool("power-telemetry", false,
 		"sample read-only GPU/adapter power and thermal telemetry during the run (no zero coercion if absent)")
+	flags.sequential = fs.Bool("sequential", false,
+		"opt-in exact-rational anytime-valid betting e-process stopping for generated checks (schema 7)")
+	flags.maxRounds = fs.Int("max-rounds", 0,
+		"maximum family rounds per need for --sequential (default 48)")
 	fs.Var(&flags.quiet, "q", "quiet level")
 	flags.verbose = fs.Bool("v", false, "verbose")
 	return fs, flags
@@ -229,6 +235,9 @@ func validateRunFlags(fs *flag.FlagSet, flags *runFlags, reportError func(string
 		return exitUsage, false
 	}
 	if code, ok := validateContextTierFlags(flags, reportError); !ok {
+		return code, false
+	}
+	if code, ok := validateSequentialRunFlags(flags, reportError); !ok {
 		return code, false
 	}
 	if *flags.checksOnly && *flags.seedSet == "" {
@@ -289,11 +298,13 @@ func buildRunCommand(model string, flags *runFlags, level string, reps int) runC
 			level: level, profile: *flags.profileName, seedSet: *flags.seedSet,
 			reps: reps, checksReps: generatedCheckRepeats(level, *flags.repeats, reps),
 			numCtx: *flags.numCtx, allowUnsafeExec: *flags.allowUnsafeExec,
-			powerTelemetry:    *flags.powerTelemetry,
-			isolatedExec:      level != "checks" && len(flags.parsedContextTiers) == 0 && !*flags.allowUnsafeExec,
-			contextTiers:      flags.parsedContextTiers,
-			capacityBudgetGB:  optionalPositiveFloat(*flags.capacityBudgetGB),
-			capacityReserveGB: optionalNonnegativeFloat(*flags.capacityReserveGB),
+			powerTelemetry:      *flags.powerTelemetry,
+			sequential:          *flags.sequential,
+			sequentialMaxRounds: *flags.maxRounds,
+			isolatedExec:        level != "checks" && len(flags.parsedContextTiers) == 0 && !*flags.allowUnsafeExec,
+			contextTiers:        flags.parsedContextTiers,
+			capacityBudgetGB:    optionalPositiveFloat(*flags.capacityBudgetGB),
+			capacityReserveGB:   optionalNonnegativeFloat(*flags.capacityReserveGB),
 		},
 	}
 }
@@ -616,7 +627,9 @@ type runExecution struct {
 	completed      []string
 	// contextPlan is the exact plan sealed into the task plan before the
 	// manifest. The measurement submits this one, never a regenerated copy.
-	contextPlan *contextquality.Plan
+	contextPlan        *contextquality.Plan
+	sequentialSchedule *stats.SequentialSchedule
+	sequentialCtrl     *stats.FiltrationController
 	// hostCPUBusy is sampled after unload and before the candidate loads.
 	hostCPUBusy float64
 }
@@ -719,8 +732,9 @@ func (run *runExecution) initializeResult() error {
 	if err != nil {
 		return fmt.Errorf("identify fitr executable: %w", err)
 	}
+	scoringPolicy, schemaVersion := runScoringContract(run.opts.sequential, run.spec.Version.ResultSchemaVersion)
 	run.provenance, err = record.NewRunProvenance(effectiveHashes.TaskSetSHA256,
-		effectiveHashes.SpecSHA256, run.profile, record.CurrentScoringPolicy(), record.SoftwareReceipt{
+		effectiveHashes.SpecSHA256, run.profile, scoringPolicy, record.SoftwareReceipt{
 			FitrVersion: version, SoftwareBuildSHA256: softwareBuild,
 			BackendProtocol: record.BackendProtocol(run.backend.Name()),
 		})
@@ -730,7 +744,7 @@ func (run *runExecution) initializeResult() error {
 	reqCtx := eval.ResolvedCtx(run.opts.numCtx)
 	run.ctx = eval.WithNumCtx(run.ctx, reqCtx)
 	run.result = &Result{
-		SchemaVersion: run.spec.Version.ResultSchemaVersion,
+		SchemaVersion: schemaVersion,
 		Model:         run.model,
 		StartedAt:     time.Now().Format(time.RFC3339),
 		Level:         run.opts.level, Repeats: run.opts.reps, NumCtx: reqCtx,
@@ -790,7 +804,11 @@ func (run *runExecution) sealTaskPlans() error {
 			return fmt.Errorf("seal context task plan: %w", err)
 		}
 	}
-	if run.result.TaskPlan.CheckTrialsLimit > 0 {
+	if run.opts.sequential {
+		if err := sealSequentialCheckPlan(run); err != nil {
+			return err
+		}
+	} else if run.result.TaskPlan.CheckTrialsLimit > 0 {
 		run.result.TaskPlan.CheckPlanSHA256, err = record.FixedCheckPlanSHA256(
 			run.spec.Checks, run.opts.checksReps, run.result.SeedSet)
 		if err != nil {
@@ -1174,6 +1192,9 @@ func (run *runExecution) measureChecks() error {
 	if run.opts.level == "quick" || len(run.spec.Checks) == 0 {
 		return nil
 	}
+	if run.opts.sequential {
+		return measureSequentialChecks(run)
+	}
 	return measureGeneratedChecks(run.ctx, run.backend, run.model, run.spec, run.result,
 		run.opts.checksReps, run.display, run.step)
 }
@@ -1247,7 +1268,12 @@ func (run *runExecution) complete(started time.Time) (*Result, error) {
 			return nil, fmt.Errorf("%s evidence did not complete its immutable denominator: %+v", phase, phaseCounts)
 		}
 	}
-	run.result.Scorecard = score.Score(measure(run.result), run.profile)
+	if run.result.IsSequentialEvidence() {
+		run.result.Scorecard = score.ScoreSequential(measure(run.result),
+			run.result.Sequential.Schedule, run.result.Sequential.Completion, run.profile)
+	} else {
+		run.result.Scorecard = score.Score(measure(run.result), run.profile)
+	}
 	if err := run.finishPowerTelemetry(); err != nil {
 		return nil, fmt.Errorf("seal power-thermal telemetry: %w", err)
 	}
@@ -1466,117 +1492,5 @@ func measureCoding(ctx context.Context, c llm.Backend, model string, spec *eval.
 			live.LiveProgress(i+1, reps, fmt.Sprintf("repeat %d of %d", i+1, reps))
 		}
 	}
-	return nil
-}
-
-// measureToolPhases runs the tool plumbing probe and, only if it established a
-// usable protocol, the tool loop and the mid-loop withdrawal. It reports
-// whether tools were usable, because later phases need the same answer.
-//
-// A capability number measured through broken plumbing is not a capability
-// number, so a plumbing failure records SKIP for the dependent phases rather
-// than a zero score.
-func measureToolPhases(ctx context.Context, c llm.Backend, model string, spec *eval.Spec,
-	res *Result, opts runOpts, work string, disp render.Display,
-	step, standardStep func(string, string, func() error) error) (bool, error) {
-	level, reps := opts.level, opts.reps
-	if err := measurePlumbingPhase(ctx, c, model, spec, res, standardStep); err != nil {
-		return false, err
-	}
-
-	toolReady := res.Plumbing != nil && res.Plumbing.Outcome == eval.OutcomePass && res.Plumbing.Healthy
-	if !toolReady && level != "checks" {
-		markToolCapabilitySkipped(res, reps, disp)
-	}
-	if toolReady {
-		if err := measureToolCapability(ctx, c, model, spec, res, reps, work, standardStep); err != nil {
-			return toolReady, err
-		}
-	}
-
-	if err := measureWithdrawalPhase(ctx, c, model, spec, res, level, toolReady, work, disp, step); err != nil {
-		return toolReady, err
-	}
-	return toolReady, nil
-}
-
-// measurePlumbingPhase runs before every dependent capability phase. A tool
-// result without a working protocol is not capability evidence.
-func measurePlumbingPhase(ctx context.Context, c llm.Backend, model string, spec *eval.Spec,
-	res *Result, standardStep func(string, string, func() error) error) error {
-	return standardStep("plumbing", "tool round-trip", func() error {
-		p, err := eval.RunPlumbing(ctx, c, model, spec.Plumbing)
-		if err != nil {
-			return err
-		}
-		res.Plumbing = &p
-		return nil
-	})
-}
-
-func markToolCapabilitySkipped(res *Result, reps int, disp render.Display) {
-	reason := "tool capability not measured because plumbing is unavailable"
-	if res.Plumbing != nil && res.Plumbing.Verdict != "" {
-		reason = res.Plumbing.Verdict
-	}
-	disp.Note("tool and agent tasks skipped: "+reason, "warn")
-	for range reps {
-		res.Tools = append(res.Tools, eval.ToolLoopResult{
-			Outcome: eval.OutcomeSkipped, Ended: "plumbing_unavailable", Detail: reason,
-		})
-	}
-}
-
-func measureToolCapability(ctx context.Context, c llm.Backend, model string, spec *eval.Spec,
-	res *Result, reps int, work string,
-	standardStep func(string, string, func() error) error) error {
-	return standardStep("tools", fmt.Sprintf("x%d", reps), func() error {
-		for i := range reps {
-			t, err := eval.RunToolLoop(ctx, c, model, spec.Tools, filepath.Join(work, fmt.Sprintf("tl%d", i)))
-			if err != nil {
-				return err
-			}
-			res.Tools = append(res.Tools, t)
-		}
-		return nil
-	})
-}
-
-func measureWithdrawalPhase(ctx context.Context, c llm.Backend, model string, spec *eval.Spec,
-	res *Result, level string, toolReady bool, work string, disp render.Display,
-	step func(string, string, func() error) error) error {
-	if level == "quick" || level == "checks" {
-		return nil
-	}
-	if !toolReady {
-		res.Withdrawal = &eval.ToolLoopResult{
-			Outcome: eval.OutcomeSkipped, Ended: "plumbing_unavailable",
-			Detail: "tool plumbing did not establish a usable protocol",
-		}
-		return nil
-	}
-	return step("withdrawal", "a tool vanishes mid-loop", func() error {
-		return runWithdrawalLoop(ctx, c, model, spec, res, work, disp)
-	})
-}
-
-func runWithdrawalLoop(ctx context.Context, c llm.Backend, model string, spec *eval.Spec,
-	res *Result, work string, disp render.Display) error {
-	w, err := eval.RunToolLoop(ctx, c, model, spec.Withdrawal, filepath.Join(work, "wd"))
-	if err == nil {
-		res.Withdrawal = &w
-		return nil
-	}
-	// The loop is self-contained, so a transport fault makes only this task
-	// undecidable. Cancellation still aborts the complete run.
-	if ctx.Err() != nil || errors.Is(err, ollama.ErrInferenceAdmission) || ollama.IsLocalityError(err) {
-		return err
-	}
-	res.Withdrawal = &eval.ToolLoopResult{
-		Outcome: eval.OutcomeInconclusive, Ended: "transport_fault",
-		Detail: "the tool loop could not complete: " + render.SingleLine(err.Error()),
-	}
-	disp.Note("withdrawal could not complete, so restraint under change is "+
-		"undecided on this run; every other measurement stands", "warn")
 	return nil
 }

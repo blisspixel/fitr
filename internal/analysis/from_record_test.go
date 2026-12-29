@@ -135,7 +135,7 @@ func TestFromRecordRejectsAnythingButValidatedSchemaSix(t *testing.T) {
 	}{
 		{name: "nil", want: "nil record"},
 		{name: "legacy", record: &record.Record{SchemaVersion: record.EvidenceSchemaVersion - 1}, want: "require schema 6"},
-		{name: "future", record: &record.Record{SchemaVersion: record.EvidenceSchemaVersion + 1}, want: "require schema 6"},
+		{name: "future", record: &record.Record{SchemaVersion: record.SequentialEvidenceSchemaVersion + 1}, want: "require schema 6"},
 		{name: "invalid current", record: &record.Record{SchemaVersion: record.EvidenceSchemaVersion}, want: "validate evidence"},
 	}
 	for _, test := range tests {

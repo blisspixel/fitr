@@ -516,3 +516,70 @@ func TestDesignRoundScoreAndControllerErrorPaths(t *testing.T) {
 		t.Fatalf("VerifySequentialReplay on 0-round completion: %v", err)
 	}
 }
+
+func runOptionalStoppingNullTrial(t *testing.T, gate *big.Rat, rng *rand.Rand, maxRounds int) (naiveHit, upperHit, lowerHit bool) {
+	t.Helper()
+	bp, err := NewBettingProcess(gate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	passes := 0
+	for round := 1; round <= maxRounds; round++ {
+		z := big.NewRat(0, 1)
+		if rng.Float64() < 0.75 {
+			z = big.NewRat(1, 1)
+			passes++
+		}
+		if !naiveHit && round >= 6 && passes*10 >= round*9 {
+			naiveHit = true
+		}
+		if upperHit || lowerHit {
+			continue
+		}
+		snap, err := bp.Step(z)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch snap.Decision {
+		case DecisionAboveGate:
+			upperHit = true
+		case DecisionBelowGate:
+			lowerHit = true
+		case DecisionProtocolConflict:
+			t.Fatal("unexpected double crossing under null")
+		}
+	}
+	return naiveHit, upperHit, lowerHit
+}
+
+func TestEProcessPlantedNegativeControlOptionalStoppingTypeI(t *testing.T) {
+	gate, err := ParseGateRat("3/4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		trials    = 1000
+		maxRounds = 40
+	)
+	rng := rand.New(rand.NewChaCha8(testSelectorSeed(77)))
+	naiveFalsePos, eUpperFalsePos, eLowerFalsePos := 0, 0, 0
+	for range trials {
+		naiveHit, upperHit, lowerHit := runOptionalStoppingNullTrial(t, gate, rng, maxRounds)
+		if naiveHit {
+			naiveFalsePos++
+		}
+		if upperHit {
+			eUpperFalsePos++
+		}
+		if lowerHit {
+			eLowerFalsePos++
+		}
+	}
+	if naiveFalsePos <= 100 {
+		t.Fatalf("planted naive peeker false positives = %d/%d, expected >10%% inflation under optional stopping", naiveFalsePos, trials)
+	}
+	if eUpperFalsePos > 30 || eLowerFalsePos > 30 || eUpperFalsePos+eLowerFalsePos > 55 {
+		t.Fatalf("exact-rational e-process false crossings upper=%d lower=%d exceeded alpha=0.05 on %d null trials",
+			eUpperFalsePos, eLowerFalsePos, trials)
+	}
+}

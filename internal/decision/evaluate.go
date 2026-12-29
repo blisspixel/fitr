@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -217,6 +218,9 @@ func evaluateBehaviorRate(result *record.Record, id string, requirement Behavior
 			Reason:       "the sealed tool-restraint verdict failed a required protocol condition",
 			EvidenceRefs: []string{"scorecard.needs.tool_restraint"}}
 	}
+	if result.IsSequentialEvidence() {
+		return evaluateSequentialBehaviorRate(result, id, requirement)
+	}
 
 	pool, ok := behaviorPool(result.Measured(), requirement.Need)
 	if !ok {
@@ -274,6 +278,107 @@ func evaluateRateOutcome(outcome RequirementResult, pool score.Pool, planned, in
 		outcome.NextAction = behaviorAction(need)
 	}
 	return outcome
+}
+
+func evaluateSequentialBehaviorRate(result *record.Record, id string, requirement BehaviorRequirement) RequirementResult {
+	if result.Sequential == nil {
+		return unresolvedRequirement(id, "sequential stopping evidence is unavailable",
+			[]string{"sequential completion"}, behaviorAction(requirement.Need))
+	}
+	design, nc, ok := findSequentialNeed(result.Sequential, requirement.Need)
+	if !ok {
+		return unresolvedRequirement(id, "this need was not scheduled in the sequential stopping plan",
+			[]string{"sequential observations"}, behaviorAction(requirement.Need))
+	}
+	sealedGate, gateErr := stats.ParseGateRat(design.Gate)
+	reqRate, reqErr := stats.ParseStrictRat(strconv.FormatFloat(*requirement.MinimumRate, 'f', -1, 64))
+	if gateErr != nil || reqErr != nil {
+		return unresolvedRequirement(id, "sequential gate could not be compared exactly",
+			[]string{"exact rational gate"}, behaviorAction(requirement.Need))
+	}
+	outcome := RequirementResult{
+		ID:               id,
+		Unit:             analysis.UnitFraction,
+		IndependentUnits: len(design.Families),
+		EvidenceRefs:     []string{"sequential.completion." + requirement.Need, "scoring_policy.rate_interval"},
+	}
+	if scorable := nc.OutcomeCounts.Pass + nc.OutcomeCounts.Fail; scorable > 0 {
+		outcome.Observed = float64Pointer(float64(nc.OutcomeCounts.Pass) / float64(scorable))
+	}
+	return resolveSequentialRateOutcome(outcome, nc, design.Gate, sealedGate, reqRate, requirement.Need)
+}
+
+func findSequentialNeed(ev *record.SequentialEvidence, need string) (stats.NeedDesign, stats.NeedCompletion, bool) {
+	var design stats.NeedDesign
+	foundDesign := false
+	for _, d := range ev.Schedule.Needs {
+		if d.Need == need {
+			design, foundDesign = d, true
+			break
+		}
+	}
+	if !foundDesign {
+		return stats.NeedDesign{}, stats.NeedCompletion{}, false
+	}
+	for _, nc := range ev.Completion.Needs {
+		if nc.Need == need {
+			return design, nc, true
+		}
+	}
+	return stats.NeedDesign{}, stats.NeedCompletion{}, false
+}
+
+func resolveSequentialRateOutcome(
+	outcome RequirementResult, nc stats.NeedCompletion, gateText string,
+	sealedGate, reqRate *big.Rat, need string,
+) RequirementResult {
+	switch nc.Decision {
+	case stats.DecisionAboveGate:
+		if nc.Scope != stats.ScopeCrossFamily {
+			outcome.State = RequirementUnresolved
+			outcome.Reason = "single-family sequential stopping establishes only within-family behavior"
+			outcome.Missing = []string{"independent scenario families"}
+			outcome.NextAction = behaviorAction(need)
+			return outcome
+		}
+		if len(nc.FlaggedFamilies) > 0 {
+			outcome.State = RequirementUnresolved
+			outcome.Reason = "per-family sequential guard flagged " + strings.Join(nc.FlaggedFamilies, ", ")
+			outcome.Missing = []string{"passing observations across all families"}
+			outcome.NextAction = behaviorAction(need)
+			return outcome
+		}
+		if sealedGate.Cmp(reqRate) >= 0 {
+			outcome.State = RequirementEstablished
+			outcome.Reason = fmt.Sprintf("exact-rational e-process crossed above sealed gate %s at round %d", gateText, nc.FirstCrossingRound)
+			return outcome
+		}
+		outcome.State = RequirementUnresolved
+		outcome.Reason = fmt.Sprintf("sequential stopping was sealed against gate %s, below required %s; fixed ClusteredWilson cannot be applied after optional stopping",
+			gateText, stats.FormatRat(reqRate))
+		outcome.Missing = []string{"fresh run sealed against the required gate"}
+		outcome.NextAction = behaviorAction(need)
+		return outcome
+	case stats.DecisionBelowGate:
+		if nc.Scope == stats.ScopeCrossFamily && sealedGate.Cmp(reqRate) <= 0 {
+			outcome.State = RequirementDisproven
+			outcome.Reason = fmt.Sprintf("exact-rational e-process crossed below sealed gate %s at round %d", gateText, nc.FirstCrossingRound)
+			return outcome
+		}
+		outcome.State = RequirementUnresolved
+		outcome.Reason = fmt.Sprintf("sequential below-gate stop at %s (%s) does not resolve required %s without fixed-plan sampling",
+			gateText, nc.Scope, stats.FormatRat(reqRate))
+		outcome.Missing = []string{"fresh evidence sealed against the required gate"}
+		outcome.NextAction = behaviorAction(need)
+		return outcome
+	default:
+		outcome.State = RequirementUnresolved
+		outcome.Reason = fmt.Sprintf("sequential e-process ended %s (%s) after %d round(s); fixed ClusteredWilson cannot be applied after optional stopping",
+			nc.Decision, nc.StopReason, nc.RoundsExecuted)
+		outcome.Missing = []string{"sequential crossing or fresh fixed-horizon run"}
+		outcome.NextAction = behaviorAction(need)
+		return outcome
+	}
 }
 
 // SupportsBehaviorRate reports whether current evidence has a numeric rate
