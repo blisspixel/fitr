@@ -545,6 +545,19 @@ requested gates or component comparison clear. See [source resolution](source-re
   Neither proves the effective rendered request and sampling settings for
   every attempt. Until that evidence exists, keep a four-run tool reliability
   diagnosis unresolved, even if all four scores and seedsets match.
+
+  **Offline stability view (`fitr experiment stability`).** Pass a predeclared
+  `fitr.experiment.tool-stability.v1` bundle carrying per-run execution nonces,
+  distinct receipt digests, matching provenance (artifact, machine, runtime,
+  prompt template, sampling, seedset, task definitions, and scorer), and
+  per-attempt rendered request digests (`request_sha256`) to classify each
+  instance as `always_passed`, `always_failed`, `mixed` (with exact flipped run
+  IDs), or `unresolved` (explicitly preserving missing, cancelled, refused,
+  infrastructure error, and contaminated outcomes) with per-family counts and
+  zero changes to decisions or rankings. Passing current saved result files
+  directly to `fitr experiment stability <run1.json> <run2.json>...` checks
+  provenance and duplicate receipts, then exits `4` (`unresolved`) listing the
+  exact missing per-attempt fields documented above.
 - `--checks-only` is the efficient battery-calibration level. It requires a
   seedset and uses five fixed repeats by default. Both sides of a pair see
   every declared instance. See [calibration.md](calibration.md).
