@@ -269,7 +269,13 @@ set -eu
 # experiment stability CLI, #266) adds 67,584 bytes on Windows amd64 with Go
 # 1.27.5 (untagged 18,531,840 -> 18,599,424; tagged 18,532,352 -> 18,599,936).
 # No new Go modules. Preserve the 424 bytes of remaining headroom.
-max_bytes=18600360
+# Offline prefix-reuse distance planner and evaluator
+# (fitr.experiment.prefix-distance.{plan,bundle,report}.v1, PlanPrefixDistance,
+# EvaluatePrefixDistance, and fitr experiment prefix-distance CLI, #264) adds
+# 70,656 bytes on Windows amd64 with Go 1.27.5 (untagged 18,599,424 ->
+# 18,670,080; tagged 18,599,936 -> 18,670,592). No new Go modules. Preserve
+# the 424 bytes of remaining headroom.
+max_bytes=18671016
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
