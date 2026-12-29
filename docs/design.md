@@ -338,7 +338,12 @@ changes.
   per need). Each need has its own count, cluster structure, gate, and interval.
   Thin evidence stays `INCONCLUSIVE`; unrelated outcomes are never pooled into a
   global precision claim. `-k 3` adds fresh instances within every declared
-  family, but does not make one family prove an entire need.
+  family, but does not make one family prove an entire need. Opt-in
+  `--sequential [--max-rounds N]` runs emit schema 7 (`fitr.run.manifest.v3`,
+  `fitr.evidence.completion.v3`, `fitr.scoring.policy.sequential.v1`) using the
+  exact-rational anytime-valid betting e-process and per-family guard; fixed
+  `ClusteredWilson` stays the default and is never applied to optionally
+  stopped runs, and paired `compare` and `calibrate` remain fixed-plan only.
 - **Burst, not sustained.** A thin laptop throttles under multi-hour load.
 - **Single-request regime.** The normal run deliberately avoids concurrent
   scored inference. It does not predict multi-user serving throughput.

@@ -23,9 +23,9 @@ func FromRecord(result *record.Record) (Report, error) {
 	if result == nil {
 		return Report{}, errors.New("analyze result: nil record")
 	}
-	if result.SchemaVersion != record.EvidenceSchemaVersion {
-		return Report{}, fmt.Errorf("analyze result: schema %d is unsupported; require schema %d",
-			result.SchemaVersion, record.EvidenceSchemaVersion)
+	if result.SchemaVersion != record.EvidenceSchemaVersion && result.SchemaVersion != record.SequentialEvidenceSchemaVersion {
+		return Report{}, fmt.Errorf("analyze result: schema %d is unsupported; require schema %d or %d",
+			result.SchemaVersion, record.EvidenceSchemaVersion, record.SequentialEvidenceSchemaVersion)
 	}
 	if err := result.ValidateEvidenceContract(); err != nil {
 		return Report{}, fmt.Errorf("analyze result: validate evidence: %w", err)
@@ -97,6 +97,7 @@ func fromValidatedRecordWithDisplayOnly(result *record.Record, displayOnly displ
 	report.PromptRendering = promptRenderingFrom(result)
 	report.Reasoning = reasoningFrom(result)
 	report.PowerThermal = powerThermalFrom(result)
+	report.Sequential = sequentialFrom(result)
 	report.ContextTasks = contextTasksFrom(result, unclaimable)
 	report.TokenAccount = tokenAccountFrom(result, unclaimable)
 	report.TokenConditions = tokenConditionsFrom(result, unclaimable)
@@ -183,6 +184,43 @@ func powerThermalFrom(result *record.Record) *PowerThermalSummary {
 		VerifiedTasksCompleted:  pt.VerifiedTasksCompleted,
 		JoulesPerVerifiedTask:   cloneFloat64(pt.JoulesPerVerifiedTask),
 		Reason:                  pt.Reason,
+	}
+}
+
+func sequentialFrom(result *record.Record) *SequentialSummary {
+	if result == nil || !result.IsSequentialEvidence() || result.Sequential == nil {
+		return nil
+	}
+	ev := result.Sequential
+	gates := make(map[string]string, len(ev.Schedule.Needs))
+	for _, d := range ev.Schedule.Needs {
+		gates[d.Need] = d.Gate
+	}
+	needs := make([]SequentialNeedSummary, 0, len(ev.Completion.Needs))
+	for _, nc := range ev.Completion.Needs {
+		needs = append(needs, SequentialNeedSummary{
+			Need:               nc.Need,
+			Gate:               gates[nc.Need],
+			Scope:              nc.Scope,
+			Decision:           nc.Decision,
+			StopReason:         nc.StopReason,
+			FirstCrossingRound: nc.FirstCrossingRound,
+			RoundsExecuted:     nc.RoundsExecuted,
+			Pass:               nc.OutcomeCounts.Pass,
+			Fail:               nc.OutcomeCounts.Fail,
+			Skip:               nc.OutcomeCounts.Skip,
+			Error:              nc.OutcomeCounts.Error,
+			Inconclusive:       nc.OutcomeCounts.Inconclusive,
+			FinalEPlus:         nc.FinalEPlus,
+			FinalEMinus:        nc.FinalEMinus,
+			FlaggedFamilies:    append([]string(nil), nc.FlaggedFamilies...),
+		})
+	}
+	return &SequentialSummary{
+		ScheduleCommitmentSHA256: ev.Schedule.CommitmentSHA256,
+		MaxRounds:                ev.Schedule.MaxRounds,
+		ObservationsExecuted:     len(ev.Completion.Observations),
+		Needs:                    needs,
 	}
 }
 
@@ -802,11 +840,15 @@ func appendCacheStatusGaps(gaps []EvidenceGap, status cacheStatus, unknownCode, 
 // looked like evidence and was not distinguished from many.
 func singleTrialBehavior(plan record.TaskPlan) []string {
 	var once []string
+	checkPlanned := plan.CheckTrialsLimit
+	if plan.SequentialMaxRounds > 0 {
+		checkPlanned = 0
+	}
 	for _, candidate := range []struct {
 		name    string
 		planned int
 	}{
-		{"generated checks", plan.CheckTrialsLimit},
+		{"generated checks", checkPlanned},
 		{"tool trials", plan.ToolTrials},
 		{"refusal trials", plan.RefusalTrials},
 		{"coding trials", plan.CodeTrials},

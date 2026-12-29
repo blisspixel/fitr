@@ -90,6 +90,10 @@ type Record struct {
 	// whose backend sends an explicit thinking control (such as Ollama's
 	// "think": false). Omitted on legacy runs to preserve signed payload bytes.
 	ThinkingMode *ThinkingModeReceipt `json:"thinking_mode,omitempty"`
+	// Sequential seals the opt-in schema-7 exact-rational betting e-process
+	// schedule and completion payload. Omitted on fixed schema-6 runs so signed
+	// payloads keep exact historical bytes.
+	Sequential *SequentialEvidence `json:"sequential,omitempty"`
 
 	Scorecard score.Scorecard `json:"scorecard"`
 
@@ -209,6 +213,9 @@ func (r *Record) ValidateEvidenceContract() error {
 	if r.ThinkingMode != nil && r.SchemaVersion < EvidenceSchemaVersion {
 		return errors.New("legacy result cannot carry a thinking mode receipt")
 	}
+	if r.Sequential != nil && r.SchemaVersion != SequentialEvidenceSchemaVersion {
+		return errors.New("sequential evidence is allowed only on schema 7 results")
+	}
 	if r.SchemaVersion < EvidenceSchemaVersion {
 		return nil
 	}
@@ -228,13 +235,17 @@ func (r *Record) ValidateEvidenceContract() error {
 }
 
 func (r *Record) validateCurrentEvidenceHeader() error {
-	if r.SchemaVersion != EvidenceSchemaVersion {
+	if r.SchemaVersion != EvidenceSchemaVersion && r.SchemaVersion != SequentialEvidenceSchemaVersion {
 		return fmt.Errorf("unsupported result schema %d", r.SchemaVersion)
 	}
 	if r.Manifest == nil {
 		return fmt.Errorf("schema %d result has no sealed run manifest", r.SchemaVersion)
 	}
-	if r.Manifest.Schema != RunManifestSchema {
+	wantManifest := RunManifestSchema
+	if r.IsSequentialEvidence() {
+		wantManifest = SequentialRunManifestSchema
+	}
+	if r.Manifest.Schema != wantManifest {
 		return fmt.Errorf("schema %d result has no reproducibility manifest", r.SchemaVersion)
 	}
 	if err := r.ValidateManifest(); err != nil {
@@ -245,6 +256,16 @@ func (r *Record) validateCurrentEvidenceHeader() error {
 	}
 	if r.TaskPlan.AdaptiveChecks || len(r.AdaptiveDecisions) != 0 {
 		return errors.New("current evidence requires a fixed generated-check plan")
+	}
+	if r.IsSequentialEvidence() {
+		if r.TaskPlan.SequentialMaxRounds < 1 || !sha256Digest.MatchString(r.TaskPlan.SequentialScheduleSHA256) {
+			return errors.New("schema 7 result requires a sealed sequential schedule")
+		}
+		if r.TaskPlan.CheckPlanSHA256 != "" {
+			return errors.New("schema 7 sequential result cannot carry a fixed check-plan digest")
+		}
+	} else if r.TaskPlan.SequentialMaxRounds != 0 || r.TaskPlan.SequentialScheduleSHA256 != "" {
+		return errors.New("schema 6 fixed result cannot carry a sequential schedule")
 	}
 	if r.TaskPlan.Memory && r.Memory.RequestedCtx <= 0 {
 		return errors.New("planned memory probe has no requested context")
@@ -289,12 +310,16 @@ func (r *Record) validateTerminationEvidence() error {
 }
 
 func (r *Record) validateEvidenceCountCompleteness() error {
+	checksExpected := r.TaskPlan.CheckTrialsLimit
+	if r.IsSequentialEvidence() {
+		checksExpected = r.sequentialExpectedChecks()
+	}
 	expected := []struct {
 		phase string
 		count int
 	}{
 		{phase: "coding", count: r.TaskPlan.CodeTrials},
-		{phase: "checks", count: r.TaskPlan.CheckTrialsLimit},
+		{phase: "checks", count: checksExpected},
 		{phase: "tools", count: r.TaskPlan.ToolTrials},
 		{phase: "refusal", count: r.TaskPlan.RefusalTrials},
 		{phase: "plumbing", count: boolCount(r.TaskPlan.Plumbing)},
@@ -313,7 +338,7 @@ func (r *Record) validateEvidenceCountCompleteness() error {
 		if !counts.Complete() {
 			return fmt.Errorf("%s evidence counts are incomplete", phase)
 		}
-		if counts.Errors != 0 {
+		if counts.Errors != 0 && (!r.IsSequentialEvidence() || phase != "checks") {
 			return fmt.Errorf("%s contains %d infrastructure error outcome(s)", phase, counts.Errors)
 		}
 	}

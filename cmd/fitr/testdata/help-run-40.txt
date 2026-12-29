@@ -32,6 +32,8 @@ usage: fitr run <model>
   --html write a self-contained HTML
     artifact next to the JSON
   --k repeats per noisy task
+  --max-rounds maximum family rounds per
+    need for --sequential (default 48)
   --power-telemetry sample read-only
     GPU/adapter power and thermal
     telemetry during the run (no zero
@@ -50,4 +52,8 @@ usage: fitr run <model>
     seed set; two runs sharing a seedset
     face IDENTICAL task instances,
     enabling a paired comparison
+  --sequential opt-in exact-rational
+    anytime-valid betting e-process
+    stopping for generated checks
+    (schema 7)
   --v verbose

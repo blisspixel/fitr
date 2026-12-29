@@ -608,6 +608,14 @@ requested gates or component comparison clear. See [source resolution](source-re
   valid explicit reserve. This flag is mutually exclusive with
   `--capacity-budget-gb`. Swap is excluded. Platforms without a defensible
   current-availability reading require the explicit budget form.
+- `--sequential` and `--max-rounds N` (run) opt into result schema 7 using the
+  exact-rational anytime-valid betting e-process and per-family guard for
+  generated checks (default cap 48 family rounds per need; fixed schema-6
+  sampling remains the default). Requires a fresh CSPRNG selector seed and is
+  mutually exclusive with `--seedset`, `--checks-only`, `--quick`, and
+  `--context-tiers`. Sequential schema-7 results replay offline via
+  `fitr experiment replay <record.json>` and are refused by paired `compare`
+  and `calibrate`, which remain fixed-plan only.
 - `--power-telemetry` (run) samples bounded read-only GPU/adapter power and
   temperature telemetry (`nvidia-smi` CSV or Linux `hwmon`) alongside the run
   window (`fitr.device.power-thermal.v1`). Absent, unsupported, or interrupted
@@ -1673,7 +1681,8 @@ It cannot establish a better route or more accepted work.
 ### Reopen a timing report offline
 
 `fitr experiment replay <report.json>` reads one live depth, paired A/B,
-prompt-render, or decoding `--out` file up to 1 MiB. You can move the file to another computer.
+prompt-render, decoding, reasoning, or sequential schema-7 record/bundle file
+up to 1 MiB. You can move the file to another computer.
 Replay needs no server, original document, model file or separate plan.
 It writes nothing to disk. Use `--display none` for an exit-code check.
 

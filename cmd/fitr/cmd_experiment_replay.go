@@ -30,14 +30,18 @@ func cmdExperimentReplay(args []string) int {
 	// The schema only selects a decoder. Both require the exact wire shape,
 	// recompute the analysis and check the entire result including its digest.
 	var header struct {
-		Schema string `json:"schema"`
+		Schema        string `json:"schema"`
+		SchemaVersion int    `json:"schema_version"`
 	}
 	if json.Unmarshal(raw, &header) == nil {
 		if code, ok := replayExperimentBySchema(*mode, header.Schema, raw); ok {
 			return code
 		}
+		if code, ok := replaySequentialByHeader(*mode, header.Schema, header.SchemaVersion, raw); ok {
+			return code
+		}
 	}
-	errPrint("invalid, changed or unsealed timing report", "", "use the --out report from fitr experiment depth --live, ab --live, prompt-render --live, decoding --live, or reasoning --live")
+	errPrint("invalid, changed or unsealed timing report", "", "use the --out report from fitr experiment depth --live, ab --live, prompt-render --live, decoding --live, reasoning --live, or a sequential schema-7 record/bundle")
 	return exitError
 }
 

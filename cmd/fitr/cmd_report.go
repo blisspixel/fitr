@@ -744,6 +744,12 @@ func validateComparison(a, b *Result) int {
 	if issueA, issueB := a.EvidenceIntegrityIssue(), b.EvidenceIntegrityIssue(); issueA != "" || issueB != "" {
 		return rejectUnverifiedComparison(a, b, issueA, issueB)
 	}
+	if a.IsSequentialEvidence() || b.IsSequentialEvidence() {
+		printComparisonHeader(a, b)
+		fmt.Println("  INCONCLUSIVE  paired comparison requires fixed-plan results; sequential stopping is ineligible")
+		fmt.Println("  remedy       re-run both models with fixed sampling and a shared --seedset")
+		return exitError
+	}
 	if a.RunID == b.RunID {
 		fmt.Println("  INCONCLUSIVE  both results have the same run ID\n  remedy       choose two models with distinct saved runs")
 		return exitError

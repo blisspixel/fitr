@@ -79,8 +79,22 @@ type completedEvidencePayload struct {
 	// ThinkingMode carries omitempty so runs without a thinking-mode receipt
 	// sign exact historical bytes.
 	ThinkingMode *ThinkingModeReceipt `json:"thinking_mode,omitempty"`
-	Scorecard    score.Scorecard      `json:"scorecard"`
-	Profile      device.Profile       `json:"profile"`
+	// Sequential carries omitempty so fixed schema-6 runs sign exact
+	// historical bytes.
+	Sequential *SequentialEvidence `json:"sequential,omitempty"`
+	Scorecard  score.Scorecard     `json:"scorecard"`
+	Profile    device.Profile      `json:"profile"`
+}
+
+func (r *Record) completionContract() (manifestSchema, receiptSchema, domain string, ok bool) {
+	switch r.SchemaVersion {
+	case EvidenceSchemaVersion:
+		return RunManifestSchema, CompletionReceiptSchema, "fitr.completed-evidence.v2", true
+	case SequentialEvidenceSchemaVersion:
+		return SequentialRunManifestSchema, SequentialCompletionReceiptSchema, "fitr.completed-evidence.v3", true
+	default:
+		return "", "", "", false
+	}
 }
 
 // CompleteEvidence seals a finished current-schema run. It must be called exactly
@@ -92,7 +106,8 @@ func (r *Record) CompleteEvidence(profile device.Profile) error {
 	if r.Completion != nil {
 		return errors.New("evidence is already completed")
 	}
-	if r.SchemaVersion != EvidenceSchemaVersion || r.Manifest == nil || r.Manifest.Schema != RunManifestSchema {
+	wantManifest, receiptSchema, domain, ok := r.completionContract()
+	if !ok || r.Manifest == nil || r.Manifest.Schema != wantManifest {
 		return fmt.Errorf("completion requires a schema-%d reproducibility manifest", EvidenceSchemaVersion)
 	}
 	if len(r.completionPrivateKey) != ed25519.PrivateKeySize {
@@ -115,9 +130,9 @@ func (r *Record) CompleteEvidence(profile device.Profile) error {
 	if err != nil {
 		return err
 	}
-	digest := digestBytes("fitr.completed-evidence.v2", payload)
+	digest := digestBytes(domain, payload)
 	r.Completion = &CompletionReceipt{
-		Schema: CompletionReceiptSchema, EvidenceSHA256: digest,
+		Schema: receiptSchema, EvidenceSHA256: digest,
 		Signature: base64.RawStdEncoding.EncodeToString(ed25519.Sign(r.completionPrivateKey, payload)),
 		Profile:   profileCopy,
 	}
@@ -129,8 +144,12 @@ func (r *Record) validateCompletedEvidence() error {
 	if r.Completion == nil {
 		return errors.New("completed evidence receipt is missing")
 	}
+	_, wantReceipt, domain, ok := r.completionContract()
+	if !ok {
+		return fmt.Errorf("unsupported result schema %d", r.SchemaVersion)
+	}
 	c := r.Completion
-	if c.Schema != CompletionReceiptSchema {
+	if c.Schema != wantReceipt {
 		return fmt.Errorf("unsupported completion receipt schema %q", c.Schema)
 	}
 	if err := r.validateDerivedEvidence(); err != nil {
@@ -146,7 +165,7 @@ func (r *Record) validateCompletedEvidence() error {
 	if err != nil {
 		return err
 	}
-	want := digestBytes("fitr.completed-evidence.v2", payload)
+	want := digestBytes(domain, payload)
 	if !sha256Digest.MatchString(c.EvidenceSHA256) || subtle.ConstantTimeCompare([]byte(want), []byte(strings.ToLower(c.EvidenceSHA256))) != 1 {
 		return errors.New("completed evidence does not match its receipt")
 	}
@@ -182,6 +201,16 @@ func (r *Record) validateScorecard(profile device.Profile) error {
 	if r.Manifest == nil || r.Manifest.Provenance == nil {
 		return errors.New("persisted scorecard has no scoring policy receipt")
 	}
+	if r.IsSequentialEvidence() {
+		expected, err := r.sequentialScorecard(profile)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(expected, r.Scorecard) {
+			return errors.New("persisted scorecard does not match sealed raw evidence and profile")
+		}
+		return nil
+	}
 	expected, err := scorecardForPolicy(r.Manifest.Provenance.ScoringPolicySHA256, r.Measured(), profile)
 	if err != nil {
 		return err
@@ -190,6 +219,20 @@ func (r *Record) validateScorecard(profile device.Profile) error {
 		return errors.New("persisted scorecard does not match sealed raw evidence and profile")
 	}
 	return nil
+}
+
+func (r *Record) sequentialScorecard(profile device.Profile) (score.Scorecard, error) {
+	if r.Sequential == nil {
+		return score.Scorecard{}, errors.New("sequential scorecard requires sequential evidence")
+	}
+	wantHash, err := canonicalJSONDigest("fitr.scoring-policy.v1", SequentialScoringPolicy())
+	if err != nil {
+		return score.Scorecard{}, fmt.Errorf("hash sequential scoring policy: %w", err)
+	}
+	if r.Manifest.Provenance.ScoringPolicySHA256 != wantHash {
+		return score.Scorecard{}, errors.New("schema 7 sequential result requires sequential scoring policy")
+	}
+	return score.ScoreSequential(r.Measured(), r.Sequential.Schedule, r.Sequential.Completion, profile), nil
 }
 
 // scorecardForPolicy rebuilds the card the sealed policy would have written.
@@ -266,6 +309,7 @@ func (r *Record) completedEvidenceJSON(profile device.Profile) ([]byte, error) {
 		ContextTokenConditions: cloneContextTokenConditions(r.ContextTokenConditions),
 		PowerThermal:           clonePowerThermal(r.PowerThermal),
 		ThinkingMode:           r.ThinkingMode.Clone(),
+		Sequential:             cloneSequentialEvidence(r.Sequential),
 		Scorecard:              r.Scorecard, Profile: profile,
 	})
 }
@@ -328,6 +372,9 @@ func (r *Record) validateDerivedEvidence() error {
 	if err := r.validateThinkingMode(); err != nil {
 		return err
 	}
+	if err := r.validateSequentialEvidence(); err != nil {
+		return err
+	}
 	if err := r.validateEvidenceCounts(); err != nil {
 		return err
 	}
@@ -347,17 +394,8 @@ func (r *Record) validateDerivedEvidence() error {
 }
 
 func (r *Record) validatePlannedObservations() error {
-	if len(r.Checks) != r.TaskPlan.CheckTrialsLimit {
-		return fmt.Errorf("check observations %d do not match planned %d", len(r.Checks), r.TaskPlan.CheckTrialsLimit)
-	}
-	if r.TaskPlan.CheckTrialsLimit > 0 {
-		observedPlan, err := ObservedCheckPlanSHA256(r.Checks)
-		if err != nil {
-			return err
-		}
-		if observedPlan != r.TaskPlan.CheckPlanSHA256 {
-			return errors.New("generated-check observations do not match the sealed plan")
-		}
+	if err := r.validateFixedCheckObservations(); err != nil {
+		return err
 	}
 	if len(r.Refusal) != r.TaskPlan.RefusalTrials {
 		return fmt.Errorf("refusal observations %d do not match planned %d", len(r.Refusal), r.TaskPlan.RefusalTrials)
@@ -370,6 +408,26 @@ func (r *Record) validatePlannedObservations() error {
 		if observedPlan != r.TaskPlan.RefusalPlanSHA256 {
 			return errors.New("refusal observations do not match the sealed plan")
 		}
+	}
+	return nil
+}
+
+func (r *Record) validateFixedCheckObservations() error {
+	if r.IsSequentialEvidence() {
+		return nil
+	}
+	if len(r.Checks) != r.TaskPlan.CheckTrialsLimit {
+		return fmt.Errorf("check observations %d do not match planned %d", len(r.Checks), r.TaskPlan.CheckTrialsLimit)
+	}
+	if r.TaskPlan.CheckTrialsLimit == 0 {
+		return nil
+	}
+	observedPlan, err := ObservedCheckPlanSHA256(r.Checks)
+	if err != nil {
+		return err
+	}
+	if observedPlan != r.TaskPlan.CheckPlanSHA256 {
+		return errors.New("generated-check observations do not match the sealed plan")
 	}
 	return nil
 }
@@ -501,7 +559,7 @@ func (r *Record) validateOutputSummaries() error {
 }
 
 func (r *Record) validateExecutorEvidence() error {
-	if r == nil || r.Manifest == nil || r.Manifest.Schema != RunManifestSchema {
+	if r == nil || r.Manifest == nil || !isReproducibleManifestSchema(r.Manifest.Schema) {
 		return nil
 	}
 	switch r.Manifest.ExecutionPolicy {
@@ -687,11 +745,15 @@ func (r *Record) DeriveEvidenceCounts() (map[string]eval.OutcomeCounts, error) {
 	if err != nil {
 		return nil, err
 	}
+	checksExpected := r.TaskPlan.CheckTrialsLimit
+	if r.IsSequentialEvidence() {
+		checksExpected = r.sequentialExpectedChecks()
+	}
 	phases := []struct {
 		name     string
 		expected int
 	}{
-		{"coding", r.TaskPlan.CodeTrials}, {"checks", r.TaskPlan.CheckTrialsLimit},
+		{"coding", r.TaskPlan.CodeTrials}, {"checks", checksExpected},
 		{"tools", r.TaskPlan.ToolTrials}, {"refusal", r.TaskPlan.RefusalTrials},
 		{"plumbing", boolCount(r.TaskPlan.Plumbing)}, {"withdrawal", boolCount(r.TaskPlan.Withdrawal)},
 		{"agentic", r.TaskPlan.AgenticTrials},

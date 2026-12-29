@@ -269,7 +269,7 @@ func takesValue(flagArg string) bool {
 		"target-tokens", "family", "position", "generation-reserve", "reasoning-reserve",
 		"window-tokens", "template-digest", "accounting-source", "endpoint-identity",
 		"retrieval-policy", "evaluate",
-		"thinking", "num-predict", "reasoning-budget", "build-digest", "digest", "plain-tokens", "chat-tokens", "grammar-support":
+		"thinking", "num-predict", "reasoning-budget", "build-digest", "digest", "plain-tokens", "chat-tokens", "grammar-support", "max-rounds":
 		return true
 	}
 	return false
@@ -557,13 +557,15 @@ type runOpts struct {
 	numCtx, memoryCtx       int
 	// contextTiers are the declared payload sizes for the context task pack.
 	// Non-empty exactly when level is levelContext.
-	contextTiers      []int
-	experiment        *record.ExperimentBinding
-	capacityBudgetGB  *float64
-	capacityReserveGB *float64
-	allowUnsafeExec   bool
-	powerTelemetry    bool
-	powerProbe        func(context.Context) (device.PowerThermalSample, bool)
+	contextTiers        []int
+	experiment          *record.ExperimentBinding
+	capacityBudgetGB    *float64
+	capacityReserveGB   *float64
+	allowUnsafeExec     bool
+	powerTelemetry      bool
+	sequential          bool
+	sequentialMaxRounds int
+	powerProbe          func(context.Context) (device.PowerThermalSample, bool)
 	// isolatedExec is set by fitr run. Auto, tailor, role confirmation, and
 	// the context pack leave it false and keep generated code disabled.
 	isolatedExec       bool
@@ -1309,6 +1311,9 @@ func validateCalibrationResults(a, b *Result) error {
 		}
 		if issue := result.EvidenceIntegrityIssue(); issue != "" {
 			return fmt.Errorf("%s result is unverified: %s", label, issue)
+		}
+		if result.IsSequentialEvidence() {
+			return fmt.Errorf("%s result uses sequential stopping; paired calibration requires fixed-plan results", label)
 		}
 	}
 	if a.RunID == b.RunID {

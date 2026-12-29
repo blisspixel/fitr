@@ -348,11 +348,17 @@ The design follows anytime-valid confidence-sequence and bounded-mean betting
 results from [Howard et al. (2021)](https://doi.org/10.1214/20-AOS1991) and
 [Waudby-Smith and Ramdas (2023)](https://doi.org/10.1093/jrsssb/qkad009).
 The exact-rational betting engine, per-family sequential guard, sealed schedule
-generator, online filtration barrier, and offline replay verifier now live in
+generator, online filtration barrier, and offline replay verifier live in
 `internal/stats` (`BettingProcess`, `FamilyGuardSet`, `SequentialNeedProcess`,
-`SealSequentialSchedule`, `FiltrationController`, `VerifySequentialReplay`);
-until schema 7 and the opt-in CLI workflow land, fixed sampling remains the
-only evidence-bearing CLI path.
+`SealSequentialSchedule`, `FiltrationController`, `VerifySequentialReplay`).
+Result schema 7 (`fitr.run.manifest.v3`, `fitr.evidence.completion.v3`,
+`fitr.scoring.policy.sequential.v1`, `score.ScoreSequential`) and the opt-in
+CLI path (`fitr run <model> --sequential [--max-rounds N]`, replayed offline
+via `fitr experiment replay`) now wire that engine alongside fixed-horizon
+schema 6 (`ClusteredWilson`). Fixed sampling remains the default; paired
+`compare` and `calibrate` remain fixed-plan only and reject sequential schema-7
+results, and `decision.Evaluate` never applies fixed `ClusteredWilson` after
+optional stopping.
 
 ### Per-family sequential guard
 
@@ -409,8 +415,9 @@ earlier. Values below are rounded up to the next 0.001 percentage point.
 
 All-pass controls cross at the usual pooled round without a flag. A weak but
 nonzero family can still escape detection before a pooled crossing. Fixed-sample
-`ClusteredWilson` is unchanged, and result schema 7 plus opt-in CLI workflow
-wiring remain open under [#230](https://github.com/blisspixel/fitr/issues/230).
+`ClusteredWilson` is unchanged on default schema-6 runs, while opt-in schema-7
+runs (`fitr run <model> --sequential [--max-rounds N]`) seal and replay both
+the pooled e-process and per-family guards in exact rational arithmetic.
 
 ## 7. Zero failures observed: the exact bound behind "deterministic"
 

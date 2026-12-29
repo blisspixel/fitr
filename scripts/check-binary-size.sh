@@ -275,7 +275,15 @@ set -eu
 # 70,656 bytes on Windows amd64 with Go 1.27.5 (untagged 18,599,424 ->
 # 18,670,080; tagged 18,599,936 -> 18,670,592). No new Go modules. Preserve
 # the 424 bytes of remaining headroom.
-max_bytes=18671016
+# Result schema 7 exact-rational sequential stopping integration
+# (fitr.run.manifest.v3, fitr.evidence.completion.v3,
+# fitr.scoring.policy.sequential.v1, score.ScoreSequential, opt-in
+# `fitr run --sequential [--max-rounds N]`, offline replay wiring, and linking
+# math/big + internal/stats sequential e-process engine into cmd/fitr, #230)
+# adds 260,608 bytes on Windows amd64 with Go 1.27.5 (untagged 18,670,080 ->
+# 18,930,688; tagged 18,670,592 -> 18,931,200). No new Go modules. Preserve
+# the 424 bytes of remaining headroom.
+max_bytes=18931624
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
