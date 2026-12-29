@@ -166,6 +166,11 @@ Two design notes:
   *change* stays a separate binary rather than being averaged in: a model that
   stops cleanly when a tool is withdrawn and one that keeps calling a dead tool
   are not the same model, and pooling would let a good rate at rest hide it.
+- **Saved MCP catalogs live outside the battery.** `tool_fanout` offers 12
+  generated neighbours; to measure first-turn selection, restraint, and exact
+  turn-0 prompt overhead against a real saved MCP `tools/list` catalog at a
+  declared context, use `fitr experiment tool-catalog <model> --catalog tools.json --ctx N`
+  ([usage](usage.md#saved-mcp-tool-catalog-checks-at-declared-context)).
 
 ## Tool withdrawal
 
