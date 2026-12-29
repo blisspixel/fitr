@@ -56,6 +56,8 @@ const experimentUsage = `usage:
   fitr experiment reasoning --live --endpoint URL --artifact PATH [--reasoning-budget 1024] --out FILE
   fitr experiment replay <report.json> [--display MODE]
   fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [--components] [-k N] [--out PATH]
+  fitr experiment prefix-distance plan --host ID --config-a ID --config-b ID --prefix-tokens N --opt-in-synthetic [--distances 0,1,4,16] [--blocks N] [--out PATH]
+  fitr experiment prefix-distance <bundle.json> [--display MODE]
   fitr experiment stability <stability-bundle.json | run1.json run2.json...> [--display MODE]
 
 Context analysis is exploratory. Every input must be a sealed fitr result.
@@ -78,27 +80,22 @@ func cmdExperiment(ctx context.Context, args []string) int {
 }
 
 func dispatchExperiment(ctx context.Context, sub string, rest []string) int {
+	if code, handled := dispatchOfflineExperiment(sub, rest); handled {
+		return code
+	}
 	switch sub {
 	case "context":
 		return cmdExperimentContext(ctx, rest)
-	case "quant":
-		return cmdExperimentQuant(rest)
 	case "confirm":
 		return cmdExperimentConfirm(ctx, rest)
 	case "workload":
 		return cmdExperimentWorkload(ctx, rest)
-	case "coverage":
-		return cmdWorkloadCoverage(rest)
 	case "serving":
 		return cmdExperimentServing(ctx, rest)
 	case "endpoint":
 		return cmdExperimentEndpoint(ctx, rest)
 	case "vllm-counters":
 		return cmdExperimentVLLMCounters(ctx, rest)
-	case "reference":
-		return cmdExperimentReference(rest)
-	case "modelset":
-		return cmdExperimentModelSet(rest)
 	case "depth":
 		return runExperimentDepth(ctx, rest)
 	case "ab":
@@ -109,15 +106,32 @@ func dispatchExperiment(ctx context.Context, sub string, rest []string) int {
 		return runExperimentDecoding(ctx, rest)
 	case "reasoning":
 		return runExperimentReasoning(ctx, rest)
-	case "replay":
-		return cmdExperimentReplay(rest)
 	case "prefix":
 		return cmdExperimentPrefix(ctx, rest)
-	case "stability":
-		return cmdExperimentStability(rest)
 	default:
 		errPrint("unknown experiment", sub, "fitr experiment context --help")
 		return exitUsage
+	}
+}
+
+func dispatchOfflineExperiment(sub string, rest []string) (int, bool) {
+	switch sub {
+	case "quant":
+		return cmdExperimentQuant(rest), true
+	case "coverage":
+		return cmdWorkloadCoverage(rest), true
+	case "reference":
+		return cmdExperimentReference(rest), true
+	case "modelset":
+		return cmdExperimentModelSet(rest), true
+	case "replay":
+		return cmdExperimentReplay(rest), true
+	case "prefix-distance":
+		return cmdExperimentPrefixDistance(rest), true
+	case "stability":
+		return cmdExperimentStability(rest), true
+	default:
+		return 0, false
 	}
 }
 

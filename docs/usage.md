@@ -558,6 +558,20 @@ requested gates or component comparison clear. See [source resolution](source-re
   directly to `fitr experiment stability <run1.json> <run2.json>...` checks
   provenance and duplicate receipts, then exits `4` (`unresolved`) listing the
   exact missing per-attempt fields documented above.
+
+  **Offline prefix-reuse distance view (`fitr experiment prefix-distance`).**
+  Generate a sealed, deterministic paired-block sequence plan across two
+  already-qualified configurations on the same host with opt-in synthetic text,
+  fixed input/output budgets, matched unique-prefix controls, and primary plus
+  held-out splits (`fitr experiment prefix-distance plan --host ID --config-a A --config-b B --prefix-tokens N --opt-in-synthetic --distances 0,1,4,16 --out plan.json`),
+  or evaluate a recorded `fitr.experiment.prefix-distance.bundle.v1` bundle
+  offline (`fitr experiment prefix-distance bundle.json`). Missing reused-token
+  or memory-pressure counters are labeled `unknown`. The evaluator stops with
+  exit `4` if cache state at distance `0` cannot be distinguished from warmup or
+  if primary and held-out rankings disagree, compares four-distance screens
+  against dense sweeps on identical hardware (counting wrong confident choices
+  separately from abstentions), keeps cached samples disqualified from raw
+  uncached prefill evidence, and makes no automatic configuration changes.
 - `--checks-only` is the efficient battery-calibration level. It requires a
   seedset and uses five fixed repeats by default. Both sides of a pair see
   every declared instance. See [calibration.md](calibration.md).

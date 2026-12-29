@@ -262,6 +262,7 @@ func takesValue(flagArg string) bool {
 		"control-requests", "declared-engine-flags", "endpoint-report", "endpoint-plan",
 		"server-log", "draft-artifact", "window-trials", "workflows", "depth-report", "targets", "content", "step-time-limit", "plan-out", "a", "b", "digest-a", "digest-b", "depths", "rounds", "seed", "expected-build",
 		"prefix-content", "prefix-tokens", "families",
+		"host", "config-a", "config-b", "input-budget", "output-budget", "distances", "blocks",
 		"gpu-busy", "other-model", "served-context",
 		"members", "observation", "capacity-policy",
 		"prior", "current", "claims",
