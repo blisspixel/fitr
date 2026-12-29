@@ -61,6 +61,8 @@ const experimentUsage = `usage:
   fitr experiment stability <stability-bundle.json | run1.json run2.json...> [--display MODE]
   fitr experiment tool-catalog <model> --catalog tools.json --ctx N [-k 8] [--output-reserve 512] [--no-baseline] [--plan-only] [--out PATH] [--display MODE]
   fitr experiment tool-catalog <report.json> [--display MODE]
+  fitr experiment tool-route <model> [--live] [--endpoint URL] [--backend B] [--arm-b oai-stream|native-stream|oai-nonstream] [-k 4] [--aa-pairs 12] [--catalog tools.json] [--plan-out PATH] [--out PATH] [--display MODE]
+  fitr experiment tool-route <report.json> [--display MODE]
 
 Context analysis is exploratory. Every input must be a sealed fitr result.
 Requested context is the treatment; artifact, backend/runtime, device
@@ -112,6 +114,8 @@ func dispatchExperiment(ctx context.Context, sub string, rest []string) int {
 		return cmdExperimentPrefix(ctx, rest)
 	case "tool-catalog":
 		return cmdExperimentToolCatalog(ctx, rest)
+	case "tool-route":
+		return cmdExperimentToolRoute(ctx, rest)
 	default:
 		errPrint("unknown experiment", sub, "fitr experiment context --help")
 		return exitUsage

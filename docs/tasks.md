@@ -171,6 +171,12 @@ Two design notes:
   turn-0 prompt overhead against a real saved MCP `tools/list` catalog at a
   declared context, use `fitr experiment tool-catalog <model> --catalog tools.json --ctx N`
   ([usage](usage.md#saved-mcp-tool-catalog-checks-at-declared-context)).
+- **Streamed harness routes are checked separately.** Ordinary battery runs use
+  one non-streamed chat route per runtime. To check whether tool-channel
+  verdicts hold on streamed SSE or NDJSON routes against the non-streamed
+  baseline in a counterbalanced ABBA pilot, use
+  `fitr experiment tool-route <model> --live`
+  ([usage](usage.md#paired-streamed-vs-non-streamed-tool-route-checks)).
 
 ## Tool withdrawal
 
