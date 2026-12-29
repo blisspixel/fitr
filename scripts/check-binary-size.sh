@@ -264,7 +264,12 @@ set -eu
 # bytes on Windows amd64 with Go 1.27.5 (untagged 18,489,344 -> 18,531,840;
 # tagged 18,489,856 -> 18,532,352). No new Go modules. Preserve the 424 bytes
 # of remaining headroom.
-max_bytes=18532776
+# Offline multi-run tool check stability view (fitr.experiment.tool-stability.v1,
+# EvaluateToolStability, EvaluateRecordStability evidence gate, and fitr
+# experiment stability CLI, #266) adds 67,584 bytes on Windows amd64 with Go
+# 1.27.5 (untagged 18,531,840 -> 18,599,424; tagged 18,532,352 -> 18,599,936).
+# No new Go modules. Preserve the 424 bytes of remaining headroom.
+max_bytes=18600360
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

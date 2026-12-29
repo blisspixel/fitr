@@ -56,6 +56,7 @@ const experimentUsage = `usage:
   fitr experiment reasoning --live --endpoint URL --artifact PATH [--reasoning-budget 1024] --out FILE
   fitr experiment replay <report.json> [--display MODE]
   fitr experiment prefix <model> --prefix-content PATH --prefix-tokens N [--ctx N] [--families LIST] [--components] [-k N] [--out PATH]
+  fitr experiment stability <stability-bundle.json | run1.json run2.json...> [--display MODE]
 
 Context analysis is exploratory. Every input must be a sealed fitr result.
 Requested context is the treatment; artifact, backend/runtime, device
@@ -112,6 +113,8 @@ func dispatchExperiment(ctx context.Context, sub string, rest []string) int {
 		return cmdExperimentReplay(rest)
 	case "prefix":
 		return cmdExperimentPrefix(ctx, rest)
+	case "stability":
+		return cmdExperimentStability(rest)
 	default:
 		errPrint("unknown experiment", sub, "fitr experiment context --help")
 		return exitUsage
