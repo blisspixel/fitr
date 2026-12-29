@@ -498,6 +498,12 @@ jobs:
         run: go test ./internal/experiment -run='^$' -fuzz=FuzzReplayReasoningReport -fuzztime=20000x -parallel=4
       - name: power-thermal sensor parser fuzz smoke
         run: go test ./internal/device -run='^$' -fuzz=FuzzParsePowerThermalInputs -fuzztime=20000x -parallel=4
+      - name: openai chat SSE stream fuzz smoke
+        run: go test ./internal/openaicompat -run='^$' -fuzz=FuzzParseChatStreamSSE -fuzztime=20000x -parallel=4
+      - name: ollama chat NDJSON stream fuzz smoke
+        run: go test ./internal/ollama -run='^$' -fuzz=FuzzParseChatNDJSONStream -fuzztime=20000x -parallel=4
+      - name: tool-route report replay fuzz smoke
+        run: go test ./internal/experiment -run='^$' -fuzz=FuzzReplayToolRouteReport -fuzztime=20000x -parallel=4
 
       - name: static analysis
         uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0

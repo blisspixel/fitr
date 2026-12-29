@@ -196,3 +196,43 @@ func StrictChatPayload(model string, msgs []ollama.Message, tools []ollama.Tool,
 	}
 	return payload
 }
+
+// ChatRouteOptions selects explicit wire fields for an opt-in /v1/chat/completions
+// route comparison. Optional controls such as tool_choice, parallel_tool_calls,
+// and reasoning_effort are emitted only when explicitly declared.
+type ChatRouteOptions struct {
+	Stream            bool
+	IncludeUsage      bool
+	IncludeExtensions bool
+	ToolChoice        string
+	ParallelToolCalls *bool
+	ReasoningEffort   string
+}
+
+// StreamedChatPayload builds a /v1/chat/completions request body for a sealed
+// route identity. It preserves StrictChatPayload and ChatPayload untouched for
+// ordinary non-streamed runs and adds optional route fields only when declared.
+func StreamedChatPayload(
+	model string, msgs []ollama.Message, tools []ollama.Tool, s ollama.Sampling, opts ChatRouteOptions,
+) map[string]any {
+	var payload map[string]any
+	if opts.IncludeExtensions {
+		payload = ChatPayload(model, msgs, tools, s)
+	} else {
+		payload = StrictChatPayload(model, msgs, tools, s)
+	}
+	payload["stream"] = opts.Stream
+	if opts.Stream && opts.IncludeUsage {
+		payload["stream_options"] = map[string]bool{"include_usage": true}
+	}
+	if opts.ToolChoice != "" {
+		payload["tool_choice"] = opts.ToolChoice
+	}
+	if opts.ParallelToolCalls != nil {
+		payload["parallel_tool_calls"] = *opts.ParallelToolCalls
+	}
+	if opts.ReasoningEffort != "" {
+		payload["reasoning_effort"] = opts.ReasoningEffort
+	}
+	return payload
+}

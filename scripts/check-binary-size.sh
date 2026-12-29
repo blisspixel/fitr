@@ -292,7 +292,18 @@ set -eu
 # CLI + replay integration, #249) adds 107,008 bytes on Windows amd64 with
 # Go 1.27.5 (untagged 18,930,688 -> 19,037,696; tagged 18,931,200 ->
 # 19,038,208). No new Go modules. Preserve the 424 bytes of remaining headroom.
-max_bytes=19038632
+# Paired streamed vs non-streamed tool-verdict route check
+# (internal/oai StreamedChatPayload + bounded SSE delta.tool_calls parser,
+# internal/openaicompat + internal/llamaserver ChatStream, internal/ollama
+# bounded NDJSON /api/chat stream parser, internal/eval canonical 12-family
+# tool-route selector + grader self-test, internal/experiment
+# fitr.experiment.tool-route.{plan,report}.v1 with ABBA schedule + exact
+# McNemar + A/A control + stop-on-first-fault + offline replay, and
+# `fitr experiment tool-route` CLI + replay integration, #248) adds 241,152
+# bytes on Windows amd64 with Go 1.27.5 (untagged 19,037,696 -> 19,278,848;
+# tagged 19,038,208 -> 19,279,360). No new Go modules. Preserve the 424 bytes
+# of remaining headroom.
+max_bytes=19279784
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

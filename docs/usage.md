@@ -1854,6 +1854,48 @@ fitr experiment tool-catalog qwen2.5:14b --catalog tools.json --ctx 32768 -k 8 -
 fitr experiment replay catalog-report.json
 ```
 
+### Paired streamed vs non-streamed tool-route checks
+
+`fitr experiment tool-route <model> [--live] [--endpoint URL] [--backend B] [--arm-b oai-stream|native-stream|oai-nonstream] [-k 4] [--aa-pairs 12] [--catalog tools.json] [--tool-choice auto|required|none] [--parallel-tool-calls true|false] [--plan-out PATH] [--out PATH] [--display MODE]`
+tests whether fitr's non-streamed tool-channel verdicts hold on streamed harness
+routes without changing ordinary `fitr run` or `fitr auto` behavior.
+
+Before any request is sent, `tool-route` seals a `fitr.experiment.tool-route.plan.v1`
+document binding the model, runtime build, route identities for Arm A and Arm B
+(path, `stream`, optional declared `tool_choice` and `parallel_tool_calls`,
+reasoning fields, and whether sampler extensions are sent), 12 canonical tool
+families at `-k` instances each (default 4, giving 48 paired checks) or a saved
+MCP `--catalog`, a counterbalanced ABBA schedule, and an Arm-A-vs-Arm-A control
+(`--aa-pairs`, default 12) that bounds run-to-run noise.
+
+Both arms use the same strict programmatic graders. Streamed SSE (`/v1/chat/completions`)
+and NDJSON (`/api/chat` `"stream": true`) tool-call deltas are reassembled
+strictly by index without repairing malformed or truncated JSON arguments. Route
+faults (timeouts, HTTP errors, malformed or dropped stream frames) stop the run
+immediately, mark all remaining planned slots `skipped_after_fault`, stay
+separate from model quality failures, and advise manual server inspection or
+restart without mutating or restarting the runtime. Streamed timing is
+client-derived and excluded from speed comparisons.
+
+Saved reports (`fitr.experiment.tool-route.report.v1`, mode `0600`) retain per-arm
+summaries, per-family 2x2 tables, exact two-sided McNemar p-values, privacy-safe
+failure modes, A/A control noise status, and pilot decision (`go` when exact
+McNemar clears `0.0125` across at least 3 families with a clean A/A control, or
+when Arm B hits a route fault while Arm A stays clean; `no_go` otherwise;
+`inconclusive` if the A/A control is discordant). Re-verify saved reports offline
+with `fitr experiment replay report.json` or `fitr experiment tool-route report.json`.
+
+On Ollama, `/v1/chat/completions` omits `top_k` and `repeat_penalty`, so an
+Ollama divergence under `--arm-b oai-stream` should be followed by
+`--arm-b oai-nonstream` or `--arm-b native-stream` before attributing the flip
+to streaming alone.
+
+```bash
+fitr experiment tool-route qwen3:8b --backend ollama --plan-out route-plan.json
+fitr experiment tool-route qwen3:8b --live --backend ollama --out route-report.json
+fitr experiment replay route-report.json
+```
+
 ## Apply
 
 `fitr apply [model] [--ctx N] [--no-mutate]` prints the command to persist a

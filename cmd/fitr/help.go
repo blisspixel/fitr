@@ -200,6 +200,7 @@ var flagExamples = map[string]string{
 	"experiment prompt-render": "fitr experiment prompt-render --live --endpoint URL --artifact PATH [--thinking disabled] --out FILE",
 	"experiment reasoning":     "fitr experiment reasoning --live --endpoint URL --artifact PATH [--reasoning-budget 1024] --out FILE",
 	"experiment tool-catalog":  "fitr experiment tool-catalog <model> --catalog tools.json --ctx 32768 [-k 8] [--out FILE]",
+	"experiment tool-route":    "fitr experiment tool-route <model> [--live] [--backend ollama|llama-server|openai] [--arm-b oai-stream|native-stream|oai-nonstream] [--out FILE]",
 	"experiment vllm-counters": "fitr experiment vllm-counters <before.prom> <after.prom> --model NAME --deployment SHA256 --before-at TIME --after-at TIME",
 	"export":                   "fitr export <model>",
 	"fitr":                     "fitr [--display MODE]",

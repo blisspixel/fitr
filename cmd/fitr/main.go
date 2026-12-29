@@ -263,6 +263,7 @@ func takesValue(flagArg string) bool {
 		"server-log", "draft-artifact", "window-trials", "workflows", "depth-report", "targets", "content", "step-time-limit", "plan-out", "a", "b", "digest-a", "digest-b", "depths", "rounds", "seed", "expected-build",
 		"prefix-content", "prefix-tokens", "families",
 		"catalog", "output-reserve",
+		"arm-b", "aa-pairs", "tool-choice", "parallel-tool-calls", "build-version",
 		"host", "config-a", "config-b", "input-budget", "output-budget", "distances", "blocks",
 		"gpu-busy", "other-model", "served-context",
 		"members", "observation", "capacity-policy",
