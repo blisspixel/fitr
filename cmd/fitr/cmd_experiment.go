@@ -59,6 +59,8 @@ const experimentUsage = `usage:
   fitr experiment prefix-distance plan --host ID --config-a ID --config-b ID --prefix-tokens N --opt-in-synthetic [--distances 0,1,4,16] [--blocks N] [--out PATH]
   fitr experiment prefix-distance <bundle.json> [--display MODE]
   fitr experiment stability <stability-bundle.json | run1.json run2.json...> [--display MODE]
+  fitr experiment tool-catalog <model> --catalog tools.json --ctx N [-k 8] [--output-reserve 512] [--no-baseline] [--plan-only] [--out PATH] [--display MODE]
+  fitr experiment tool-catalog <report.json> [--display MODE]
 
 Context analysis is exploratory. Every input must be a sealed fitr result.
 Requested context is the treatment; artifact, backend/runtime, device
@@ -108,6 +110,8 @@ func dispatchExperiment(ctx context.Context, sub string, rest []string) int {
 		return runExperimentReasoning(ctx, rest)
 	case "prefix":
 		return cmdExperimentPrefix(ctx, rest)
+	case "tool-catalog":
+		return cmdExperimentToolCatalog(ctx, rest)
 	default:
 		errPrint("unknown experiment", sub, "fitr experiment context --help")
 		return exitUsage

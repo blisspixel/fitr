@@ -1818,6 +1818,42 @@ and marks the gap without grading a missing answer.
 fitr experiment prefix qwen3:8b --prefix-content corpus.txt --prefix-tokens 8192 --ctx 16384 --families tool_call,tool_args_exact,tool_result_injection --out prefix-report.json
 ```
 
+### Saved MCP tool-catalog checks at declared context
+
+`fitr experiment tool-catalog <model> --catalog tools.json --ctx N [-k 8] [--output-reserve 512] [--no-baseline] [--plan-only] [--out PATH] [--display MODE]`
+measures first-turn tool selection and restraint against a user's own saved MCP
+`tools/list` catalog (MCP schema 2026-07-28 `ListToolsResult`, or a JSON-RPC
+2.0 envelope wrapping one) without connecting to any MCP server or entering
+`fitr auto` or the default battery.
+
+The catalog is validated strictly through `internal/strictjson`. Paginated
+catalogs carrying a non-empty `nextCursor`, duplicate tool names, missing
+object `inputSchema`, or names colliding with the generated target tool
+(`schedule_meeting`) are refused before inference. Every live run enforces the
+`ollama.no_truncate_no_shift.v1` request policy (`truncate:false` and
+`shift:false`) so an oversized catalog is recorded as `context_limit` with its
+measured turn-0 prompt tokens and minimum context advice rather than as a
+model quality failure or transport error. Runtime tool-schema or grammar
+conversion rejections are recorded separately as `schema_incompatible`.
+
+Saved reports (`fitr.experiment.tool-catalog.report.v1`, mode `0600`) record
+only the catalog's canonical SHA-256 digest, tool count, schema byte size,
+complex JSON Schema 2020-12 keyword counts, per-arm pass rates with Wilson
+intervals, privacy-safe failure mode enums, and context sizing advice -- never
+catalog tool names, descriptions, local paths, or raw model outputs. Re-verify
+a saved report offline with `fitr experiment replay report.json` or
+`fitr experiment tool-catalog report.json`.
+
+This experiment covers first-turn tool selection and restraint against one
+saved catalog on one runtime at the declared context. It does not establish
+multi-turn agent session behavior, tool-result handling, growing transcripts,
+or hosts that ignore `num_ctx`.
+
+```bash
+fitr experiment tool-catalog qwen2.5:14b --catalog tools.json --ctx 32768 -k 8 --out catalog-report.json
+fitr experiment replay catalog-report.json
+```
+
 ## Apply
 
 `fitr apply [model] [--ctx N] [--no-mutate]` prints the command to persist a

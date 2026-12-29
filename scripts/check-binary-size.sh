@@ -283,7 +283,16 @@ set -eu
 # adds 260,608 bytes on Windows amd64 with Go 1.27.5 (untagged 18,670,080 ->
 # 18,930,688; tagged 18,670,592 -> 18,931,200). No new Go modules. Preserve
 # the 424 bytes of remaining headroom.
-max_bytes=18931624
+# Saved MCP tool-catalog experiment at declared context
+# (internal/eval catalog fanout/restraint generators + grader self-test,
+# internal/experiment strictjson MCP ListToolsResult parser, sealed plan
+# fitr.experiment.tool-catalog.plan.v1, load-time report derivation + Wilson
+# intervals + context sizing advice + offline replay
+# fitr.experiment.tool-catalog.report.v1, and `fitr experiment tool-catalog`
+# CLI + replay integration, #249) adds 107,008 bytes on Windows amd64 with
+# Go 1.27.5 (untagged 18,930,688 -> 19,037,696; tagged 18,931,200 ->
+# 19,038,208). No new Go modules. Preserve the 424 bytes of remaining headroom.
+max_bytes=19038632
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

@@ -41,7 +41,7 @@ func cmdExperimentReplay(args []string) int {
 			return code
 		}
 	}
-	errPrint("invalid, changed or unsealed timing report", "", "use the --out report from fitr experiment depth --live, ab --live, prompt-render --live, decoding --live, reasoning --live, or a sequential schema-7 record/bundle")
+	errPrint("invalid, changed or unsealed timing report", "", "use the --out report from fitr experiment depth --live, ab --live, prompt-render --live, decoding --live, reasoning --live, tool-catalog, or a sequential schema-7 record/bundle")
 	return exitError
 }
 
@@ -67,6 +67,10 @@ func replayExperimentBySchema(mode, schema string, raw []byte) (int, bool) {
 	case experiment.ReasoningReportSchema:
 		if r, err := experiment.ReplayReasoningReport(raw); err == nil {
 			return displayReasoning(mode, r), true
+		}
+	case experiment.ToolCatalogReportSchema:
+		if r, ok := replayToolCatalogReport(raw); ok {
+			return displayToolCatalogReport(mode, r), true
 		}
 	}
 	return 0, false
