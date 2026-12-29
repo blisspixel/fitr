@@ -133,26 +133,46 @@ type PairReport struct {
 }
 
 // TrustReceipt proves that the report has not changed since its issuer signed
-// it. It establishes evidence integrity, not the real-world identity of the
-// issuer. Unsigned legacy and imported reports remain exploratory.
+// it. Legacy v1 receipts (fitr.calibration.trust.ed25519.v1) carry classical
+// Ed25519 fields and remain readable with an explicit legacy trust label.
+// Version 2 receipts (fitr.calibration.trust.v2) carry purpose-separated
+// post-quantum (ML-DSA-87) or hybrid (Ed25519 + ML-DSA-87) signatures pinned
+// by an external TrustPolicy. Unsigned legacy and imported reports remain
+// exploratory.
 type TrustReceipt struct {
-	Schema        string `json:"schema"`
-	PublicKey     string `json:"public_key"`
-	PayloadSHA256 string `json:"payload_sha256"`
-	Signature     string `json:"signature"`
+	Schema        string                 `json:"schema"`
+	PublicKey     string                 `json:"public_key,omitempty"`
+	PayloadSHA256 string                 `json:"payload_sha256,omitempty"`
+	Signature     string                 `json:"signature,omitempty"`
+	Purpose       string                 `json:"purpose,omitempty"`
+	Algorithm     string                 `json:"algorithm,omitempty"`
+	Issuer        string                 `json:"issuer,omitempty"`
+	KeyID         string                 `json:"key_id,omitempty"`
+	SignedAt      string                 `json:"signed_at,omitempty"`
+	PayloadDigest string                 `json:"payload_digest,omitempty"`
+	Signatures    *TrustReceiptSignature `json:"signatures,omitempty"`
 }
 
-// TrustPolicy is an external allowlist of public keys. Report-carried keys are
+// TrustPolicy is an external trust root pinning eligible issuers, minimum
+// cryptographic profile, and public keys. Report-carried keys are
 // self-asserted and provide tamper evidence only; they cannot authenticate
 // device or model-family claims without this separate trust root.
 type TrustPolicy struct {
-	PublicKeys []string
+	Schema         string           `json:"schema,omitempty"`
+	Version        int              `json:"version,omitempty"`
+	Purpose        string           `json:"purpose,omitempty"`
+	MinProfile     string           `json:"min_profile,omitempty"`
+	AllowedIssuers []string         `json:"allowed_issuers,omitempty"`
+	Keys           []TrustIssuerKey `json:"keys,omitempty"`
+	PublicKeys     []string         `json:"legacy_ed25519_public_keys,omitempty"`
+	Now            time.Time        `json:"-"`
 }
 
-// NewTrustPolicy builds an explicit trust root from independently obtained
-// Ed25519 public keys.
+// NewTrustPolicy builds an explicit legacy trust root from independently
+// obtained Ed25519 public keys. Verified receipts carry the explicit
+// legacy-ed25519 profile label.
 func NewTrustPolicy(keys ...ed25519.PublicKey) TrustPolicy {
-	p := TrustPolicy{}
+	p := TrustPolicy{MinProfile: TrustMinProfileLegacy}
 	for _, key := range keys {
 		if len(key) == ed25519.PublicKeySize {
 			p.PublicKeys = append(p.PublicKeys, base64.RawStdEncoding.EncodeToString(key))
@@ -162,24 +182,15 @@ func NewTrustPolicy(keys ...ed25519.PublicKey) TrustPolicy {
 	return p
 }
 
-func (p TrustPolicy) verify(r PairReport) error {
-	if err := VerifyPairTrust(r); err != nil {
-		return err
-	}
-	for _, trusted := range p.PublicKeys {
-		if trusted == r.Trust.PublicKey {
-			return nil
-		}
-	}
-	return errors.New("calibration signer is not in the external trust policy")
-}
-
 // PairAssessment evaluates a valid pair against the published
 // decision-grade evidence controls. Exploratory reports remain valid inputs to
 // Aggregate, but they do not count toward campaign readiness.
 type PairAssessment struct {
 	DecisionGrade            bool     `json:"decision_grade"`
 	TrustedEvidence          bool     `json:"trusted_evidence"`
+	TrustProfile             string   `json:"trust_profile,omitempty"`
+	TrustLegacy              bool     `json:"trust_legacy,omitempty"`
+	TrustPostQuantum         bool     `json:"trust_post_quantum,omitempty"`
 	SameBaseLineageVerified  bool     `json:"same_base_lineage_verified"`
 	HigherPrecisionReference bool     `json:"higher_precision_reference"`
 	FixedInstances           bool     `json:"fixed_instances"`
@@ -202,8 +213,12 @@ func AssessPairWithTrust(r PairReport, trust TrustPolicy) PairAssessment {
 	rankedQuantReference := (r.Direction == "dtype_rank_reference" || r.Direction == "higher_precision_reference") &&
 		eval.QuantRank(r.Reference.Quant) > eval.QuantRank(r.Candidate.Quant) &&
 		eval.QuantRank(r.Candidate.Quant) > 0
+	verification, verifyErr := trust.VerifyAt(r, trust.evaluationTime())
 	a := PairAssessment{
-		TrustedEvidence:  trust.verify(r) == nil,
+		TrustedEvidence:  verifyErr == nil && verification.Verified,
+		TrustProfile:     verification.Profile,
+		TrustLegacy:      verification.Legacy,
+		TrustPostQuantum: verification.PostQuantum,
 		FixedInstances:   len(r.Items) > 0,
 		ReferenceHealthy: len(r.Items) > 0,
 	}
@@ -422,11 +437,13 @@ func SignPair(r *PairReport, privateKey ed25519.PrivateKey) error {
 	if r == nil {
 		return errors.New("cannot sign a nil calibration report")
 	}
+	if r.Trust != nil {
+		return errors.New("calibration report already carries a trust receipt; automatic re-signing is refused because signing today does not prove prior authenticity or calibration accuracy")
+	}
 	if len(privateKey) != ed25519.PrivateKeySize {
 		return errors.New("invalid calibration signing key")
 	}
 	r.Schema = PairSchema
-	r.Trust = nil
 	*r = normalizePair(*r)
 	if err := validatePair(*r); err != nil {
 		return err
@@ -449,14 +466,29 @@ func SignPair(r *PairReport, privateKey ed25519.PrivateKey) error {
 	return nil
 }
 
-// VerifyPairTrust verifies the receipt and its complete normalized payload.
+// VerifyPairTrust verifies a legacy v1 Ed25519 receipt and its complete
+// normalized payload. Version 2 receipts require an external TrustPolicy via
+// VerifyPairTrustWithPolicy.
 func VerifyPairTrust(r PairReport) error {
 	if r.Trust == nil {
 		return errors.New("calibration report is unsigned")
 	}
 	receipt := *r.Trust
-	if receipt.Schema != TrustReceiptSchema {
+	switch receipt.Schema {
+	case TrustReceiptSchema:
+		return verifyLegacyPairTrustV1(r, receipt)
+	case TrustReceiptSchemaV2:
+		return errors.New("calibration v2 trust receipt requires an external trust policy")
+	default:
 		return fmt.Errorf("unsupported calibration trust schema %q", receipt.Schema)
+	}
+}
+
+func verifyLegacyPairTrustV1(r PairReport, receipt TrustReceipt) error {
+	if receipt.Purpose != "" || receipt.Algorithm != "" || receipt.Issuer != "" ||
+		receipt.KeyID != "" || receipt.SignedAt != "" || receipt.PayloadDigest != "" ||
+		receipt.Signatures != nil {
+		return errors.New("legacy v1 calibration trust receipt contains v2 fields")
 	}
 	r.Trust = nil
 	payload, err := trustPayload(normalizePair(r))

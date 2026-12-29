@@ -136,6 +136,50 @@ evidence** issue form and attach only the exported pair JSON. The form requires
 the controls below and rejects raw local result files. An attachment is a lead
 for written review, not authenticated evidence.
 
+## Versioned calibration evidence trust (v2 post-quantum and legacy v1)
+
+Long-lived calibration reports carry an optional `trust` receipt evaluated
+against an external `TrustPolicy` (`fitr.calibration.trust-policy.v2`). This
+trust domain is strictly purpose-separated from release binary manifest signing
+(see [release signing](release-signing.md)): calibration policies pin purpose
+`fitr.calibration.evidence.trust.v2` and reject release trust bundles
+(`fitr.release.trust-bundle.v1`).
+
+| Receipt schema | Profile label | Cryptographic binding | Trust classification |
+|---|---|---|---|
+| `fitr.calibration.trust.ed25519.v1` | `legacy-ed25519` | SHA-256 payload digest + Ed25519 (64-byte signature) | `legacy: true`, `post_quantum: false` |
+| `fitr.calibration.trust.v2` | `ed25519+mldsa-87` | SHA-512 or SHA-384 payload digest + Ed25519 + FIPS 204 ML-DSA-87 (4,627-byte signature, context `fitr.calibration.evidence.v2`) | `legacy: false`, `post_quantum: true` |
+| `fitr.calibration.trust.v2` | `mldsa-87` | SHA-512 or SHA-384 payload digest + FIPS 204 ML-DSA-87 (4,627-byte signature, context `fitr.calibration.evidence.v2`) | `legacy: false`, `post_quantum: true` |
+
+Key rules enforced by `internal/calibration`:
+
+- **Readable legacy evidence, distinct label:** Historical v1 Ed25519
+  calibration receipts remain readable and verifiable when an external policy
+  explicitly sets `min_profile: "legacy-ed25519"`, and verification reports
+  them with the explicit `legacy-ed25519` label (`legacy: true`,
+  `post_quantum: false`) rather than blending them with post-quantum receipts.
+- **Fail-closed post-quantum policies:** Setting `min_profile` to `"pq"`
+  (accepts `ed25519+mldsa-87` and `mldsa-87`), `"ed25519+mldsa-87"` (strict
+  dual-signed hybrid), or `"mldsa-87"` rejects classical-only receipts,
+  stripped or corrupted signature parts, algorithm downgrades, unknown
+  algorithms, wrong issuers, wrong purposes, and SHA-256 digests on v2
+  receipts.
+- **Purpose-separated keys, rotation, and revocation:** Every v2 key slot in
+  `fitr.calibration.trust-policy.v2` binds a canonical SHA-512 `key_id` to
+  purpose, issuer, algorithm, and raw public key bytes, and declares an
+  explicit status (`active`, `next`, `deprecated`, `revoked`) and RFC 3339
+  `[not_before, not_after]` validity window. Overlap windows allow smooth key
+  rotation across `deprecated` and `active` keys; expired keys fail as stale;
+  `revoked` keys fail immediately even inside their validity window.
+- **No automatic re-signing:** `fitr` refuses to overwrite an existing trust
+  receipt on a calibration report. Re-signing a historical report today does
+  not prove prior authenticity at the time of original measurement, nor does
+  it establish underlying calibration accuracy or same-base model lineage.
+- **No embedded production keys:** No production calibration signing keys are
+  committed to the repository; offline unit and fuzz tests validate the v2
+  format, policy controls, and rotation behavior with synthetic test keys until
+  external key custody is enrolled.
+
 ## Evidence required before changing the built-ins
 
 A task becomes a removal candidate only after all of the following are true:

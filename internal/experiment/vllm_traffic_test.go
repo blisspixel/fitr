@@ -2,6 +2,7 @@ package experiment
 
 import (
 	"context"
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -94,5 +95,10 @@ func TestScrapeVLLMMetricsBoundsAndSecurity(t *testing.T) {
 	body, err := ScrapeVLLMMetrics(context.Background(), okSrv.URL, "metrics-only-token", time.Second)
 	if err != nil || string(body) != "# EOF\n" || gotAuth != "Bearer metrics-only-token" {
 		t.Fatalf("scrape err=%v body=%q auth=%q", err, string(body), gotAuth)
+	}
+
+	tr, ok := vllmScrapeHTTPClient(time.Second).Transport.(*http.Transport)
+	if !ok || tr.TLSClientConfig == nil || tr.TLSClientConfig.MinVersion != tls.VersionTLS13 {
+		t.Fatalf("vllm scrape transport does not enforce TLS 1.3 minimum: %+v", tr)
 	}
 }

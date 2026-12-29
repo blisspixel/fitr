@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/blisspixel/fitr/internal/httpclient"
 	"github.com/blisspixel/fitr/internal/llm"
 	"github.com/blisspixel/fitr/internal/oai"
 	"github.com/blisspixel/fitr/internal/ollama"
@@ -65,6 +66,7 @@ func New() *Client {
 		// local model is legitimately slow; cancellation is the caller's job.
 		HTTP: &http.Client{
 			Timeout:       60 * time.Minute,
+			Transport:     httpclient.NewTLS13Transport(),
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}

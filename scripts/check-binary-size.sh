@@ -257,7 +257,14 @@ set -eu
 # reasoning-mode display (#245) add 31,232 bytes on Windows amd64 with
 # Go 1.27.5 (untagged 18,458,112 -> 18,489,344; tagged 18,458,624 ->
 # 18,489,856). No new Go modules. Preserve the 424 bytes of remaining headroom.
-max_bytes=18490280
+# Versioned post-quantum calibration evidence trust v2 (stdlib crypto/mldsa
+# ML-DSA-87 + Ed25519 + SHA-512/SHA-384, purpose-separated policy bundles,
+# rotation/revocation, and explicit legacy-ed25519 labeling) plus TLS 1.3
+# minimum transport enforcement across remote HTTPS clients (#262) add 42,496
+# bytes on Windows amd64 with Go 1.27.5 (untagged 18,489,344 -> 18,531,840;
+# tagged 18,489,856 -> 18,532,352). No new Go modules. Preserve the 424 bytes
+# of remaining headroom.
+max_bytes=18532776
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"

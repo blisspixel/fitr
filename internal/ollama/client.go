@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/blisspixel/fitr/internal/diskspace"
+	"github.com/blisspixel/fitr/internal/httpclient"
 	"github.com/blisspixel/fitr/internal/strictjson"
 )
 
@@ -70,6 +71,7 @@ func New() *Client {
 		// slow. Cancellation is the caller's job, via context.
 		HTTP: &http.Client{
 			Timeout:       60 * time.Minute,
+			Transport:     httpclient.NewTLS13Transport(),
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
