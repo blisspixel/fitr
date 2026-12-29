@@ -7,6 +7,7 @@ import (
 
 	"github.com/blisspixel/fitr/internal/analysis"
 	"github.com/blisspixel/fitr/internal/device"
+	"github.com/blisspixel/fitr/internal/ollama"
 )
 
 type htmlTelemetrySection struct {
@@ -14,21 +15,17 @@ type htmlTelemetrySection struct {
 	Note string
 }
 
+const reasoningFooterNote = "reasoning failure modes stay separate from ordinary wrong answers; absent runtime counts remain unmeasured"
+
 func (d *textDisplay) resultReasoning(w io.Writer, report *analysis.Report, width int) {
 	if report == nil || report.Reasoning == nil {
 		return
 	}
-	r := report.Reasoning
 	fmt.Fprintf(w, "\n%s\n", d.pal.wrap(d.pal.Head, "reasoning"))
-	tokenLine := "not exposed by runtime (unmeasured)"
-	if r.ChecksWithReasoningTokens > 0 {
-		tokenLine = fmt.Sprintf("%d check(s) reported reasoning token counts", r.ChecksWithReasoningTokens)
+	for _, row := range reasoningRows(report.Reasoning) {
+		fmt.Fprintf(w, "  %-9s %s\n", row.K, row.V)
 	}
-	fmt.Fprintf(w, "  tokens    %s\n", tokenLine)
-	fmt.Fprintf(w, "  thinking  %d check(s) with thinking trace characters\n", r.ChecksWithThinkingChars)
-	fmt.Fprintf(w, "  failures  starvation=%d unclosed=%d loop=%d\n",
-		r.BudgetStarvationCount, r.UnclosedTraceCount, r.ThinkingLoopCount)
-	d.footer(w, "reasoning failure modes stay separate from ordinary wrong answers; absent runtime counts remain unmeasured", width, 2, 4, d.pal.Muted)
+	d.footer(w, reasoningFooterNote, width, 2, 4, d.pal.Muted)
 }
 
 func (d *textDisplay) resultPowerThermal(w io.Writer, report *analysis.Report, width int) {
@@ -55,18 +52,53 @@ func htmlReasoningFrom(r *analysis.ReasoningSummary) *htmlTelemetrySection {
 	if r == nil {
 		return nil
 	}
+	return &htmlTelemetrySection{
+		Rows: reasoningRows(r),
+		Note: reasoningFooterNote,
+	}
+}
+
+func reasoningRows(r *analysis.ReasoningSummary) []htmlKV {
 	tokenLine := "not exposed by runtime (unmeasured)"
 	if r.ChecksWithReasoningTokens > 0 {
 		tokenLine = fmt.Sprintf("%d check(s) reported reasoning token counts", r.ChecksWithReasoningTokens)
 	}
-	return &htmlTelemetrySection{
-		Rows: []htmlKV{
-			{K: "tokens", V: tokenLine},
-			{K: "thinking", V: fmt.Sprintf("%d check(s) with thinking trace characters", r.ChecksWithThinkingChars)},
-			{K: "failures", V: fmt.Sprintf("starvation=%d unclosed=%d loop=%d", r.BudgetStarvationCount, r.UnclosedTraceCount, r.ThinkingLoopCount)},
-		},
-		Note: "reasoning failure modes stay separate from ordinary wrong answers; absent runtime counts remain unmeasured",
+	return []htmlKV{
+		{K: "mode", V: formatReasoningModeLine(r)},
+		{K: "tokens", V: tokenLine},
+		{K: "thinking", V: fmt.Sprintf("%d check(s) with thinking trace characters", r.ChecksWithThinkingChars)},
+		{K: "failures", V: fmt.Sprintf("starvation=%d unclosed=%d loop=%d", r.BudgetStarvationCount, r.UnclosedTraceCount, r.ThinkingLoopCount)},
 	}
+}
+
+func formatReasoningModeLine(r *analysis.ReasoningSummary) string {
+	if r.ModeStatus == "" && r.RequestedMode == "" {
+		return "not recorded"
+	}
+	req := formatThinkingValueLabel(r.RequestedMode)
+	switch r.ModeStatus {
+	case ollama.ThinkingStatusResolved:
+		line := fmt.Sprintf("requested %s, resolved %s", req, SingleLine(r.ResolvedMode))
+		if r.CannotDisable {
+			line += " (model cannot disable thinking)"
+		}
+		return line
+	case ollama.ThinkingStatusNotAdvertised:
+		return fmt.Sprintf("requested %s, resolved not advertised", req)
+	default:
+		if r.ModeStatus != "" {
+			return fmt.Sprintf("requested %s (%s)", req, SingleLine(r.ModeStatus))
+		}
+		return "requested " + req
+	}
+}
+
+func formatThinkingValueLabel(value string) string {
+	clean := SingleLine(value)
+	if clean == "false" {
+		return "false (off)"
+	}
+	return clean
 }
 
 func htmlPowerThermalFrom(pt *analysis.PowerThermalSummary) *htmlTelemetrySection {

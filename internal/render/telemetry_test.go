@@ -7,6 +7,7 @@ import (
 
 	"github.com/blisspixel/fitr/internal/analysis"
 	"github.com/blisspixel/fitr/internal/device"
+	"github.com/blisspixel/fitr/internal/ollama"
 	"github.com/blisspixel/fitr/internal/score"
 )
 
@@ -110,5 +111,66 @@ func TestTelemetrySanitizesStatusControlChars(t *testing.T) {
 	text := renderContextTaskResult(t, untrusted)
 	if strings.ContainsRune(text, '\x1b') || strings.Contains(text, "\ninjected") {
 		t.Fatalf("unsanitized control characters leaked from power status:\n%q", text)
+	}
+}
+
+func TestReasoningModeRendersExplicitResolvedNotAdvertisedAndLegacy(t *testing.T) {
+	cases := []struct {
+		name    string
+		summary *analysis.ReasoningSummary
+		want    string
+	}{
+		{
+			name: "gpt_oss_cannot_disable",
+			summary: &analysis.ReasoningSummary{
+				RequestedMode:           "false",
+				ModeStatus:              ollama.ThinkingStatusResolved,
+				ResolvedMode:            "low",
+				CannotDisable:           true,
+				ChecksWithThinkingChars: 36,
+			},
+			want: "requested false (off), resolved low (model cannot disable thinking)",
+		},
+		{
+			name: "qwen3_resolved_false",
+			summary: &analysis.ReasoningSummary{
+				RequestedMode: "false",
+				ModeStatus:    ollama.ThinkingStatusResolved,
+				ResolvedMode:  "false",
+			},
+			want: "requested false (off), resolved false",
+		},
+		{
+			name: "not_advertised",
+			summary: &analysis.ReasoningSummary{
+				RequestedMode: "false",
+				ModeStatus:    ollama.ThinkingStatusNotAdvertised,
+			},
+			want: "requested false (off), resolved not advertised",
+		},
+		{
+			name: "legacy_not_recorded",
+			summary: &analysis.ReasoningSummary{
+				ChecksWithThinkingChars: 2,
+			},
+			want: "mode not recorded",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := &analysis.Report{Reasoning: tc.summary}
+			text := strings.Join(strings.Fields(renderContextTaskResult(t, report)), " ")
+			var html strings.Builder
+			if err := WriteHTML(&html, Artifact{
+				Model: "m", Scorecard: score.Scorecard{Model: "m", Needs: map[string]score.Verdict{}},
+				Meta: Meta{Analysis: report},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			page := stdhtml.UnescapeString(html.String())
+			if !strings.Contains(text, tc.want) || !strings.Contains(page, strings.TrimPrefix(tc.want, "mode ")) {
+				t.Fatalf("surfaces missing %q\nterminal:\n%s\nhtml:\n%s", tc.want, text, page)
+			}
+		})
 	}
 }

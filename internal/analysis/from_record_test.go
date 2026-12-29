@@ -14,6 +14,7 @@ import (
 	capacityevidence "github.com/blisspixel/fitr/internal/capacity"
 	"github.com/blisspixel/fitr/internal/device"
 	"github.com/blisspixel/fitr/internal/eval"
+	"github.com/blisspixel/fitr/internal/ollama"
 	"github.com/blisspixel/fitr/internal/record"
 	"github.com/blisspixel/fitr/internal/score"
 	"github.com/blisspixel/fitr/internal/stats"
@@ -1158,6 +1159,35 @@ func TestReasoningSummaryDerivedAndOmittedWhenAbsent(t *testing.T) {
 	}
 	if !reflect.DeepEqual(report.Reasoning, want) {
 		t.Fatalf("Reasoning = %+v, want %+v", report.Reasoning, want)
+	}
+}
+
+func TestReasoningSummaryIncludesThinkingModeReceipt(t *testing.T) {
+	gptControls := &ollama.ThinkingControls{
+		Values:  []ollama.ThinkingValue{ollama.ThinkingLevel("low"), ollama.ThinkingLevel("medium"), ollama.ThinkingLevel("high")},
+		Default: ollama.ThinkingLevel("medium"),
+	}
+	tm, err := record.NewOllamaThinkingModeReceipt(gptControls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := reasoningFrom(&record.Record{ThinkingMode: tm})
+	if got == nil {
+		t.Fatal("reasoningFrom returned nil despite ThinkingMode receipt")
+	}
+	if got.RequestedMode != "false" || got.ModeStatus != ollama.ThinkingStatusResolved ||
+		got.ResolvedMode != "low" || !got.CannotDisable || got.AdvertisedDefault != "medium" ||
+		len(got.AdvertisedValues) != 3 {
+		t.Fatalf("unexpected ReasoningSummary from ThinkingMode: %+v", got)
+	}
+
+	unadv, err := record.NewOllamaThinkingModeReceipt(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotUnadv := reasoningFrom(&record.Record{ThinkingMode: unadv})
+	if gotUnadv == nil || gotUnadv.ModeStatus != ollama.ThinkingStatusNotAdvertised || gotUnadv.ResolvedMode != "" {
+		t.Fatalf("unexpected ReasoningSummary for not_advertised: %+v", gotUnadv)
 	}
 }
 
