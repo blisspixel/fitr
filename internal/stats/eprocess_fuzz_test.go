@@ -53,6 +53,63 @@ func seedSequentialReplayFuzz(f *testing.F) {
 	if err1 == nil && err2 == nil {
 		f.Add(sRaw, cRaw)
 	}
+	seedGuardedFlagFuzz(f)
+}
+
+func seedGuardedFlagFuzz(f *testing.F) {
+	f.Helper()
+	sched, err := SealSequentialSchedule(SequentialScheduleInput{
+		MaxRounds:     12,
+		ProfileDigest: "sha256:fuzz-prof-guard",
+		PolicyDigest:  "sha256:fuzz-pol-guard",
+		Needs: []NeedDesign{{
+			Need:             "coding",
+			Gate:             "3/4",
+			FamilyGuardFloor: "3/4",
+			Families: []FamilyDesign{
+				{Family: "fam1", TaskIDs: []string{"t1", "t2", "t3", "t4"}},
+				{Family: "fam2", TaskIDs: []string{"t5"}},
+			},
+		}},
+		SeedSource:   SeedSourceCSPRNG,
+		SelectorSeed: [32]byte{9, 8, 7, 6},
+	})
+	if err != nil {
+		return
+	}
+	ctrl, err := NewFiltrationController(sched)
+	if err != nil {
+		return
+	}
+	for {
+		entries, round, ok, err := ctrl.NextRound("coding")
+		if err != nil || !ok {
+			break
+		}
+		obs := make([]SequentialObservation, len(entries))
+		for i, e := range entries {
+			outcome := OutcomePass
+			if e.Family == "fam2" {
+				outcome = OutcomeFail
+			}
+			obs[i] = SequentialObservation{
+				ScheduleIndex: e.ScheduleIndex, Round: round, Need: e.Need,
+				Family: e.Family, TaskID: e.TaskID, InstanceSeed: e.InstanceSeed, Outcome: outcome,
+			}
+		}
+		if _, err := ctrl.RecordRound("coding", round, obs); err != nil {
+			return
+		}
+	}
+	comp, err := ctrl.Complete()
+	if err != nil {
+		return
+	}
+	sRaw, err1 := json.Marshal(sched)
+	cRaw, err2 := json.Marshal(comp)
+	if err1 == nil && err2 == nil {
+		f.Add(sRaw, cRaw)
+	}
 }
 
 func FuzzVerifySequentialReplay(f *testing.F) {

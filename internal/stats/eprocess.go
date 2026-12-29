@@ -67,10 +67,13 @@ type FamilyDesign struct {
 }
 
 // NeedDesign declares the target gate and family partition for one need.
+// For multi-family needs, FamilyGuardFloor optionally declares a lower exact
+// rational floor in (0, Gate]; when omitted, the per-family guard uses Gate.
 type NeedDesign struct {
-	Need     string         `json:"need"`
-	Gate     string         `json:"gate"`
-	Families []FamilyDesign `json:"families"`
+	Need             string         `json:"need"`
+	Gate             string         `json:"gate"`
+	FamilyGuardFloor string         `json:"family_guard_floor,omitempty"`
+	Families         []FamilyDesign `json:"families"`
 }
 
 // OutcomeCounts preserves explicit per-outcome counts without silent imputation.
@@ -84,13 +87,15 @@ type OutcomeCounts struct {
 
 // EProcessSnapshot captures the exact rational state after a round or termination.
 type EProcessSnapshot struct {
-	Round         int                `json:"round"`
-	Score         string             `json:"score"`
-	EPlus         string             `json:"e_plus"`
-	EMinus        string             `json:"e_minus"`
-	Decision      SequentialDecision `json:"decision"`
-	StopReason    string             `json:"stop_reason"`
-	FirstCrossing int                `json:"first_crossing"`
+	Round           int                 `json:"round"`
+	Score           string              `json:"score"`
+	EPlus           string              `json:"e_plus"`
+	EMinus          string              `json:"e_minus"`
+	Decision        SequentialDecision  `json:"decision"`
+	StopReason      string              `json:"stop_reason"`
+	FirstCrossing   int                 `json:"first_crossing"`
+	FlaggedFamilies []string            `json:"flagged_families,omitempty"`
+	FamilyGuards    []FamilyGuardResult `json:"family_guards,omitempty"`
 }
 
 // BetGrid returns fresh exact copies of the frozen Section 6 bet fractions
@@ -152,11 +157,24 @@ func (d NeedDesign) Validate() error {
 	if !isCanonicalToken(d.Need) {
 		return fmt.Errorf("invalid need name %q", d.Need)
 	}
-	if _, err := ParseGateRat(d.Gate); err != nil {
+	gate, err := ParseGateRat(d.Gate)
+	if err != nil {
 		return fmt.Errorf("need %q: %w", d.Need, err)
 	}
 	if len(d.Families) == 0 {
 		return fmt.Errorf("need %q has no families", d.Need)
+	}
+	if d.FamilyGuardFloor != "" {
+		if len(d.Families) < 2 {
+			return fmt.Errorf("single-family need %q cannot declare family_guard_floor", d.Need)
+		}
+		floor, err := ParseGateRat(d.FamilyGuardFloor)
+		if err != nil {
+			return fmt.Errorf("need %q family_guard_floor: %w", d.Need, err)
+		}
+		if floor.Cmp(gate) > 0 {
+			return fmt.Errorf("need %q family_guard_floor %s exceeds gate %s", d.Need, d.FamilyGuardFloor, d.Gate)
+		}
 	}
 	seenFamilies := make(map[string]struct{}, len(d.Families))
 	seenTasks := make(map[string]struct{})

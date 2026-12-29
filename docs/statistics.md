@@ -338,44 +338,62 @@ first valid crossing.
 This requires result schema 7, a new manifest and completion payload, an
 adaptive-specific scorer, exact golden vectors, mutation tests, and calibrated
 false-crossing and power simulations. Fixed `ClusteredWilson` and its
-fixed-sample dead-family check are invalid after optional stopping and must not
-be reused. A need with only one family can establish only within-family
-behavior under the existing product policy. The built-in `tool_restraint`
-battery now spans six families.
+fixed-sample Wilson dead-family check are invalid after optional stopping and
+must not be reused; multi-family sequential needs replace that dead-family check
+with the sealed anytime-valid per-family lower-side guard below. A need with
+only one family can establish only within-family behavior under the existing
+product policy. The built-in `tool_restraint` battery now spans six families.
 
 The design follows anytime-valid confidence-sequence and bounded-mean betting
 results from [Howard et al. (2021)](https://doi.org/10.1214/20-AOS1991) and
 [Waudby-Smith and Ramdas (2023)](https://doi.org/10.1093/jrsssb/qkad009).
-The exact-rational betting engine, sealed schedule generator, online
-filtration barrier, and offline replay verifier now live in `internal/stats`
-(`BettingProcess`, `SealSequentialSchedule`, `FiltrationController`,
-`VerifySequentialReplay`); until schema 7 and the opt-in CLI workflow land,
-fixed sampling remains the only evidence-bearing CLI path.
+The exact-rational betting engine, per-family sequential guard, sealed schedule
+generator, online filtration barrier, and offline replay verifier now live in
+`internal/stats` (`BettingProcess`, `FamilyGuardSet`, `SequentialNeedProcess`,
+`SealSequentialSchedule`, `FiltrationController`, `VerifySequentialReplay`);
+until schema 7 and the opt-in CLI workflow land, fixed sampling remains the
+only evidence-bearing CLI path.
 
-### Family guard experiment
+### Per-family sequential guard
 
 A pooled crossing can hide a family that fails every time. To reproduce
 [#247](https://github.com/blisspixel/fitr/issues/247), run
-`go test ./internal/stats -run FamilyGuard -count=1`. These tests compare
-the pooled engine with a proposed guard using the built-in spec weights.
-Each row holds all other families at a perfect pass rate.
+`go test ./internal/stats -run 'FamilyGuard|SequentialControllerRejectsDeadFamilyPass' -count=1`.
+These checks compare the pooled engine with the per-family lower-side guard
+using the built-in spec weights. Each row holds all other families at a perfect
+pass rate.
 
-| Need | Always failing family | Gate | Pooled ABOVE round | Family flag round |
+| Need | Always failing family | Gate | Pooled ABOVE round | Family guard stop round |
 | --- | --- | --- | ---: | ---: |
 | tool_restraint | tool_result_injection | 0.70 | 30 | 7 |
 | tool_calling | tool_args_exact | 0.70 | 38 | 7 |
 | structured_output | tool_args | 0.75 | 44 | 6 |
 | instruction_precision | delimited_fields | 0.70 | 33 | 7 |
 
-The guard uses the lower mixture for each family alone. With gate `g`
-and bet fraction `c`, a pass multiplies wealth by `1-c` and a failure
-by `1+c*g/(1-g)`. A flag at average wealth `40*K` across bets for any
-of the `K` families would withhold a verdict. It would not establish
-BELOW for the whole need. Under the conditional null for each family
-the lower mixture is a nonnegative supermartingale starting at one.
-Ville's inequality bounds each crossing probability by `1/(40*K)`.
-A union bound gives at most 2.5% for any flag without assuming independent
-families.
+For every multi-family need (`K >= 2`), `SealSequentialSchedule` seals a
+`FamilyGuardSpec` containing the exact rational floor (`FamilyGuardFloor` in
+`(0, gate]`, defaulting to `gate` when omitted) and the Bonferroni-split
+threshold `40 * K`. Single-family needs (`K = 1`) use the pooled lower-side
+process directly and reject a separate `family_guard_floor`.
+
+After each complete scorable round, each family updates its own lower-side
+mixture over `X_f in {0, 1}`: with floor `g` and bet fraction `c`, a pass
+multiplies wealth by `1 - c` and a failure by `1 + c*g/(1 - g)`. Under each
+family's conditional null (`E[X_f | F_(t-1)] >= g`), its lower mixture is a
+nonnegative supermartingale starting at one. Ville's inequality bounds each
+family's crossing probability at `40 * K` by `1/(40 * K)`, and a union bound
+keeps any false flag at or below `1/40` (2.5%) without assuming independence
+across families.
+
+Simultaneous crossings on the same round follow strict precedence:
+`PROTOCOL_CONFLICT` (`double_crossing`) > `BELOW_GATE` (`lower_crossing`) >
+per-family guard `INCONCLUSIVE` (`family_below_gate:<families>`) > `ABOVE_GATE`
+(`upper_crossing`). A guard crossing always withholds `ABOVE_GATE`, even on a
+same-round collision, and cannot establish `BELOW_GATE` for the whole need.
+Unscorable rounds stop immediately as `UNSCORABLE` while preserving prior
+pooled and guard wealths. `VerifySequentialReplay` recomputes every family's
+exact rational guard wealth, crossing round, and flagged set from raw
+observations and rejects missing, altered, or unsealed guard states.
 
 For a more specific control, assume independent Bernoulli rounds with a
 constant pass probability within each family. The test propagates the
@@ -389,11 +407,10 @@ earlier. Values below are rounded up to the next 0.001 percentage point.
 | 0.70 | 1.452% | 0.122% |
 | 0.75 | 1.623% | 0.146% |
 
-All-pass controls cross at the usual pooled round without a flag. A weak
-family can still escape detection. These are synthetic checks, with no
-claim about model behavior or median stopping times. The guard remains
-test-only. A product decision still needs a declared floor, rules for
-simultaneous crossings, sealed parameters and replay of family evidence.
+All-pass controls cross at the usual pooled round without a flag. A weak but
+nonzero family can still escape detection before a pooled crossing. Fixed-sample
+`ClusteredWilson` is unchanged, and result schema 7 plus opt-in CLI workflow
+wiring remain open under [#230](https://github.com/blisspixel/fitr/issues/230).
 
 ## 7. Zero failures observed: the exact bound behind "deterministic"
 
