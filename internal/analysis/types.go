@@ -527,11 +527,17 @@ type ContextTasks struct {
 }
 
 type ReasoningSummary struct {
-	ChecksWithReasoningTokens int `json:"checks_with_reasoning_tokens"`
-	ChecksWithThinkingChars   int `json:"checks_with_thinking_chars"`
-	BudgetStarvationCount     int `json:"budget_starvation_count"`
-	UnclosedTraceCount        int `json:"unclosed_trace_count"`
-	ThinkingLoopCount         int `json:"thinking_loop_count"`
+	RequestedMode             string   `json:"requested_mode,omitempty"`
+	ModeStatus                string   `json:"mode_status,omitempty"`
+	ResolvedMode              string   `json:"resolved_mode,omitempty"`
+	CannotDisable             bool     `json:"cannot_disable,omitempty"`
+	AdvertisedValues          []string `json:"advertised_values,omitempty"`
+	AdvertisedDefault         string   `json:"advertised_default,omitempty"`
+	ChecksWithReasoningTokens int      `json:"checks_with_reasoning_tokens"`
+	ChecksWithThinkingChars   int      `json:"checks_with_thinking_chars"`
+	BudgetStarvationCount     int      `json:"budget_starvation_count"`
+	UnclosedTraceCount        int      `json:"unclosed_trace_count"`
+	ThinkingLoopCount         int      `json:"thinking_loop_count"`
 }
 
 // PowerThermalSummary projects read-only adapter or system power/thermal

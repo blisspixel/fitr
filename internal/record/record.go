@@ -86,6 +86,10 @@ type Record struct {
 	// PowerThermal is an optional read-only power/thermal receipt. It stays
 	// omitted unless explicitly recorded, preserving signed payload bytes.
 	PowerThermal *device.PowerThermalReceipt `json:"power_thermal,omitempty"`
+	// ThinkingMode seals the requested and resolved reasoning mode for runs
+	// whose backend sends an explicit thinking control (such as Ollama's
+	// "think": false). Omitted on legacy runs to preserve signed payload bytes.
+	ThinkingMode *ThinkingModeReceipt `json:"thinking_mode,omitempty"`
 
 	Scorecard score.Scorecard `json:"scorecard"`
 
@@ -129,15 +133,7 @@ func (r *Record) ComparableDeviceKey() (string, error) {
 		return "", errors.New("result is unavailable")
 	}
 	if r.DeviceV2 != nil {
-		key, err := r.DeviceV2.ComparabilityKey()
-		if err != nil || r.RuntimeBinding == nil {
-			return key, err
-		}
-		profile, err := r.RuntimeBinding.comparisonKey()
-		if err != nil {
-			return "", err
-		}
-		return key + ";runtime=" + profile, nil
+		return r.comparableV2DeviceKey()
 	}
 	if r.SchemaVersion >= EvidenceSchemaVersion {
 		return "", errors.New("current result is missing fingerprint v2")
@@ -146,6 +142,24 @@ func (r *Record) ComparableDeviceKey() (string, error) {
 		return "", errors.New("result has no device key")
 	}
 	return r.DeviceKey, nil
+}
+
+func (r *Record) comparableV2DeviceKey() (string, error) {
+	key, err := r.DeviceV2.ComparabilityKey()
+	if err != nil {
+		return "", err
+	}
+	if r.RuntimeBinding != nil {
+		profile, err := r.RuntimeBinding.comparisonKey()
+		if err != nil {
+			return "", err
+		}
+		key += ";runtime=" + profile
+	}
+	if thinkingKey := r.ThinkingMode.ComparisonKey(); thinkingKey != "" {
+		key += ";thinking=" + thinkingKey
+	}
+	return key, nil
 }
 
 // StableRunID returns the stored ID when it is valid, otherwise it derives a
@@ -191,6 +205,9 @@ func (r *Record) ValidateEvidenceContract() error {
 	}
 	if r.ContextTokenConditions != nil && r.SchemaVersion < EvidenceSchemaVersion {
 		return errors.New("legacy result cannot carry token conditions")
+	}
+	if r.ThinkingMode != nil && r.SchemaVersion < EvidenceSchemaVersion {
+		return errors.New("legacy result cannot carry a thinking mode receipt")
 	}
 	if r.SchemaVersion < EvidenceSchemaVersion {
 		return nil

@@ -780,6 +780,9 @@ func (run *runExecution) initializeSeedSet() {
 }
 
 func (run *runExecution) sealTaskPlans() error {
+	if err := run.attachThinkingMode(); err != nil {
+		return err
+	}
 	run.planListener()
 	var err error
 	if len(run.opts.contextTiers) > 0 {

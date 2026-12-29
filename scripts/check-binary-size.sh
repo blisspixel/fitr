@@ -252,7 +252,12 @@ set -eu
 # a tag can move the Windows file by one 512-byte block. The v0.11.37 tag did,
 # passed the untagged limit by 88 bytes and stopped that release. The tagged
 # build is 18,458,624 bytes. Preserve the 424 bytes of remaining headroom.
-max_bytes=18459048
+# Ollama /api/show thinking controls decoding, pure ResolveThinking, signed
+# ThinkingModeReceipt, comparison provenance checks, and terminal/HTML
+# reasoning-mode display (#245) add 31,232 bytes on Windows amd64 with
+# Go 1.27.5 (untagged 18,458,112 -> 18,489,344; tagged 18,458,624 ->
+# 18,489,856). No new Go modules. Preserve the 424 bytes of remaining headroom.
+max_bytes=18490280
 dist_dir="${1:-dist}"
 for binary in "$dist_dir"/fitr-*; do
   size="$(wc -c < "$binary")"
