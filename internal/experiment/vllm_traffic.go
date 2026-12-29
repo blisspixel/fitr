@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/blisspixel/fitr/internal/httpclient"
 )
 
 const (
@@ -140,12 +142,7 @@ func ScrapeVLLMMetrics(ctx context.Context, rawURL, bearerToken string, timeout 
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
-	client := &http.Client{
-		Timeout: timeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return errors.New("redirects are refused for metrics scrapes")
-		},
-	}
+	client := vllmScrapeHTTPClient(timeout)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -181,4 +178,14 @@ func validateVLLMMetricsURL(rawURL string) (*url.URL, error) {
 		return nil, errors.New("metrics URL scheme must be https or loopback http")
 	}
 	return u, nil
+}
+
+func vllmScrapeHTTPClient(timeout time.Duration) *http.Client {
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: httpclient.NewTLS13Transport(),
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return errors.New("redirects are refused for metrics scrapes")
+		},
+	}
 }

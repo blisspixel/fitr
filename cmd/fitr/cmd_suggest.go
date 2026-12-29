@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/blisspixel/fitr/internal/device"
+	"github.com/blisspixel/fitr/internal/httpclient"
 	"github.com/blisspixel/fitr/internal/llm"
 	"github.com/blisspixel/fitr/internal/render"
 	"github.com/blisspixel/fitr/internal/suggest"
@@ -323,7 +324,8 @@ const maxManifestBytes = 1 << 20
 
 func suggestHTTPClient() *http.Client {
 	return &http.Client{
-		Timeout: 20 * time.Second,
+		Timeout:   20 * time.Second,
+		Transport: httpclient.NewTLS13Transport(),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return errors.New("too many registry redirects")

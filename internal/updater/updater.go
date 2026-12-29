@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/blisspixel/fitr/internal/httpclient"
 )
 
 const (
@@ -74,7 +76,8 @@ func NewClient(version string) *Client {
 
 func defaultHTTPClient() *http.Client {
 	return &http.Client{
-		Timeout: 45 * time.Second,
+		Timeout:   45 * time.Second,
+		Transport: httpclient.NewTLS13Transport(),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return errors.New("too many release download redirects")

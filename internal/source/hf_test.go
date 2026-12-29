@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -282,7 +283,8 @@ func TestProductionTransportPolicy(t *testing.T) {
 	}
 	if transport.Proxy != nil || !transport.DisableKeepAlives || !transport.DisableCompression ||
 		transport.ForceAttemptHTTP2 || transport.TLSNextProto == nil || client.Jar != nil || client.Timeout != 10*time.Second ||
-		transport.MaxResponseHeaderBytes != maxHeaderBytes {
+		transport.MaxResponseHeaderBytes != maxHeaderBytes ||
+		transport.TLSClientConfig == nil || transport.TLSClientConfig.MinVersion != tls.VersionTLS13 {
 		t.Fatalf("unsafe transport=%+v", transport)
 	}
 	if !errors.Is(client.CheckRedirect(nil, nil), http.ErrUseLastResponse) {

@@ -148,7 +148,8 @@ func (resolver *Resolver) client() (*http.Client, func()) {
 			},
 		}
 		native := &http.Transport{DialContext: dialer.DialContext, DisableCompression: true,
-			DisableKeepAlives: true, TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{}, TLSHandshakeTimeout: 5 * time.Second,
+			DisableKeepAlives: true, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13},
+			TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{}, TLSHandshakeTimeout: 5 * time.Second,
 			ResponseHeaderTimeout: 10 * time.Second, MaxResponseHeaderBytes: maxHeaderBytes}
 		transport, closeIdle = native, native.CloseIdleConnections
 	}

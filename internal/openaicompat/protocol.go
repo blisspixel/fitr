@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/blisspixel/fitr/internal/httpclient"
 	"github.com/blisspixel/fitr/internal/strictjson"
 )
 
@@ -174,11 +175,11 @@ func cloneHTTPClient(src *http.Client, origin string, hasCredential bool) *http.
 	clone := *src
 	switch transport := src.Transport.(type) {
 	case nil:
-		if base, ok := http.DefaultTransport.(*http.Transport); ok {
-			clone.Transport = base.Clone()
-		}
+		clone.Transport = httpclient.NewTLS13Transport()
 	case *http.Transport:
-		clone.Transport = transport.Clone()
+		tr := transport.Clone()
+		httpclient.EnforceTLS13(tr)
+		clone.Transport = tr
 	}
 	prior := src.CheckRedirect
 	clone.CheckRedirect = func(req *http.Request, via []*http.Request) error {
