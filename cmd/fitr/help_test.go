@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,11 +39,95 @@ func TestBadRunFlagDoesNotDumpHelp(t *testing.T) {
 		return cmdRun(context.Background(), []string{"model", "--not-a-flag"})
 	})
 	if code != exitUsage || stdout != "" || !strings.Contains(stderr, "error: unknown flag --not-a-flag") ||
+		!strings.Contains(stderr, "hint: fitr run --help") ||
 		strings.Contains(stderr, "flag provided but not defined") || strings.Contains(stderr, "usage:") {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
 
+func TestTopLevelAndSubcommandFlagErrorHints(t *testing.T) {
+	cases := []struct {
+		name      string
+		args      []string
+		wantError string
+		wantNote  string
+		wantHint  string
+	}{
+		{
+			name:      "top-level unknown flag",
+			args:      []string{"fitr", "--bogus-flag"},
+			wantError: "error: unknown flag --bogus-flag",
+			wantHint:  "hint: fitr --help",
+		},
+		{
+			name:      "top-level missing flag argument",
+			args:      []string{"fitr", "--display"},
+			wantError: "error: missing --display value",
+			wantNote:  "note: auto|rich|plain|json|none",
+			wantHint:  "hint: fitr --help",
+		},
+		{
+			name:      "subcommand unknown flag",
+			args:      []string{"fitr", "board", "--bogus"},
+			wantError: "error: unknown flag --bogus",
+			wantHint:  "hint: fitr board --help",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			old := os.Args
+			os.Args = tc.args
+			t.Cleanup(func() { os.Args = old })
+			stdout, stderr, code := captureCommandOutput(t, run)
+			if code != exitUsage || stdout != "" {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+			if !strings.Contains(stderr, tc.wantError) {
+				t.Fatalf("stderr missing %q:\n%s", tc.wantError, stderr)
+			}
+			if tc.wantNote != "" && !strings.Contains(stderr, tc.wantNote) {
+				t.Fatalf("stderr missing %q:\n%s", tc.wantNote, stderr)
+			}
+			if !strings.Contains(stderr, tc.wantHint) {
+				t.Fatalf("stderr missing %q:\n%s", tc.wantHint, stderr)
+			}
+			if strings.Contains(stderr, "fitr fitr") {
+				t.Fatalf("stderr repeated program name:\n%s", stderr)
+			}
+		})
+	}
+}
+
+func TestFlagNoticeHints(t *testing.T) {
+	newFS := func(name string) *flag.FlagSet {
+		fs := flag.NewFlagSet(name, flag.ContinueOnError)
+		fs.Int("ctx", 0, "context length")
+		return fs
+	}
+	cases := []struct {
+		name     string
+		fs       *flag.FlagSet
+		err      string
+		wantMsg  string
+		wantNote string
+		wantHint string
+	}{
+		{"root fitr unknown", newFS("fitr"), "flag provided but not defined: -bogus", "unknown flag --bogus", "", "fitr --help"},
+		{"root empty invalid", newFS(""), `invalid value "abc" for flag -ctx: parse error`, `invalid --ctx value "abc"`, "context length", "fitr --help"},
+		{"root fitr missing arg", newFS("fitr"), "flag needs an argument: -ctx", "missing --ctx value", "context length", "fitr --help"},
+		{"nil flagset", nil, "flag provided but not defined: -bogus", "unknown flag --bogus", "", "fitr --help"},
+		{"subcommand unknown", newFS("board"), "flag provided but not defined: -bogus", "unknown flag --bogus", "", "fitr board --help"},
+		{"nested subcommand", newFS("experiment context"), `invalid value "abc" for flag -ctx: parse error`, `invalid --ctx value "abc"`, "context length", "fitr experiment context --help"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			msg, note, hint := flagNotice(tc.fs, errors.New(tc.err))
+			if msg != tc.wantMsg || note != tc.wantNote || hint != tc.wantHint {
+				t.Fatalf("flagNotice() = (%q, %q, %q), want (%q, %q, %q)", msg, note, hint, tc.wantMsg, tc.wantNote, tc.wantHint)
+			}
+		})
+	}
+}
 func TestDecisionCommandHelpNamesPositionalInputs(t *testing.T) {
 	t.Setenv("FITR_WIDTH", "80")
 	for _, tc := range []struct{ command, usage string }{
