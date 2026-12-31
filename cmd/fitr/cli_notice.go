@@ -11,7 +11,7 @@ import (
 // spelling help shows.
 func flagNotice(fs *flag.FlagSet, err error) (string, string, string) {
 	text := err.Error()
-	hint := "fitr " + fs.Name() + " --help"
+	hint := flagHelpHint(fs)
 	if value, name, ok := invalidFlagValue(text); ok {
 		return fmt.Sprintf("invalid --%s value %q", name, value), flagUsageNote(fs, name), hint
 	}
@@ -24,6 +24,17 @@ func flagNotice(fs *flag.FlagSet, err error) (string, string, string) {
 		return "unknown flag --" + strings.TrimLeft(raw, "-"), "", hint
 	}
 	return "invalid arguments", text, hint
+}
+
+func flagHelpHint(fs *flag.FlagSet) string {
+	if fs == nil {
+		return "fitr --help"
+	}
+	name := strings.TrimSpace(fs.Name())
+	if name == "" || name == "fitr" {
+		return "fitr --help"
+	}
+	return "fitr " + name + " --help"
 }
 
 func invalidFlagValue(text string) (string, string, bool) {
